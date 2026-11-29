@@ -622,7 +622,7 @@ export const ITEM_NAMES = WEP_SLUGS.map(w => 'wep-' + w).concat(MAT_SLUGS.flatMa
 //   gripped by a right hand whose fingers wrap round the handle (pommel showing below the fist), forearm running off the
 //   bottom-right. Same pen and palette as the in-hand / icon art. Canvas VM.w x VM.h; the grip sits at (VM.gx, VM.gy).
 // ============================================================================================================================
-export const VM = { w: 96, h: 128, gx: 62, gy: 100, k: 2 };   // drawn at 2x (finer pixels than the 1x item art)
+export const VM = { w: 128, h: 140, gx: 62, gy: 100, k: 2 };   // drawn at 2x (finer pixels than the 1x item art)
 const VSKIN = '#e8b796', VSKIN_H = '#f6d2b8', VSKIN_D = '#c48e6e', VSKIN_DD = '#9b6a50';
 export function makeViewmodel(slugName) {
   const { c, g } = canvas(VM.w, VM.h);
@@ -634,30 +634,42 @@ export function makeViewmodel(slugName) {
     seg: (t0, t1, cols, bend = 0, off = 0) => p.seg(t0, t1, cols, -bend, -off) };
   m.bar = (t, w, col, th = 1) => m.fill(t, t + th - 0.4, -w / 2, w / 2, () => col);
   if (spec) spec.draw(m);
-  // forearm: continues the grip axis down and out of frame, a little narrower than the fist
-  p.fill(-26, -3.0, -3.0, 3.0, (t, s) => s > 2.2 ? VSKIN_D : s < -2.3 ? VSKIN_H : (t < -12 && s > 1.2) ? VSKIN_D : VSKIN);
-  // the fist: four fingers wrapped across the handle, each with a rounded knuckle on the left, dark creases between
+  // ---- the hand: a right hand in a power grip, seen from behind it (first person), hand-placed pixel by pixel ------
+  // The thumb lies across the front of the grip (base left, nail tip right); below it the four fingers wrap round the
+  // far side, their nails curling into view on the left and their knuckles rounding off on the right; the handle runs
+  // on below the little finger. Rows are sheared to follow the handle's lean. Forearm leaves down-right.
+  const FIST = [
+    '   eeeeeeee             ',
+    '  ehhhhhhhhee           ',
+    '  ehhsssssssheee        ',
+    '  edssssssssssnnne      ',
+    '  eddsssssssssnnnNe     ',
+    ' eeeeddddddddeNNNNehe   ',
+    'enNssssssssssssssshhe   ',
+    'eNNsssssssssssssssshe   ',
+    'eeeeeeeeeeeeeeeeeeeshe  ',
+    'enNssssssssssssssssshhe ',
+    'eNNssssssssssssssssssde ',
+    'eeeeeeeeeeeeeeeeeeeeshe ',
+    ' enNsssssssssssssssshhe ',
+    ' eNNsssssssssssssssssde ',
+    ' eeeeeeeeeeeeeeeeeeeshe ',
+    '  enNsssssssssssssshhe  ',
+    '  eNNdddddddddddddddde  ',
+    '   eeeeeeeeeeeeeeeeee   ',
+  ];
+  const HC = { e: '#7a4c38', h: VSKIN_H, s: VSKIN, d: VSKIN_D, n: '#f7d6c6', N: '#d9a58c' };
   const unarmed = !spec;
-  const f0 = unarmed ? -4.6 : -3.6, f1 = unarmed ? 2.0 : 1.2, sw = unarmed ? 4.2 : 3.6, fw = (f1 - f0) / 4;
-  for (let i = 0; i < 4; i++) {
-    const t0 = f0 + i * fw, t1 = t0 + fw;
-    p.fill(t0, t1, -sw - 0.9, sw - 0.4, (t, s) => {
-      const u = (t - t0) / fw, knuckle = -sw - 0.8 * Math.sin(Math.PI * u);   // rounded left edge per finger
-      if (s < knuckle) return null;
-      if (u > 0.86) return VSKIN_DD;                   // crease to the next finger
-      if (s < knuckle + 0.9) return u < 0.5 ? VSKIN_H : VSKIN;   // lit knuckle top
-      if (s > sw - 1.3) return VSKIN_D;                // palm side in shadow
-      return VSKIN;
-    });
-  }
-  // thumb: over the index finger, pointing up the handle, its own outline line underneath
-  p.fill(f1 - 0.2, f1 + 1.6, -0.8, sw - 0.1, (t, s) => {
-    const tipR = (t - (f1 + 0.9)) / 0.7;               // round the tip
-    if (tipR > 0 && Math.hypot(tipR, (s - (sw * 0.5 - 0.4)) / (sw * 0.6)) > 1.05) return null;
-    if (t < f1 + 0.15) return VSKIN_DD;
-    if (s > sw - 0.9) return VSKIN_D;
-    return t > f1 + 0.9 ? VSKIN_H : VSKIN;
+  // forearm first (the fist covers its end): from the lower right of the fist, out of frame down-right
+  const fx = VM.gx - 9, fy = VM.gy - 9;                  // fist top-left: the handle passes behind columns ~8-11
+  const arm = makePen(g, fx + 17, fy + 15, a - 0.5, VM.k, VM.w, VM.h, VM.k);
+  arm.fill(-30, 1, -3.0, 3.0, (t, s) => (s > 1.7 ? VSKIN_D : s < -1.9 ? VSKIN_H : VSKIN));
+  const lean = Math.tan(-a);                             // px of left shift per row up, to match the handle
+  FIST.forEach((row, r) => {
+    const dx = Math.round((FIST.length - 1 - r) * lean * 0.5) * -1;
+    for (let i = 0; i < row.length; i++) { const col = HC[row[i]]; if (col) px(g, fx + i + dx, fy + r, col); }
   });
+  void unarmed;
   // hand-held weapons without a pen (claws, fist weapons): their icon rides on the knuckles
   if (!spec && slugName && HAND_ICONS[slugName]) {
     const ic = canvas(16, 16); drawWeaponIcon(ic.g, slugName);
