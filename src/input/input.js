@@ -29,6 +29,7 @@ const WHEEL_DEBOUNCE = 120;    // ms between wheel zoom steps
 
 // 3D glide keys -> held movement names (render3d/fp.js hold())
 const HOLD3D = { w: 'f', ArrowUp: 'f', s: 'b', ArrowDown: 'b', a: 'tl', ArrowLeft: 'tl', d: 'tr', ArrowRight: 'tr', q: 'l', e: 'r' };
+const FP = { z: [0, -1], c: [0, 1] };   // 3D sidestep: one tile left/right of facing (not held like HOLD3D)
 
 let bound = null;              // the canvas we are attached to (idempotency guard)
 

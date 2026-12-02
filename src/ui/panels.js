@@ -261,12 +261,16 @@ export function openMenu() {
     const z = d => () => { guard('zoom', () => renderer.zoomBy(d)); zoomLbl.textContent = 'Zoom ' + zoomText(); };
     // a tap()-button, not a bare link: a link would also answer the stray click that trails the tap which opened this menu
     const classic = button('Play the original ASCII version', () => { guard('classic', () => { save.saveGame(); location.href = 'classic/index.html'; }); }, 'ghost');
+    const go = (k, url) => button(k, () => { guard(k, () => { save.saveGame(); location.href = url; }); }, 'ghost');
+    const view = renderer.viewMode() === '3d' ? go('Switch to the 2.5D view', '?view=2.5d') : go('Switch to the 3D view', './');
     show(shell('Menu', [el('div', { class: 'pn-menu' }, [
       button('Resume', closePanels, 'primary'),
       soundBtn,
       dblBtn,
       el('div', { class: 'pn-pair' }, [button('−', z(-1)), zoomLbl, button('+', z(1))]),
       button('How to play', openHowTo),
+      view,
+      go('Play online (multiplayer)', 'mp/'),
       classic,
       button('Give up', openGiveUp, 'danger'),
     ])]));
