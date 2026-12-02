@@ -26,13 +26,15 @@ jobs:
           ref: foreverquest-uncircumferenced
           path: dev
         continue-on-error: true
+      - name: Check world generation
+        run: node classic/test/check.js
       - name: Assemble site
         run: |
           mkdir _site
           cp classic/index.html _site/index.html
           if [ -f dev/index.html ]; then
             mkdir _site/2.5d
-            rsync -a --exclude='.git' --exclude='.github' --exclude='README.md' dev/ _site/2.5d/
+            rsync -a --exclude='.git' --exclude='.github' --exclude='README.md' --exclude='test' dev/ _site/2.5d/
           fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

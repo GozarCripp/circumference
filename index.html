@@ -1,4 +1,3 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -60,7 +59,7 @@ const T={grass:['.','#7FB238',0,'jungle floor'],tree:['♣','#2E6B1E',1,'jungle 
   stone:['.','#8C8C8C',0,'flagstones'],wall:['#','#6B6B6B',1,'castle wall'],rubble:[':','#5E5E5E',0,'rubble'],pillar:['O','#E9E4D8',1,'pillar'],
   snow:['.','#F7FBFF',0,'snow'],rock:['▲','#7F7F7F',1,'mountain rock'],ice:['_','#A5D8FF',0,'ice'],scree:[':','#A3A09A',0,'scree'],deep:['≈','#2448B0',0,'deep water',1],stump:['.','#6E4E2C',0,'tree stump'],sand:['.','#DBD3A0',0,'sand'],dune:[':','#E6D08C',0,'dunes'],cactus:['¥','#3E8E2E',1,'cactus'],srock:['▲','#B8653A',1,'sandstone'],pyr:['▲','#E6B93C',1,'pyramid'],pdoor:['∏','#FFE27A',0,'pyramid entrance'],pwall:['#','#C7A86A',1,'tomb wall'],pfloor:['.','#8B6F45',0,'tomb floor'],up:['<','#FFFF55',0,'stairs up'],down:['>','#FFFF55',0,'stairs down'],chest:['■','#B5833C',0,'treasure chest'],void:[' ','#000',1,'nothing']};
 for(const k in T)T[k].key=k;
-let DG,PYR,mods,SEED,P,mons,items,seen,spawned,log,turn,over,tc,dex,auto,sel,VIS,VW,VH,cs;
+let DG,PYR,mods,SEED,P,mons,items,seen,spawned,mspawned,autoT,log,turn,over,tc,dex,auto,sel,VIS,VW,VH,cs;
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 
 function h2(x,y,s){let n=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s+SEED,982451653)|0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;}
@@ -91,14 +90,19 @@ const free=(x,y)=>!blocks(x,y)&&!monAt(x,y)&&!(x==P.x&&y==P.y);
 const deep=(x,y)=>!!terr(x,y)[4];
 const mfree=(m,x,y)=>free(x,y)&&(m.ai=='swim')==deep(x,y);
 
-function spawnAround(){if(DG)return;const C=16,pcx=Math.floor(P.x/C),pcy=Math.floor(P.y/C);
- for(let cy=pcy-2;cy<=pcy+2;cy++)for(let cx=pcx-2;cx<=pcx+2;cx++){const k=mod(cx,WS/C)+','+mod(cy,WS/C);if(spawned.has(k))continue;spawned.add(k);
+function spawnAround(){if(DG)return;const C=16,N=WS/C,pcx=Math.floor(P.x/C),pcy=Math.floor(P.y/C);
+ for(let cy=pcy-2;cy<=pcy+2;cy++)for(let cx=pcx-2;cx<=pcx+2;cx++){const k=mod(cx,N)+','+mod(cy,N);
   const d=tdist(cx*C+8,cy*C+8),spot=()=>{for(let i=0;i<12;i++){const x=cx*C+R(C),y=cy*C+R(C);if(free(x,y)&&!deep(x,y)&&!items.has(WK(x,y)))return{x,y};}};
-  if(cx||cy){const n=(R(3)==0)+(d>60&&R(2)==0)+(d>200);for(let i=0;i<n;i++){const s=spot();if(s)mons.push(mkMon(s.x,s.y,d));}}
+  // monsters respawn once you've left (see cull below); items spawn once per chunk forever
+  if(!mspawned.has(k)){mspawned.add(k);if(cx||cy){const n=(R(3)==0)+(d>60&&R(2)==0)+(d>200);for(let i=0;i<n;i++){const s=spot();if(s)mons.push(mkMon(s.x,s.y,d));}}}
+  if(spawned.has(k))continue;spawned.add(k);
   const it=(ch,col,kind,name)=>{const s=spot();if(s)items.set(WK(s.x,s.y),{ch,col,kind,name});};
   if(R(3)==0)it('!','#f55','potion','Mystery potion');if(R(2)==0)it('$','#fd3','gold','Pile of gold');
   if(R(8)==0){const s=spot();if(s)items.set(WK(s.x,s.y),gearItem(genGear(Math.floor(d/30),0)));}}
- mons=mons.filter(m=>Math.abs(m.x-P.x)<80&&Math.abs(m.y-P.y)<80);}
+ mons=mons.filter(m=>Math.abs(m.x-P.x)<80&&Math.abs(m.y-P.y)<80);
+ // chunks 6+ away hold no monsters after the cull (6*16-15>80), so let them repopulate on return
+ const cd=(a,b)=>{const v=mod(a-b,N);return Math.min(v,N-v);};
+ for(const k of mspawned){const[a,b]=k.split(',').map(Number);if(Math.max(cd(a,pcx),cd(b,pcy))>=6)mspawned.delete(k);}}
 function mkMon(x,y,d,ft){const b=biome(x,y);let t=R(Math.min(23,2+Math.floor(d/12))+1);if(d>150&&R(30)==0)t=24;if(ft!=null)t=ft;
  const [ch,name,ai]=BEAST[b][t],boss=ai=='boss',lvl=t*.5+b*1.2+d/35,hp=Math.round((5+lvl*2.5)*(boss?4:1));
  return{lvl,x,y,b,t,ch,name,ai,hp,max:hp,atk:Math.round((1+lvl*.6)*(boss?1.5:1)),xp:Math.round((2+lvl*2)*(boss?5:1)),
@@ -113,7 +117,7 @@ const shown=m=>isVis(m.x,m.y)&&!(m.ai=='sneak'&&!m.seen&&Math.hypot(m.x-P.x,m.y-
 const adj=m=>Math.abs(m.x-P.x)<=1&&Math.abs(m.y-P.y)<=1;
 function say(s){log.unshift(s);log.length=Math.min(log.length,5);}
 
-function newGame(){SEED=R(1e9);tc=new Map();seen=new Set();spawned=new Set();items=new Map();mons=[];dex=new Set();log=[];DG=null;PYR=new Map();turn=0;over=false;auto=null;
+function newGame(){SEED=R(1e9);tc=new Map();seen=new Set();spawned=new Set();mspawned=new Set();items=new Map();mons=[];dex=new Set();log=[];DG=null;PYR=new Map();turn=0;over=false;auto=null;
  mods=new Map();P={ow:null,far:0,x:0,y:0,hp:25,max:25,inv:[],arm:{head:null,body:null,arms:null,legs:null},work:new Map(),wep:{kind:'wep',fists:1,type:'Fists',name:'Bare Hands',min:1,max:3,tags:[],chop:0,mine:0,col:'#caa'},lvl:1,xp:0,next:10,gold:0,poison:0};
  for(let r=0;blocks(P.x,P.y)||deep(P.x,P.y);r++){P.x=R(2*r+1)-r;P.y=R(2*r+1)-r;}
  document.getElementById('over').style.display='none';closePop();spawnAround();calcVis();
@@ -171,7 +175,7 @@ function gainXP(x){P.xp+=x;while(P.xp>=P.next){P.xp-=P.next;P.lvl++;P.next=Math.
 
 function endTurn(resting){turn++;const pc=pieces();
  if(!DG&&!P.far&&dist0()>WS*.68){P.far=1;say('You are now as far from home as it is possible to be. It looks a lot like everywhere else.');}
- if(P.poison>0){if((pc.space||0)>=4)P.poison=0;else{P.poison--;P.hp--;say('The poison continues its work. -1');}}
+ if(P.poison>0){if((pc.space||0)>=4)P.poison=0;else{P.poison--;P.hp--;say('The poison continues its work. -1');if(P.hp<=0){die({name:'poison, slowly',col:'#9f5'});return;}}}
  if(P.hp<P.max&&(resting||turn%5==0||(pc.space&&turn%(6-pc.space)==0)))P.hp++;
  if(deep(P.x,P.y)){if(pc.heavy>=2){P.hp--;say('Your metal armor is a poor flotation device. -1');}
   if(R(10)==0&&!mons.some(m=>m.ai=='swim'&&Math.abs(m.x-P.x)<14&&Math.abs(m.y-P.y)<14))for(let i=0;i<25;i++){const x=P.x+R(15)-7,y=P.y+R(15)-7;
@@ -216,7 +220,7 @@ function path(tx,ty,toAdj,wet,thru){const key=(x,y)=>x+','+y,prev=new Map([[key(
    const m=monAt(nx,ny);if(m&&shown(m)&&!thru)continue;prev.set(k,key(x,y));q.push([nx,ny]);}}
  return null;}
 const visibleThreats=()=>new Set(mons.filter(m=>shown(m)));
-function startAuto(a){a.known=visibleThreats();auto=a;closePop();tick();}
+function startAuto(a){clearTimeout(autoT);a.known=visibleThreats();auto=a;closePop();tick();}
 function tick(){if(!auto||over)return;const a=auto;
  if(a.kind=='rest'){if(P.hp>=P.max){say('Fully rested. The universe remains indifferent.');auto=null;draw();return;}endTurn(true);}
  else{let tx=a.x,ty=a.y;
@@ -229,7 +233,7 @@ function tick(){if(!auto||over)return;const a=auto;
  const nu=[...visibleThreats()].find(m=>!a.known.has(m));
  if(nu){say(`You spot the ${nu.name}. You stop, as is customary.`);auto=null;return;}
  if(a.hurt&&!a.mon){auto=null;return;}
- setTimeout(tick,a.kind=='rest'?40:a.kind=='work'?160:95);}
+ autoT=setTimeout(tick,a.kind=='rest'?40:a.kind=='work'?160:95);}
 // popup
 const pop=document.getElementById('pop');
 function threat(m){const df=defense(),avg=(P.wep.min+P.wep.max)/2+P.lvl/2,r=(m.hp/avg)*Math.max(.5,m.atk/2*(1-df/(df+15)))/Math.max(1,P.hp);
@@ -290,7 +294,8 @@ function genFloor(i){const n=DG.n,s=Math.max(11,45-Math.round(i*34/(n-1))),g=Arr
  return f;}
 function openChest(){const f=DG.floors[DG.i];if(f.looted){say('The chest is empty. You already robbed it. Twice, emotionally.');return;}f.looted=1;
  const g=50+R(50)+Math.floor(DG.d);P.gold+=g;say(`The chest holds ${g} gold and a note: "If found, please return to the afterlife."`);
- for(let k=0;k<2;k++){const it=genGear(Math.floor(DG.d/30)+DG.n,1);if(P.inv.length<20){P.inv.push(it);say(`You take the ${it.name}.`);}else{items.set(WK(P.x+1,P.y),gearItem(it));say('Your bag is full. Something stays behind.');}}}
+ for(let k=0;k<2;k++){const it=genGear(Math.floor(DG.d/30)+DG.n,1);if(P.inv.length<20){P.inv.push(it);say(`You take the ${it.name}.`);}else{const s=[[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]].map(([a,b])=>[P.x+a,P.y+b]).find(([x,y])=>!blocks(x,y)&&!items.has(WK(x,y)));
+  if(s){items.set(WK(...s),gearItem(it));say(`Your bag is full. The ${it.name} stays on the floor nearby.`);}else say(`Your bag is full and there's nowhere to put the ${it.name}. It crumbles to dust.`);}}}
 function openGear(){const pc=pieces(),eq=(l,g)=>`<div class="r"><span class="l">${l}</span> ${g?`<b style="color:${g.col}">${g.name}</b><br><small>${gearDesc(g)}</small>`:'<i style="color:#666">nothing</i>'}</div>`;
  let fx=[];for(const m of MATS)if(pc[m[4]])fx.push(`${m[0]} ×${pc[m[4]]}: ${m[5]}`);
  gear.innerHTML=`<div class="gh"><b>Gear</b> · DEF ${defense()}<button data-g="x">✕</button></div>`+eq('Weapon',P.wep)+SLOTS.map(s=>eq(s[1],P.arm[s[0]])).join('')
@@ -365,4 +370,3 @@ addEventListener('resize',()=>{if(titleEl.style.display!='none')drawTitle();});
 
 </script></body></html>
 
-</body></html>
