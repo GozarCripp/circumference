@@ -1,7 +1,7 @@
 name: pages
 on:
   push:
-    branches: [main, foreverquest-uncircumferenced]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,27 +18,20 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
-          path: classic
-      - uses: actions/checkout@v4
-        with:
-          ref: foreverquest-uncircumferenced
-          path: dev
-        continue-on-error: true
       - name: Check world generation
-        run: node classic/test/check.js
+        run: node test/check.js
+      # main holds every version: / = 3D (?view=2.5d = 2.5D), /mp/ = live multiplayer, /classic/ = ASCII
       - name: Assemble site
         run: |
-          mkdir _site
-          cp classic/index.html _site/index.html
-          if [ -f dev/index.html ]; then
-            mkdir _site/2.5d
-            rsync -a --exclude='.git' --exclude='.github' --exclude='README.md' --exclude='test' dev/ _site/2.5d/
-          fi
+          rsync -a --exclude='_site' --exclude='.git' --exclude='.github' --exclude='docs' --exclude='test' \
+            --exclude='README.md' --exclude='CLAUDE.md' --exclude='GAME-PLAN.md' ./ _site/
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+          name: github-pages-${{ github.run_attempt }}   # re-runs keep earlier attempts' uploads; keep names unique
+      - run: sleep 30   # shortcut: deploy-pages found 0 artifacts right after upload (listing lags); drop if it stops lagging
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

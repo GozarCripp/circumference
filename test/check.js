@@ -1,6 +1,6 @@
 // Runs the game script headless and checks procedural generation. Usage: node test/check.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'classic', 'index.html'), 'utf8');
 const src = html.match(/<script>([\s\S]*)<\/script>/)[1];
 
 // A do-nothing stand-in for every browser API the script touches.
