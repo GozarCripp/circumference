@@ -8,6 +8,7 @@ import { TERRAIN } from '../data/terrain.js';
 import { terr, isSeen, heightAt, elevAt, groundKey } from '../world/world.js';
 import * as assets from '../art/assets.js';
 import { patch, crisp, hashc } from './mats.js';
+import { landMaterial, splat, splatDone } from './land.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 
 const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 17;
@@ -16,6 +17,7 @@ const ZG = 0.11, ZS = 0.24, WALL_H = 1.9;           // world units per height un
 export const PX = 26;                                // art pixels per world unit
 export const VIEW_FAR = DRAW_R;
 const TREE_NEAR = 15, TREE_NEAR_MED = 9;                                // tiles: beyond this a tree loses its twigs
+export const WATER_LAYER = 1;                                          // drawn after everything else, so it can bend it
 const SWAYING = { bush: .2, reed: .22, cactus: .004 };
 
 let scene = null;
@@ -23,22 +25,7 @@ const meshes = new Map(), props = new Map();         // terrain key / art sprite
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 export function initWorld3d(s) { scene = s; }
 
-/** 16x16 pixel texture from a terrain's palette colour: brick courses on solids, blades and pebbles on ground. */
-function terrainTexture(def) {
-  const N = 16, c = document.createElement('canvas'); c.width = c.height = N;
-  const g = c.getContext('2d'), base = new THREE.Color(def.color || '#888');
-  const seed = [...def.key].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) & 0xffff, rock = /rock|mwall/.test(def.key);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    let k = 0.86 + hashc(x, y, seed) * 0.2 + (hashc(x >> 2, y >> 2, seed + 5) - .5) * .12;
-    if (def.kind === 'solid' && !rock) { const row = y >> 2, off = (row & 1) * 4; if ((y & 3) === 3 || ((x + off) & 7) === 7) k *= 0.62; else if ((y & 3) === 0) k *= 1.1; }
-    else if (rock) k *= hashc(x >> 1, y, seed + 9) > .8 ? .72 : 1;
-    else if (def.kind === 'ground') { const h = hashc(x, y, seed + 3); if (h > .93) k *= 1.22; else if (h < .06) k *= .72; }
-    g.fillStyle = '#' + base.clone().multiplyScalar(k).getHexString(); g.fillRect(x, y, 1, 1);
-  }
-  return crisp(c);
-}
-
-const EXTRA = { doorway: { key: 'doorway', color: '#0b0614', kind: 'ground' } };
+const EXTRA = { bed: { key: 'bed', color: '#a89a6c', kind: 'ground' }, doorway: { key: 'doorway', color: '#0b0614', kind: 'ground' } };
 function meshFor(key) {
   let m = meshes.get(key);
   if (m) return m;
@@ -47,12 +34,14 @@ function meshFor(key) {
   const liquid = def.kind === 'liquid', isBeam = key === 'beam';
   const mat = isBeam ? patch(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), { see: true })
     : key === 'doorway' ? patch(new THREE.MeshBasicMaterial({ color: 0x0b0614 }), { see: true })
-      : patch(new THREE.MeshLambertMaterial({ map: terrainTexture(def), transparent: liquid, opacity: liquid ? 0.86 : 1 }), { water: liquid, see });
+      : liquid ? patch(new THREE.MeshLambertMaterial({ color: new THREE.Color(def.color).lerp(new THREE.Color('#1f6f78'), .35), transparent: true, opacity: .86 }), { water: key === 'bogw' ? 'vec3(1.5, 1.2, 1.9)' : 'vec3(1.25, .42, .3)' })
+        : landMaterial(see ? key.slice(1) : key, def.kind === 'solid', see);
   const mesh = new THREE.InstancedMesh(boxGeo, mat, CAP);
   mesh.setColorAt(0, new THREE.Color(1, 1, 1));
   mesh.frustumCulled = false; mesh.userData.key = key;
   mesh.castShadow = !liquid && !isBeam; mesh.receiveShadow = !isBeam;
   if (isBeam) mesh.renderOrder = 2;
+  if (liquid) mesh.layers.set(WATER_LAYER);
   scene.add(mesh);
   m = batch(mesh, CAP);
   meshes.set(key, m);
@@ -185,6 +174,8 @@ function solidTop(d, x, y) {
 
 
 const hashv = (x, y) => Math.floor(hashc(((x % WS) + WS) % WS, ((y % WS) + WS) % WS, 91) * 4);
+/** What a tile's ground is made of. */
+const under = (d, x, y) => (d.kind === 'solid' ? 'dirt' : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
 let work = null, built = '', cx = 0, cy = 0, grassAt = '';
 const SPAN = 2 * DRAW_R + 3, tall = new Uint8Array(SPAN * SPAN);
 export const invalidate = (now) => { built = ''; if (now === true) work = null; };
@@ -210,14 +201,14 @@ function* build() {
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) m.n = 0;
   tall.fill(0);
-  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; }
+  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && !isSeen(cx + x, cy + y) ? '' : under(d, cx + x, cy + y)); }
   yield;
   for (let j = -R; j <= R; j++) { if (j % 3 === 0) yield; for (let i = -R; i <= R; i++) {
     const dd = i * i + j * j, x = cx + i, y = cy + j;
     if (dd > R * R || (G.dg && !isSeen(x, y))) continue;
     const d = terr(x, y);
     if (d.kind === 'none') continue;
-    if (d.kind === 'liquid') { place(d.key, x, y, -1, -0.12, d.deep ? .9 : 1); continue; }
+    if (d.kind === 'liquid') { place(d.key, x, y, -1, -0.12, d.deep ? .9 : 1); place('bed', x, y, -1.5, d.deep ? -.98 : -.5, d.deep ? .7 : .95); continue; }
     // ambient occlusion: ground tucked in beside tall things is darker; broad patches of tone break up the flatness
     const o = (j + DRAW_R + 1) * SPAN + i + DRAW_R + 1;
     const ao = 1 - .055 * (tall[o - 1] + tall[o + 1] + tall[o - SPAN] + tall[o + SPAN]) - .025 * (tall[o - SPAN - 1] + tall[o - SPAN + 1] + tall[o + SPAN - 1] + tall[o + SPAN + 1]);
@@ -232,6 +223,7 @@ function* build() {
   yield;
   if (!G.dg && P.camp) prop('campfire', P.camp.x, P.camp.y, standY(P.camp.x, P.camp.y), .8, 0);
   for (const m of [...meshes.values(), ...props.values()]) flush(m);
+  splatDone();
 }
 function prop(key, x, y, z, sc, v) {
   const m = propFor(assets.sprite('prop/' + key, v), key); if (m.n >= m.cap) return;

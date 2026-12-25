@@ -18,6 +18,7 @@ import * as popup from '../ui/popup.js';
 import * as panels from '../ui/panels.js';
 import { movesOf, moveFor, CHARGE } from '../game/moves.js';
 import { ROLLS, STAMINA, BUFFER_MS, FRAME, loadTier, rollMs, rollDist } from './roll.js';
+import { FOLLOW_CAM, steer, swing } from './follow.js';
 
 const WALK = 3.5, SPRINT = 5.6, SWIM = 2.1, FOLLOW = 4.4, RAD = .27, HOST_WAIT = 700, LOCK_R = 13;
 const TOP = .68, COMBO_MS = 750;                       // where in a swing's wind-up a held button waits; how long a combo stays open
@@ -26,6 +27,7 @@ export const c = {
   x: 0, y: 0, vx: 0, vy: 0, yaw: 0, pitch: -.24, face: 0, side: 1, zoom: 0, stam: STAMINA.max, tier: 'light',
   act: null,                     // { k: 'roll' | 'back' | 'swing' | 'cast', t, dur, ... }
   lock: null, sprinting: false, stop: 0, fresh: true, combo: 0, comboT: 0, moving: 0,
+  lookT: -1e9, back: 0,          // when you last turned the camera yourself; until when it is swinging round behind you
   hold: false,                   // attack is held down: the blow charges
 };
 const held = new Set(), stick = { x: 0, y: 0 }, pad = { x: 0, y: 0, sprint: false, was: [], bT: 0 };
@@ -51,8 +53,11 @@ export function initControl(canvas) {
     if (!busy() && Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) look(e.movementX, e.movementY);   // browsers sometimes report one wild jump
   });
 }
+/** The camera may turn by itself: not while locked on, nor just after you turned it, nor if switched off in the Menu. */
+const follows = t => !c.lock && t > c.back && t - c.lookT > FOLLOW_CAM.wait && !(G.opts && G.opts.follow === false);
 const sens = () => (G.opts && G.opts.look) || 1;
 export function look(dx, dy, k = .0026) {
+  if (dx || dy) { c.lookT = now(); c.back = 0; }
   if (!c.lock) c.yaw = wrap(c.yaw - dx * k * sens());
   c.pitch = Math.max(-1.1, Math.min(.5, c.pitch - dy * k * sens() * (G.opts && G.opts.invert ? -1 : 1)));
 }
@@ -64,7 +69,7 @@ export function mouseDown(e, canvas) {
   }
   if (e.button === 0) { c.hold = true; press('attack'); } else if (e.button === 2) press('lock');
 }
-const MOVE = { w: 'f', ArrowUp: 'f', s: 'b', ArrowDown: 'b', a: 'l', ArrowLeft: 'l', d: 'r', ArrowRight: 'r' };
+const MOVE = { w: 'f', ArrowUp: 'f', s: 'b', ArrowDown: 'b', a: 'l', ArrowLeft: 'tl', d: 'r', ArrowRight: 'tr' };
 const VERB = { ' ': 'roll', Tab: 'lock', f: 'use', Enter: 'use', q: 'heal', c: 'shoulder' };
 /** Keyboard. Returns true when the key belongs to the 3D view. */
 export function key(k, down, e) {
@@ -84,7 +89,7 @@ function wake() { if (clock.isPaused() && !panelOpen()) { clock.setPaused(false)
 export function press(what) {
   wake();
   if (busy()) return;
-  if (what === 'lock') { c.lock = c.lock ? null : nearest(LOCK_R, 1.2); return; }
+  if (what === 'lock') { c.lock = c.lock ? null : nearest(LOCK_R, 1.2); if (!c.lock) c.back = now() + 450; return; }       // nobody to lock on to: the camera swings behind you
   if (what === 'shoulder') { c.side = -c.side; return; }
   if (what === 'use') { use(); return; }
   if (what === 'heal') {
@@ -211,6 +216,7 @@ export function update(dt, t) {
   else if (Math.round(c.x) !== pred.x || Math.round(c.y) !== pred.y || (G.auto && off > .06)) {
     const k = Math.min(1, Math.max(FOLLOW, off * 5) * s / (off || 1)), dx = (pred.x - c.x) * k, dy = (pred.y - c.y) * k;
     c.x += dx; c.y += dy; c.moving = FOLLOW; c.face += wrap(angle(dx, dy) - c.face) * (1 - Math.exp(-dt / 80)); c.vx = c.vy = 0;
+    if (follows(t)) c.yaw = swing(c.yaw, angle(dx, dy), 420, dt);
     return;
   }
 
@@ -222,7 +228,11 @@ export function update(dt, t) {
     c.pitch += (-.26 - .06 * near - c.pitch) * (1 - Math.exp(-dt / 400));
   }
 
+  const turn = (held.has('tl') ? 1 : 0) - (held.has('tr') ? 1 : 0);
+  if (turn && !c.lock) { c.yaw = wrap(c.yaw + turn * FOLLOW_CAM.turn * sens() * s); c.back = 0; }
+  if (t < c.back) { c.yaw = swing(c.yaw, c.face, FOLLOW_CAM.recentre, dt); c.pitch += (-.24 - c.pitch) * (1 - Math.exp(-dt / FOLLOW_CAM.recentre)); }
   const w = wish();
+  if (w && !turn && follows(t)) c.yaw = steer(c.yaw, angle(w.x, w.y), w.m, dt);
   if (buf && !buf.seen) { buf.seen = true; buf.t = t; }          // counted from the first frame that sees it, or a stutter would swallow the press
   if (buf && t - buf.t > BUFFER_MS) buf = null;
   if (buf && (!c.act || c.act.k === 'cast' || (c.act.k === 'swing' && ((c.act.done && c.act.t > c.act.dur * .7) || c.act.ch > 0) && buf.what === 'roll'))) { const b = buf.what; buf = null; begin(b, w); }
@@ -281,7 +291,7 @@ function pollPad(t, dt) {
   const x = axis(g.axes[0]), y = -axis(g.axes[1]);
   if ((x || y) && !pad.x && !pad.y) { wake(); if (G.auto) run('stop'); }
   pad.x = x; pad.y = y;
-  if (!busy()) look(axis(g.axes[2]) * dt, axis(g.axes[3]) * dt, .0028);
+  if (!busy()) look(axis(g.axes[2]) * dt, axis(g.axes[3]) * dt * .8, .0036);
   const b = g.buttons.map(q => q.pressed), hit = i => b[i] && !pad.was[i];
   if (hit(1)) pad.bT = t;
   pad.sprint = b[1] && t - pad.bT > 220;
