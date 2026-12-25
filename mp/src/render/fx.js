@@ -20,6 +20,8 @@ const FONT = '"Titan One", system-ui, -apple-system, "Segoe UI", sans-serif';
 
 // ---- state ------------------------------------------------------------------------------------------------
 let inited = false, unsubs = [];
+let in3d = false;                    // the 3D view swings a real weapon, so the drawn slash is skipped
+export const setFx3d = v => { in3d = v; };
 let list = [];                       // every live entry: particles 'p', texts 't', bolts 'b'
 const flashRecs = [];                // {e, t, dur}
 const flashMap = new WeakMap();      // entity -> rec
@@ -147,7 +149,7 @@ function onHit(e) {
   }
   flash(m, 150);
   const h = hero();
-  if (h && (h.x !== t.x || h.y !== t.y)) {                                  // a slash: a crescent of hot pixels across the target
+  if (!in3d && h && (h.x !== t.x || h.y !== t.y)) {                                  // a slash: a crescent of hot pixels across the target
     const a0 = Math.atan2(-((t.x + t.y) - (h.x + h.y)) * .5, (t.x - t.y) - (h.x - h.y)), n = e.crit ? 20 : 13, r = e.crit ? 21 : 16, dir = Math.random() < .5 ? 1 : -1;
     for (let i = 0; i < n; i++) {
       const f = i / (n - 1), a = a0 + dir * (f - .5) * 2.7;
@@ -493,8 +495,8 @@ export function updateFx(dt) {
 function project(view, p) {
   let z = 0;
   try { z = Math.max(0, heightAt(Math.round(p.tx), Math.round(p.ty)) || 0); } catch (e) { /* ignore */ }
-  const c = view.toScreen(p.tx, p.ty, z);
-  return { x: c.x + p.ox * view.S, y: c.y - p.lift * view.S };
+  const c = view.toScreen(p.tx, p.ty, z), k = c.k || view.S;   // k: art px -> device px at that depth (3D view)
+  return { x: c.x + p.ox * k, y: c.y - p.lift * k };
 }
 
 function drawText(ctx, view, p) {

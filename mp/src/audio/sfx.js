@@ -258,6 +258,9 @@ export function play(name) {
   }
 }
 
+/** The running audio context and its master gain, for audio/ambient.js; null until the first gesture unlocks sound. */
+export const audioBus = () => (ctx && master && ctx.state === 'running' ? { ctx, out: master } : null);
+
 /** Mute / unmute. Persists through G.opts.muted and saveOpts(); the master gain does the silencing. */
 export function setMuted(muted) {
   try {

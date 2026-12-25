@@ -1,0 +1,270 @@
+// render3d/control.js — how a hero is driven in 3D: free movement on the tile world, camera angles, stamina, the dodge
+// roll, swings, input buffering and lock-on. Keyboard + mouse, touch and gamepad all end up here.
+// The hero glides; each tile crossed is reported with verbs.walk. In a room that is a prediction: if the host disagrees
+// for a while (HOST_WAIT) the hero is brought back to where the host says they are.
+// Angles: 0 looks toward -y, counter-clockwise positive; forward = (-sin a, -cos a).
+import { G, say } from '../core/state.js';
+import * as clock from '../core/clock.js';
+import { on, emit } from '../core/bus.js';
+import { run, isRemote } from '../game/verbs.js';
+import { workInfo } from '../game/turn.js';
+import { inRange } from '../game/combat.js';
+import { shown } from '../game/monsters.js';
+import { isKnown, potCount } from '../game/potions.js';
+import { blocks, isDeep, monAt, npcAt, campAt, terr } from '../world/world.js';
+import { panelOpen } from '../ui/dom.js';
+import { titleVisible } from '../ui/title.js';
+import * as popup from '../ui/popup.js';
+import * as panels from '../ui/panels.js';
+import { ROLLS, STAMINA, BUFFER_MS, FRAME, loadTier, rollMs, rollDist } from './roll.js';
+
+const WALK = 3.5, SPRINT = 5.6, SWIM = 2.1, FOLLOW = 4.4, RAD = .27, HOST_WAIT = 700, LOCK_R = 13;
+const SWINGS = { quick: { dur: 360, at: .4 }, light: { dur: 470, at: .42 }, heavy: { dur: 880, at: .55 }, shot: { dur: 560, at: .5 } };
+
+export const c = {
+  x: 0, y: 0, vx: 0, vy: 0, yaw: 0, pitch: -.24, face: 0, side: 1, zoom: 0, stam: STAMINA.max, tier: 'light',
+  act: null,                     // { k: 'roll' | 'back' | 'swing' | 'cast', t, dur, ... }
+  lock: null, sprinting: false, stop: 0, fresh: true, combo: 0, moving: 0,
+};
+const held = new Set(), stick = { x: 0, y: 0 }, pad = { x: 0, y: 0, sprint: false, was: [], bT: 0 };
+let pred = { x: 0, y: 0, t: 0 }, tired = 0, buf = null, sprintKey = false, soulsT = -1e9;
+
+const now = () => performance.now();
+export const busy = () => G.over || titleVisible() || panelOpen() || clock.isPaused();
+const fwd = a => [-Math.sin(a), -Math.cos(a)];
+const angle = (dx, dy) => Math.atan2(-dx, -dy);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const solid = (x, y) => !(x === pred.x && y === pred.y) && (blocks(x, y) || campAt(x, y) || !!monAt(x, y) || !!npcAt(x, y));
+
+export function initControl(canvas) {
+  const reset = () => { c.fresh = true; c.lock = null; c.act = null; soulsT = -1e9; };
+  for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, reset);
+  on('kill', e => { if (e && e.mon === c.lock) c.lock = null; });
+  on('spell', () => { if (!c.act) c.act = { k: 'cast', t: 0, dur: 380 }; });
+  on('work', () => { if (!c.act) c.act = { k: 'swing', t: 0, dur: 420, style: 'chop', done: true }; });
+  document.addEventListener('mousemove', e => {
+    if (document.pointerLockElement !== canvas && !(e.buttons && e.target === canvas)) return;
+    if (!busy() && Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) look(e.movementX, e.movementY);   // browsers sometimes report one wild jump
+  });
+}
+const sens = () => (G.opts && G.opts.look) || 1;
+export function look(dx, dy, k = .0026) {
+  if (!c.lock) c.yaw = wrap(c.yaw - dx * k * sens());
+  c.pitch = Math.max(-1.1, Math.min(.5, c.pitch - dy * k * sens() * (G.opts && G.opts.invert ? -1 : 1)));
+}
+export function mouseDown(e, canvas) {
+  if (document.pointerLockElement !== canvas) {
+    popup.closePop();
+    try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* no pointer lock: drag to look */ }
+    return;
+  }
+  if (e.button === 0) press('attack'); else if (e.button === 2) press('lock');
+}
+const MOVE = { w: 'f', ArrowUp: 'f', s: 'b', ArrowDown: 'b', a: 'l', ArrowLeft: 'l', d: 'r', ArrowRight: 'r' };
+const VERB = { ' ': 'roll', Tab: 'lock', f: 'use', Enter: 'use', q: 'heal', c: 'shoulder' };
+/** Keyboard. Returns true when the key belongs to the 3D view. */
+export function key(k, down, e) {
+  if (k === 'Shift') { sprintKey = down; return true; }
+  if (MOVE[k]) {
+    if (down) { held.add(MOVE[k]); if (!e.repeat) { wake(); popup.closePop(); if (G.auto) run('stop'); } } else held.delete(MOVE[k]);
+    return true;
+  }
+  if (!VERB[k]) return false;
+  if (down && !e.repeat) press(VERB[k]);
+  return true;
+}
+export function releaseAll() { held.clear(); stick.x = stick.y = 0; sprintKey = false; pad.sprint = false; }
+export function setStick(x, y) { if ((x || y) && !stick.x && !stick.y) { wake(); popup.closePop(); if (G.auto) run('stop'); } stick.x = x; stick.y = y; }
+function wake() { if (clock.isPaused() && !panelOpen()) { clock.setPaused(false); emit('pause', { paused: false }); } }
+
+export function press(what) {
+  wake();
+  if (busy()) return;
+  if (what === 'lock') { c.lock = c.lock ? null : nearest(LOCK_R, 1.2); return; }
+  if (what === 'shoulder') { c.side = -c.side; return; }
+  if (what === 'use') { use(); return; }
+  if (what === 'heal') {
+    if (!isKnown('heal')) say('You do not know which of your bottles heals. Drinking to find out is a decision, not a hotkey.', 'sys');
+    else if (potCount('heal') > 0) run('drink', 'heal'); else say('You are out of healing potions.', 'sys');
+    return;
+  }
+  buf = { what, t: now() };                                     // attack and roll go through the buffer
+}
+
+/** Nearest monster in front of the camera (or all round when arc is large). */
+function nearest(r, arc, from = c.yaw) {
+  let best = null, bs = 1e9;
+  for (const m of G.mons) {
+    const dx = m.x - c.x, dy = m.y - c.y, d = Math.hypot(dx, dy);
+    if (d > r || !shown(m)) continue;
+    const off = Math.abs(wrap(angle(dx, dy) - from));
+    if (off > arc && d > 1.2) continue;
+    const s = d + off * 3; if (s < bs) { bs = s; best = m; }
+  }
+  return best;
+}
+/** The tile the hero is facing. */
+function ahead(d = .95) { const [fx, fy] = fwd(c.face); return [Math.round(c.x + fx * d), Math.round(c.y + fy * d)]; }
+function use() {
+  let npc = null, bd = 2.6;
+  for (const n of G.npcs) { const d = Math.hypot(n.x - c.x, n.y - c.y); if (d < bd) { bd = d; npc = n; } }
+  if (npc) { c.face = angle(npc.x - c.x, npc.y - c.y); run('auto', { kind: 'npc', npc }); return; }
+  const m = c.lock || nearest(6, .5), [x, y] = m ? [m.x, m.y] : ahead();
+  if (document.pointerLockElement) document.exitPointerLock();
+  popup.openPop(x, y, innerWidth / 2, innerHeight / 2);
+}
+
+function wish() {
+  let x = (held.has('r') ? 1 : 0) - (held.has('l') ? 1 : 0) + stick.x + pad.x, y = (held.has('f') ? 1 : 0) - (held.has('b') ? 1 : 0) + stick.y + pad.y;
+  const L = Math.hypot(x, y); if (L < .15) return null;
+  const m = Math.min(1, L); x /= L; y /= L;
+  const [fx, fy] = fwd(c.yaw);
+  return { x: fx * y - fy * x, y: fy * y + fx * x, m };
+}
+
+function begin(what, w) {
+  if (c.stam <= 0) return;
+  if (what === 'roll') {
+    c.tier = loadTier(G.P);
+    const r = w ? ROLLS[c.tier] : ROLLS.back;
+    const a = w ? angle(w.x, w.y) : wrap(c.face + Math.PI);
+    if (w) c.face = a;
+    c.act = { k: w ? 'roll' : 'back', t: 0, dur: rollMs(r), r, a };
+    spend(STAMINA.roll);
+    run('roll', r.iframes * FRAME, a);
+    emit('dodge', { heavy: c.tier === 'heavy' });
+    return;
+  }
+  const wep = G.P.wep || {}, tags = wep.tags || [], ranged = tags.includes('ranged'), heavy = tags.includes('slow');
+  const m = c.lock && inRange(c.lock) ? c.lock : (() => { let b = null, bd = 1e9; for (const q of G.mons) { if (!shown(q) || !inRange(q)) continue; const d = Math.hypot(q.x - c.x, q.y - c.y), off = Math.abs(wrap(angle(q.x - c.x, q.y - c.y) - (w ? angle(w.x, w.y) : c.yaw))); if (off > 1.5 && d > 1.6) continue; if (d + off < bd) { bd = d + off; b = q; } } return b; })();
+  if (!m && !w && !c.lock) c.face = c.yaw;
+  const [tx, ty] = ahead(), work = !m && workInfo(tx, ty);
+  const s = SWINGS[ranged ? 'shot' : heavy ? 'heavy' : tags.includes('multi') ? 'quick' : 'light'];
+  c.combo = (c.combo + 1) % 3;
+  c.act = { k: 'swing', t: 0, dur: s.dur, at: s.at * s.dur, m, done: false, work: work ? [tx, ty] : null,
+    style: ranged ? 'shot' : work ? 'chop' : /spear|thrusting|dagger|fist|claws/i.test(wep.type || '') && c.combo ? 'thrust' : heavy ? 'chop' : ['right', 'left', 'chop'][c.combo] };
+  if (m) c.face = angle(m.x - c.x, m.y - c.y);
+  spend(heavy ? STAMINA.heavy : STAMINA.light);
+  emit('swing', { heavy });
+}
+function spend(n) { c.stam -= n; tired = now() + STAMINA.pause; }
+
+/** Move along one axis, stopping at the edge of blocked tiles and easing round their corners. */
+function slide(ax, d) {
+  if (!d) return;
+  const o = ax === 'x' ? 'y' : 'x', sg = Math.sign(d), at = (a, b) => (ax === 'x' ? solid(a, b) : solid(b, a));
+  let n = c[ax] + d;
+  const edge = Math.round(n + sg * RAD);
+  if (edge !== Math.round(c[ax])) {
+    const mid = Math.round(c[o]), lo = Math.round(c[o] - RAD * .85), hi = Math.round(c[o] + RAD * .85);
+    if (at(edge, mid) || at(edge, lo) || at(edge, hi)) {
+      const lim = edge - sg * (.5 + RAD + .001);
+      n = sg > 0 ? Math.max(Math.min(n, lim), c[ax]) : Math.min(Math.max(n, lim), c[ax]);
+      if (!at(edge, mid)) c[o] += (mid - c[o] > 0 ? 1 : -1) * Math.abs(d) * .7;     // clipped a corner: round it
+      c['v' + ax] *= .5;
+    }
+  }
+  c[ax] = n;
+}
+
+export function update(dt, t) {
+  const P = G.P;
+  if (t - soulsT > 3000) { soulsT = t; run('souls', true); }
+  if (c.fresh) { c.x = P.x; c.y = P.y; c.vx = c.vy = 0; pred = { x: P.x, y: P.y, t: 0 }; c.fresh = false; }
+  pollPad(t, dt);
+  if (busy()) { c.vx = c.vy = 0; c.moving = 0; if (panelOpen() || titleVisible()) releaseAll(); return; }
+  if (t < c.stop) return;                                       // hit-stop: everything holds its breath
+  const s = dt / 1000;
+
+  // the game moved us (auto-walk, stairs, ice, a teleport) or the host disagrees
+  if (P.x !== pred.x || P.y !== pred.y) {
+    const far = Math.max(Math.abs(P.x - pred.x), Math.abs(P.y - pred.y));
+    if (!isRemote() || t - pred.t > HOST_WAIT || far > 5) pred = { x: P.x, y: P.y, t };
+  }
+  const off = Math.hypot(pred.x - c.x, pred.y - c.y);
+  if (off > 2.6) { c.x = pred.x; c.y = pred.y; }
+  else if (Math.round(c.x) !== pred.x || Math.round(c.y) !== pred.y || (G.auto && off > .06)) {
+    const k = Math.min(1, Math.max(FOLLOW, off * 5) * s / (off || 1)), dx = (pred.x - c.x) * k, dy = (pred.y - c.y) * k;
+    c.x += dx; c.y += dy; c.moving = FOLLOW; c.face += wrap(angle(dx, dy) - c.face) * (1 - Math.exp(-dt / 80)); c.vx = c.vy = 0;
+    return;
+  }
+
+  // lock-on: the camera and the hero keep the target ahead
+  if (c.lock && (!G.mons.includes(c.lock) || !shown(c.lock) || Math.hypot(c.lock.x - c.x, c.lock.y - c.y) > LOCK_R + 2)) c.lock = null;
+  if (c.lock) {
+    c.yaw = wrap(c.yaw + wrap(angle(c.lock.x - c.x, c.lock.y - c.y) - c.yaw) * (1 - Math.exp(-dt / 130)));
+    c.pitch += (-.26 - c.pitch) * (1 - Math.exp(-dt / 400));
+  }
+
+  const w = wish();
+  if (buf && t - buf.t > BUFFER_MS) buf = null;
+  if (buf && (!c.act || c.act.k === 'cast' || (c.act.k === 'swing' && c.act.done && buf.what === 'roll' && c.act.t > c.act.dur * .7))) { const b = buf.what; buf = null; begin(b, w); }
+
+  let mx = 0, my = 0;
+  c.sprinting = false;
+  const a = c.act;
+  if (a) {
+    const t0 = a.t; a.t += dt;
+    if (a.r) { const d = rollDist(a.r, a.t) - rollDist(a.r, t0), [fx, fy] = fwd(a.a); mx = fx * d; my = fy * d; c.vx = c.vy = 0; }
+    else if (!a.done && a.t >= a.at) {
+      a.done = true;
+      if (a.m && G.mons.includes(a.m)) { c.face = angle(a.m.x - c.x, a.m.y - c.y); run('strike', a.m, c.face); }
+      else if (a.work) run('auto', { kind: 'work', x: a.work[0], y: a.work[1] });
+    }
+    if (a.t >= a.dur) c.act = null;
+  }
+  if (!a || !a.r) {
+    const slow = a ? .3 : 1, wet = isDeep(pred.x, pred.y);
+    c.sprinting = !!w && !a && !wet && (sprintKey || pad.sprint) && c.stam > 0;
+    const sp = w ? (wet ? SWIM : c.sprinting ? SPRINT : WALK) * w.m * slow : 0;
+    const k = 1 - Math.exp(-dt / (w ? 75 : 60));               // acceleration, and a short skid to a stop
+    c.vx += ((w ? w.x * sp : 0) - c.vx) * k; c.vy += ((w ? w.y * sp : 0) - c.vy) * k;
+    if (Math.hypot(c.vx, c.vy) < .02) c.vx = c.vy = 0;
+    mx = c.vx * s; my = c.vy * s;
+    const to = c.lock && !c.sprinting ? angle(c.lock.x - c.x, c.lock.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
+    c.face = wrap(c.face + wrap(to - c.face) * (1 - Math.exp(-dt / 70)));
+    if (c.sprinting) spend(STAMINA.sprint * s);
+  }
+  if (t > tired) c.stam = Math.min(STAMINA.max, c.stam + STAMINA.regen * s);
+  c.stam = Math.max(-15, c.stam);                               // the last swing may overdraw, and costs you the wait
+
+  const ox = c.x, oy = c.y;
+  slide('x', mx); slide('y', my);
+  c.moving = Math.hypot(c.x - ox, c.y - oy) / (s || 1);
+  const tx = Math.round(c.x), ty = Math.round(c.y);
+  if (tx !== pred.x || ty !== pred.y) {
+    const ok = run('walk', tx, ty, c.face);
+    if (isRemote()) pred = { x: tx, y: ty, t };
+    else if (ok) pred = { x: P.x, y: P.y, t };
+    else { c.x = ox; c.y = oy; }
+  }
+}
+
+// ---- gamepad: the soulslike layout (hold B to sprint, tap it to roll) --------------------------------------------------
+const DEAD = .18, axis = v => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));
+function pollPad(t, dt) {
+  const g = navigator.getGamepads && [...navigator.getGamepads()].find(p => p && p.connected && p.mapping === 'standard');
+  if (!g) { pad.x = pad.y = 0; pad.sprint = false; return; }
+  const x = axis(g.axes[0]), y = -axis(g.axes[1]);
+  if ((x || y) && !pad.x && !pad.y) { wake(); if (G.auto) run('stop'); }
+  pad.x = x; pad.y = y;
+  if (!busy()) look(axis(g.axes[2]) * dt, axis(g.axes[3]) * dt, .0028);
+  const b = g.buttons.map(q => q.pressed), hit = i => b[i] && !pad.was[i];
+  if (hit(1)) pad.bT = t;
+  pad.sprint = b[1] && t - pad.bT > 220;
+  if (!b[1] && pad.was[1] && t - pad.bT <= 220) press('roll');
+  if (hit(5) || hit(7)) press('attack');
+  if (hit(11)) press('lock');
+  if (hit(0)) press('use');
+  if (hit(2)) press('heal');
+  if (hit(10)) press('shoulder');
+  if (hit(9)) { if (panelOpen()) panels.closePanels(); else if (!titleVisible()) panels.openMenu(); }
+  pad.was = b;
+}
+/** What the use key would act on, for the prompt. */
+export function prompt() {
+  for (const n of G.npcs) if (Math.hypot(n.x - c.x, n.y - c.y) < 2.6) return 'Talk to ' + (n.name || 'them');
+  const [x, y] = ahead(), d = terr(x, y);
+  if (d.dd || d.key === 'pdoor' || d.key === 'up' || d.key === 'down') return d.name;
+  return '';
+}

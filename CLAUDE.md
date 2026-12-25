@@ -6,7 +6,7 @@
 - **Read `GAME-PLAN.md` first** at the start of a session, after memory is compacted, or whenever it's unclear what happened before. It's the project's memory.
 
 ## Orientation
-- **Everything lives on `main`** (2026-12-02): `/` = 3D (turn-based, `?view=2.5d` for 2.5D), `mp/` = live multiplayer 2.5D (published at https://gozarcripp.github.io/circumference/mp/), `classic/` = ASCII. Only `main` deploys.
+- **Everything lives on `main`** (2026-12-02): `/` = 3D (turn-based, `?view=2.5d` for 2.5D), `mp/` = live multiplayer 2.5D (published at https://gozarcripp.github.io/circumference/mp/), `classic/` = ASCII. `mp/?view=3d` = the new real-time 3D test view (`docs/3D.md`). Only `main` deploys.
 - **Run locally:** `python3 -m http.server`, then open `http://localhost:8000`. For multiplayer in one browser, add `?net=local` and use two tabs.
 - **Owner preferences:**
   - Ask clarifying questions when something is unclear.

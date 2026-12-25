@@ -271,9 +271,11 @@ export function openMenu() {
       soundBtn,
       dblBtn,
       el('div', { class: 'pn-pair' }, [button('−', z(-1)), zoomLbl, button('+', z(1))]),
+      ...(renderer.is3d() ? settings3d() : []),
+      button(renderer.is3d() ? 'Switch to the 2.5D view' : 'Try the 3D view (test)', () => { guard('view', () => { save.saveGame(); const u = new URL(location.href); if (renderer.is3d()) u.searchParams.delete('view'); else u.searchParams.set('view', '3d'); location.href = u.toString(); }); }),
       button('How to play', openHowTo),
       classic,
-      button('Play the 3D single-player game', () => { guard('3d', () => { save.saveGame(); location.href = '../'; }); }, 'ghost'),
+      button('Play the older turn-based 3D game', () => { guard('3d', () => { save.saveGame(); location.href = '../'; }); }, 'ghost'),
       button('Give up', openGiveUp, 'danger'),
     ])]));
   });
@@ -316,6 +318,18 @@ function openRoom() {
   });
 }
 
+/** 3D view only: graphics tier, look speed, look inversion. Saved with the other options. */
+function settings3d() {
+  const o = G.opts, cyc = (label, key, vals) => {
+    const txt = () => `${label}: ${(vals.find(v => v[0] === o[key]) || vals[0])[1]}`;
+    const b = button('', () => { guard(key, () => { const i = vals.findIndex(v => v[0] === o[key]); o[key] = vals[((i < 0 ? 0 : i) + 1) % vals.length][0]; saveOpts(); renderer.resize(); }); b.textContent = txt(); });
+    b.textContent = txt(); return b;
+  };
+  return [cyc('Graphics', 'gfx', [[undefined, 'auto'], ['high', 'high'], ['medium', 'medium'], ['low', 'low']]),
+    cyc('Look speed', 'look', [[undefined, 'normal'], [1.5, 'fast'], [2.2, 'very fast'], [.6, 'slow']]),
+    cyc('Look up/down', 'invert', [[undefined, 'normal'], [true, 'inverted']])];
+}
+
 const zoomText = () => { const z = (G.opts && G.opts.zoom) || 0; return z > 0 ? '+' + z : String(z); };
 
 function openHowTo() {
@@ -323,9 +337,10 @@ function openHowTo() {
     el('div', { class: 'pn-how', html: `<ul>
       <li><b>Tap</b> anything to inspect it. A card appears with what you can do.</li>
       <li><b>Double-tap</b> to confirm: plain ground auto-walks, and anything else runs its main action (Attack, Hail, Chop, Pick up). In the Menu, "Double-tap" chooses whether risky ones (bosses, much tougher enemies, deep water, low health) still ask first.</li>
+      ${renderer.is3d() ? `<li><b>3D:</b> click to take control. <b>WASD</b> move, <b>mouse</b> look, <b>left click</b> attack, <b>Space</b> dodge roll, <b>Shift</b> sprint, <b>right click</b> or <b>Tab</b> lock on, <b>F</b> talk / inspect, <b>Q</b> drink a healing potion, <b>C</b> swap shoulder, <b>Esc</b> frees the mouse. Gamepads work too.</li><li>Monsters <b>glow before they hit</b>. Roll through the blow, or step out of reach.</li>` : ''}
       <li><b>Keys:</b> WASD or arrows to move, Q E Z C for diagonals.</li>
       <li><b>1-4</b> cast your memorised spells. <b>G</b> gear, <b>J</b> journal, <b>B</b> bestiary, <b>R</b> rest, <b>K</b> make camp, <b>M</b> menu.</li>
-      <li>The game is <b>strictly turn-based</b>. Nothing moves until you do. This is the only fair thing here.</li>
+      <li>The world is <b>live</b>. Things move whether or not you do.</li>
     </ul>` }),
     el('div', { class: 'pn-empty' }, 'Death is permanent. Insurance is available, which is not the same thing as coverage.'),
     el('div', { class: 'pn-empty', style: { paddingTop: 0 } }, 'The planet is round. Nobody checked. That is your job now.'),

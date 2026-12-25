@@ -4,6 +4,7 @@
 // Layering: game/ never imports render/, ui/, audio/ — everything visible goes out through the event bus.
 import { G, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
+import { SOULS } from './turn.js';
 import { seatOf, layerOf, heroesOn, withPlayer } from './players.js';
 import { dropFormerLoot } from './formers.js';
 import { CON } from '../core/config.js';
@@ -56,6 +57,7 @@ function hitOne(m, w) {
   let d = (w.min | 0) + R(((w.max | 0) - (w.min | 0)) + 1) + Math.floor(P.lvl / 2);
   const crit = Math.random() < (tags.includes('crit') ? .25 : .07);
   if (crit) d = Math.round(d * 1.8);
+  if (seatOf(P).souls) d *= SOULS.strike;
   m.awake = m.seen = true;
   if (tags.includes('bleed') && R(3) === 0) { m.bleed = 3; emit('status', { mon: m, kind: 'bleed' }); }
   if (tags.includes('burn') && R(3) === 0) { m.burn = 3; emit('status', { mon: m, kind: 'burn' }); }
@@ -120,6 +122,8 @@ export function hurt(m, d, msg, kind) {
     if (m && G.mons && G.mons.includes(m)) seatOf(P).lastHit = m;     // idle heroes swing back (game/turn.js retaliate)
     const name = (m && m.name) || 'something';
     const physical = kind !== 'burn' && kind !== 'poison' && kind !== 'drown';
+    if (physical && seatOf(P).iUntil > performance.now()) { emit('miss', { x: P.x, y: P.y, why: 'dodged' }); return; }   // rolled through it
+    if (seatOf(P).souls && kind === 'melee' && m && !m.former) d *= SOULS.blow;   // the telegraphed kind
     if (physical && Math.random() < (pc.ghost || 0) * .08) {
       say(`${theName(name,1)}'s attack passes through your ghostly armor. It seems offended.`);
       emit('miss', { x: P.x, y: P.y, why: 'ghost' });
@@ -131,7 +135,7 @@ export function hurt(m, d, msg, kind) {
       return;
     }
     const df = defense();
-    d = Math.max(1, Math.round((isInt(d) ? d : 1) * (1 - df / (df + 15))));
+    d = Math.max(1, Math.round((Number.isFinite(d) ? d : 1) * (1 - df / (df + 15))));
     P.hp -= d;
     say(`${msg} -${d}`, 'bad');
     emit('hurt', { by: m, dmg: d, kind: kind || 'melee', x: P.x, y: P.y });

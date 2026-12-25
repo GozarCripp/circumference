@@ -101,6 +101,12 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 
 ---
 
+### The 3D update (owner decision, 2026-12-25)
+- **3D goes real-time, no turns**, on the `mp/` engine, so one build covers solo and co-op. Over-the-shoulder camera, dodge roll, stamina.
+- **2.5D and ASCII stay as they are.** The older turn-based 3D game at `/` stays until the owner has tried the new one.
+- **The hero is a sculpted, cel-shaded figure** ("less roblox/minecraft, more JoJo season 1 / dark souls"), made in Blender, and shows equipped gear. Monsters stay pixel cut-outs for now.
+- **It ships as a test view first** (`mp/?view=3d`, also in the Menu); plain `mp/` still opens 2.5D.
+
 ## 4. What has been built (`multiplayer` branch)
 
 | Chunk | What | Status |
@@ -125,9 +131,13 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 - **Docs:** `docs/plans/live-and-multiplayer.md`, `GAME-PLAN.md` (this file, at the repository root), `CLAUDE.md`
 
 ---
+| 3D view | `mp/?view=3d`: free movement, shoulder camera, roll, lock-on, shadows, bloom, wildlife, ambient sound (`docs/3D.md`) | test version |
 
 ## 5. Known limitations and to-dos
 
+- **3D view, not yet tried on:** a real graphics card, a real phone, a real gamepad or a real internet room. Combat balance is a first guess.
+- **3D wildlife is per screen**, like the 2.5D critters: two players see different animals.
+- **3D ideas next:** sculpted weapons (still blocky pixel art), sculpted monsters, bladed grass, jiggle physics or Jolt, parry, poise.
 - **Handover rolls back** up to 5 s, because the new host restores the last snapshot.
 - **Room memory** restores the first returning player's own copy, not the newest copy among all returners.
 - **Quests and bestiary** belong to the room. A remote player's events are captured for their own screen, so **kills by non-host players may not count toward quests**. Worth fixing.
@@ -159,6 +169,15 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir`, then `main` · **Fractal trees and a Blender-sculpted hero in the 3D view**; published with the owner's OK as the test view `mp/?view=3d`.
+  - Trees: real branching geometry, simpler far away and on phones. Hero: muscles, hair, scarf, cape, hood or plate by gear; cel shading and ink outlines; elbows and knees; an idle pose.
+- 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **New real-time 3D view, `mp/?view=3d`** (owner: "ditch the turn based in 3d", "choppy movement is a killer"). Test version; plain `mp/` still opens 2.5D.
+  - Movement: free gliding instead of tile steps, over-the-shoulder camera, sprint, stamina, dodge roll with Elden Ring's frame counts, lock-on, input buffering. Keyboard and mouse, touch, gamepad.
+  - Combat: monsters telegraph their blows for 3D heroes only (`SOULS` in `game/turn.js`; verbs `walk`, `strike`, `roll`, `souls`).
+  - Picture: shadow maps, bloom, color grading, mist, Fresnel water, swaying grass, voxel heroes and weapons. Three graphics levels that step down by themselves.
+  - Life: herds, hunters, sleepers and flocks; layered ambient sound.
+  - Also: `mp/src/render/renderer.js` is now a switch, the 2.5D renderer moved to `renderer2d.js`; How to play no longer says "turn-based"; glossary grew from 20 to about 80 terms; `test/roll.mjs`.
+- 2026-12-25 · settings · **`main` can publish again.** The owner added `main` to the `github-pages` environment's deployment branches (GitHub had refused every `main` deploy since 2026-12-02). The living world update is live.
 - 2026-12-25 · main · **Living world, new lighting, elites and rushes in `mp/`** (owner: "dark souls 2 meets elden ring meets dead cells, vibrant with life"). **Trial:** it is one merge commit, so `git revert -m 1 <merge>` removes all of it.
   - Light: caustics on water, ambient occlusion, sun and cloud shadows, light shafts, bloom, emissive lights, lanterns on every hero.
   - Life: 15 kinds of small animals by biome and time of day, flocks overhead, weather per biome (`render/ambience.js`). Each screen has its own; nothing is synced.

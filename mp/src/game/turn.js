@@ -119,6 +119,42 @@ export function act(dx, dy) {
 // The turn pipeline
 // =====================================================================================================================
 
+// ---- free movement (the 3D view) --------------------------------------------------------------------------------------
+// In 3D a hero glides; the view reports each tile it crosses into. Attacks and rolls run on their own timers, not on the
+// tick. A hero who plays this way has seat.souls set: monsters then telegraph their blows (game/monsters.js) and both
+// sides hit slower but harder (SOULS). Limits are enforced here because in a room these calls come from other devices.
+/** iframes: Elden Ring's medium roll, 13 frames at 30 fps. blow / strike: damage scale for the slower exchange. */
+export const SOULS = { iframes: 433, windup: 2, recover: 2, blow: 2.6, strike: 1.8, rollGap: 450, strikeGap: 300 };
+const ms = () => performance.now();
+const pose = (t, a, k) => { const p = t.pose || (t.pose = { a: 0, r: 0, s: 0 }); if (Number.isFinite(a)) p.a = a; if (k) p[k]++; };
+
+/** The hero crossed into neighbouring tile (x,y), facing angle a. Refused if occupied, too far or too fast. */
+export function walk(x, y, a) {
+  const t = T(), P = G.P, now = ms();
+  if (G.over || !Number.isInteger(x) || !Number.isInteger(y)) return false;
+  t.tok = Math.min(6, (t.tok ?? 6) + (now - (t.tokT ?? now)) * .009); t.tokT = now;      // 9 tiles a second, bursts of 6
+  pose(t, a);
+  if (t.tok < 1 || cheb(x, y) !== 1 || monAt(x, y) || npcAt(x, y)) return false;
+  t.tok--; stopAuto(); t.queued = null;
+  return step(x - P.x, y - P.y);
+}
+/** One weapon swing at m, if it is in reach. */
+export function strike(m, a) {
+  const t = T(), now = ms();
+  pose(t, a, 's');
+  if (G.over || !m || !G.mons.includes(m) || !inRange(m) || now - (t.strikeT || -1e9) < SOULS.strikeGap) return false;
+  t.strikeT = now; stopAuto(); attack(m);
+  return true;
+}
+/** Dodge roll: nothing physical lands for dur ms (a little longer for heroes on another device, to cover the trip). */
+export function roll(dur, a) {
+  const t = T(), now = ms();
+  if (G.over || now - (t.rollT || -1e9) < SOULS.rollGap) return false;
+  t.rollT = now; pose(t, a, 'r'); stopAuto();
+  t.iUntil = now + Math.min(SOULS.iframes, Math.max(0, +dur || 0)) + (t.local ? 0 : 100);
+  return true;
+}
+
 /** True while the player may still act this tick. */
 export const canAct = () => !T().acted && !G.over;
 
@@ -155,7 +191,7 @@ export function worldTick() {
       if (t.queued) { const q = t.queued; t.queued = null; act(q.dx, q.dy); }
       else if (t.held) act(t.held[0], t.held[1]);
       else if (G.auto) runAuto();
-      else retaliate(t);
+      else if (!t.souls) retaliate(t);
     });
     for (const h of heroes) withPlayer(h, () => {
       const t = T(), r = t.rested;
