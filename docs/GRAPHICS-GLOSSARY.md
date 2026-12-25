@@ -37,6 +37,9 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 | Specular / sun glint | The hard bright spot on shiny things | In: water |
 | Refraction | Things look bent through water or glass | Not yet |
 | Screen-space reflections (SSR) | Mirrors built from what is already on screen | Not yet |
+| Cel shading (toon) | Light falls in flat steps, like a cartoon or manga | In: the hero |
+| Ink outline (inverted hull) | A slightly fatter black copy seen from inside draws the edge line | In: the hero |
+| Rim light | A bright edge around a figure | In: the hero |
 | Tone mapping | Squeezing very bright light into what a screen can show | In: `post.js` |
 | Color grading | A final colour mood over the whole picture | In: cool shadows, warm lights |
 | Vignette | Darker corners | In |
@@ -51,15 +54,19 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 ## Shapes and plants
 | Term | Plain meaning | In the 3D view |
 |---|---|---|
-| Voxel | A 3D pixel | In: heroes, weapons, animals |
+| Voxel | A 3D pixel | In: weapons, animals |
 | Billboard | A flat picture that turns to face you | In: monsters, townsfolk, items |
-| Crossed cards | Two flat pictures in an X, so a plant looks solid | In: trees, bushes, grass tufts |
+| Crossed cards | Two flat pictures in an X, so a plant looks solid | In: bushes, grass tufts |
 | Bladed grass (geometry grass) | Every blade is its own little shape | Not yet: ours are pixel tufts |
-| Fractal tree | Each branch is a smaller copy of the tree | Not yet |
-| L-system | The rule-writing method that grows fractal trees and ferns | Not yet |
+| Fractal tree | Each branch is a smaller copy of the tree | In: all trees (`trees3d.js`) |
+| L-system | A rule-writing method that grows fractal trees and ferns | Close cousin: ours is one branching function that calls itself |
 | Procedural generation | Rules make the content, not a person | In: the whole planet |
 | GPU instancing | Drawing thousands of copies in one go | In: land, grass, animals |
-| LOD (level of detail) | Far things use simpler shapes | Part: far plants are skipped |
+| LOD (level of detail) | Far things use simpler shapes | In: far trees lose their twigs |
+| Voxel remesh | Blender melts overlapping shapes into one skin | In: how the hero's muscles were made |
+| Rigging | Putting a skeleton of joints inside a model | In: 16 joints per hero |
+| Skinning (weights) | How much each bone pulls each point of the skin | In: elbows, knees and capes bend smoothly |
+| Decimate | Throwing away polygons nobody will miss | In: the hero sculpt |
 | Pop-in | Things suddenly appearing in the distance | Hidden by fog and fade-ins |
 | Wind sway | Plants lean with the wind, tips most | In: gusts roll across the grass |
 | Interactive foliage | Plants react to being walked through | In: grass lies down under the hero |
@@ -89,7 +96,7 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 |---|---|---|
 | Physics engine | Code for falling, bouncing, stacking | Not yet: only simple wall sliding |
 | Jolt Physics | A real, free physics engine used in big games | Not yet |
-| Jiggle physics (secondary motion) | Soft parts and loose gear wobble after you move | Not yet |
+| Jiggle physics (secondary motion) | Soft parts and loose gear wobble after you move | Part: the cape and scarf stream and lag behind |
 | Ragdoll | A body goes limp and falls by physics | Not yet: monsters topple by animation |
 | Cloth simulation | Capes and flags that really flutter | Not yet |
 
