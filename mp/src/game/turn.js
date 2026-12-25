@@ -4,6 +4,7 @@
 // classic turn pipeline (monsters, poison, regen, buffs, day phase, emit('turn')). The player may act once per tick:
 // endTurn() now only marks "acted this tick"; an input that arrives after acting is queued for the next tick.
 // Never imports render/, ui/ or audio/; anything visible goes out on the bus.
+import { moveFor, minGap, validCode } from './moves.js';
 import { G, resetState, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
 import { WS, dayInfo } from '../core/config.js';
@@ -124,9 +125,9 @@ export function act(dx, dy) {
 // tick. A hero who plays this way has seat.souls set: monsters then telegraph their blows (game/monsters.js) and both
 // sides hit slower but harder (SOULS). Limits are enforced here because in a room these calls come from other devices.
 /** iframes: Elden Ring's medium roll, 13 frames at 30 fps. blow / strike: damage scale for the slower exchange. */
-export const SOULS = { iframes: 433, windup: 2, recover: 2, blow: 2.6, strike: 1.8, rollGap: 450, strikeGap: 300 };
+export const SOULS = { iframes: 433, windup: 2, recover: 2, blow: 2.6, strike: 1.8, rollGap: 450 };
 const ms = () => performance.now();
-const pose = (t, a, k) => { const p = t.pose || (t.pose = { a: 0, r: 0, s: 0 }); if (Number.isFinite(a)) p.a = a; if (k) p[k]++; };
+const pose = (t, a, k, mv) => { const p = t.pose || (t.pose = { a: 0, r: 0, s: 0 }); if (Number.isFinite(a)) p.a = a; if (k) p[k]++; if (mv !== undefined) p.m = mv; };
 
 /** The hero crossed into neighbouring tile (x,y), facing angle a. Refused if occupied, too far or too fast. */
 export function walk(x, y, a) {
@@ -139,11 +140,14 @@ export function walk(x, y, a) {
   return step(x - P.x, y - P.y);
 }
 /** One weapon swing at m, if it is in reach. */
-export function strike(m, a) {
+/** Hit m with move `code` of the weapon in hand (game/moves.js). */
+export function strike(m, a, code = 0) {
   const t = T(), now = ms();
-  pose(t, a, 's');
-  if (G.over || !m || !G.mons.includes(m) || !inRange(m) || now - (t.strikeT || -1e9) < SOULS.strikeGap) return false;
-  t.strikeT = now; stopAuto(); attack(m);
+  if (!validCode(code)) return false;
+  pose(t, a, 's', code);
+  if (G.over || !m || !G.mons.includes(m) || !inRange(m) || now - (t.strikeT || -1e9) < minGap(G.P.wep, code)) return false;
+  t.strikeT = now; stopAuto(); t.mv = moveFor(G.P.wep, code);
+  try { attack(m); } finally { t.mv = null; }
   return true;
 }
 /** Dodge roll: nothing physical lands for dur ms (a little longer for heroes on another device, to cover the trip). */

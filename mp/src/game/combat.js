@@ -5,12 +5,13 @@
 import { G, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
 import { SOULS } from './turn.js';
+import { poiseMax, STAGGER, POISE_RESET, EXECUTE, FLINCH } from './moves.js';
 import { seatOf, layerOf, heroesOn, withPlayer } from './players.js';
 import { dropFormerLoot } from './formers.js';
 import { CON } from '../core/config.js';
 import { R, pick } from '../core/util.js';
 import { HITS, DEATHS, CON_TEXT } from '../data/flavor.js';
-import { los, locName, zoneAt } from '../world/world.js';
+import { los, locName, zoneAt, free, isDeep } from '../world/world.js';
 import { defense, pieces, dropLoot } from './loot.js';
 import { resolveInsurance } from './quests.js';
 
@@ -47,7 +48,7 @@ export function attack(m) {
     if (!targets.includes(m)) targets.push(m);
     const n = tags.includes('multi') ? 2 : 1;
     for (const t of targets) for (let i = 0; i < n; i++) if (alive(t)) hitOne(t, w);
-    if (tags.includes('slow')) P.slowed = 1;
+    if (tags.includes('slow') && !seatOf(P).souls) P.slowed = 1;     // in 3D the long swing is the price
   } catch (e) { console.error('[combat.attack]', e); }
 }
 
@@ -57,16 +58,34 @@ function hitOne(m, w) {
   let d = (w.min | 0) + R(((w.max | 0) - (w.min | 0)) + 1) + Math.floor(P.lvl / 2);
   const crit = Math.random() < (tags.includes('crit') ? .25 : .07);
   if (crit) d = Math.round(d * 1.8);
-  if (seatOf(P).souls) d *= SOULS.strike;
+  const mv = seatOf(P).souls && seatOf(P).mv, exec = !!mv && m.stag >= G.turn && G.turn > m.stagAt;
+  if (seatOf(P).souls) d *= SOULS.strike * (mv ? mv.power : 1) * (exec ? EXECUTE : 1);
+  if (exec) m.stag = 0;
   m.awake = m.seen = true;
   if (tags.includes('bleed') && R(3) === 0) { m.bleed = 3; emit('status', { mon: m, kind: 'bleed' }); }
   if (tags.includes('burn') && R(3) === 0) { m.burn = 3; emit('status', { mon: m, kind: 'burn' }); }
   if (tags.includes('stun') && R(4) === 0) { m.stun = 1; emit('status', { mon: m, kind: 'stun' }); }
   const kind = tags.includes('ranged') ? 'ranged' : 'melee';
-  damageMon(m, d, {
-    kind, crit,
-    msg: `You ${pick(HITS)} ${theName(m)} for ${Math.max(1, Math.round(d))}${crit ? '. A critical hit, which it takes personally' : ''}.`,
+  const dead = damageMon(m, d, {
+    kind, crit, exec, big: !!mv && mv.big,
+    msg: exec ? `You execute ${theName(m)} for ${Math.round(d)}. HR has been notified.` : `You ${pick(HITS)} ${theName(m)} for ${Math.max(1, Math.round(d))}${crit ? '. A critical hit, which it takes personally' : ''}.`,
   });
+  if (mv && !dead) batter(m, mv);
+}
+
+/** 3D combat: wear down a monster's balance. A solid hit spoils its wind-up, enough of them stagger it, a heavy one shoves it. */
+function batter(m, mv) {
+  if (!(G.turn - m.poT <= POISE_RESET)) m.po = 0;
+  m.poT = G.turn;
+  if (!(m.stag >= G.turn)) m.po = (m.po || 0) + mv.poise;
+  if (m.po >= poiseMax(m)) {
+    m.po = 0; m.stun = STAGGER; m.stagAt = G.turn; m.stag = G.turn + STAGGER; m.wu = m.rc = 0;
+    emit('stagger', { mon: m });
+  } else if (m.wu > 0 && !m.boss && mv.poise >= FLINCH) { m.wu = 0; m.rc = 1; }
+  if (mv.push && !m.boss && m.ai !== 'swim') {
+    const x = m.x + Math.sign(m.x - G.P.x), y = m.y + Math.sign(m.y - G.P.y);
+    if ((x !== m.x || y !== m.y) && free(x, y) && !isDeep(x, y)) { m.x = x; m.y = y; }
+  }
 }
 
 /** Deal d damage to monster m from any source. opts: {kind, silent, crit, msg}. Emits 'hit'; kills at 0 HP.
@@ -79,7 +98,7 @@ export function damageMon(m, d, opts = {}) {
     m.hp -= d;
     m.mez = 0;                                                    // damage breaks mesmerize
     if (kind !== 'bleed' && kind !== 'burn') m.awake = m.seen = true;
-    emit('hit', { mon: m, x: m.x, y: m.y, dmg: d, crit: !!opts.crit, kind });
+    emit('hit', { mon: m, x: m.x, y: m.y, dmg: d, crit: !!opts.crit || !!opts.exec, kind, exec: !!opts.exec, big: !!opts.big });
     if (m.hp <= 0) { kill(m); return true; }
     if (!opts.silent) {
       let line = opts.msg;

@@ -54,7 +54,9 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 ## Shapes and plants
 | Term | Plain meaning | In the 3D view |
 |---|---|---|
-| Voxel | A 3D pixel | In: weapons, animals |
+| Voxel | A 3D pixel | In: animals |
+| Bevel | A slanted face that makes an edge catch light | In: every blade |
+| Fuller | The groove down a sword (not a "blood groove": it saves weight) | In: swords |
 | Billboard | A flat picture that turns to face you | In: monsters, townsfolk, items |
 | Crossed cards | Two flat pictures in an X, so a plant looks solid | In: bushes, grass tufts |
 | Bladed grass (geometry grass) | Every blade is its own little shape | Not yet: ours are pixel tufts |
@@ -88,7 +90,16 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 | Camera lag | The camera trails a touch behind you | In: 70 ms |
 | Camera collision | The camera pulls in rather than enter a wall | In |
 | Inverse kinematics (IK) | Feet and hands bend to touch the real ground or object | Not yet |
-| Poise / stagger | Resisting or suffering a flinch when hit | Not yet |
+| Poise / stagger | Hidden balance that hits wear down until the target reels | In: monsters only; they glow gold |
+| Execution (critical, visceral) | A huge blow on a helpless enemy | In: 3x damage on a staggered monster, and gives stamina back |
+| Moveset | The set of attacks a weapon has | In: every weapon class (`game/moves.js`) |
+| Combo / combo finisher | Hits that chain; the last one is the big one | In: keep clicking |
+| Charged attack | Hold to load a heavier blow | In: hold attack; full at 0.75 s |
+| Gap closer / lunge | An attack that carries you forward | In: most blows step in, thrusts the most |
+| Knockback | The target is shoved away | In: heavy blunt blows |
+| Weapon trail | A ribbon of light behind the blade | In: follows the real blade |
+| Gibbing / dismemberment | Bodies come apart | In: blades cut monsters in two; Menu > Blood turns it off |
+| Decal | A mark left on the world, like a blood splat | In: small flat pieces that fade after 24 s |
 | Parry / riposte | Perfectly timed block, then a big counter | Not yet |
 
 ## Physics

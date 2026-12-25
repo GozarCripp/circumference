@@ -19,7 +19,7 @@ let remote = null;   // (name, args) => void, set by the net layer on a client
 export const VERBS = {
   act: (dx, dy) => turn.act(dx, dy),
   walk: (x, y, a) => turn.walk(x, y, a),
-  strike: (m, a) => turn.strike(m, a),
+  strike: (m, a, code) => turn.strike(m, a, code),
   roll: (dur, a) => turn.roll(dur, a),
   /** This hero is played in 3D (free movement, telegraphed blows) or not. */
   souls: on => { seatOf(G.P).souls = !!on; },
