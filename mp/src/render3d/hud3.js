@@ -10,15 +10,19 @@ const CSS = `
 .s3-arrow{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:2}
 .s3-arrow i{position:absolute;left:-6px;top:-13px;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:12px solid #ffd23f}
 html.view3d #hud .hd-map canvas{transform:none}
-#s3-stick,.s3-btn{position:fixed;touch-action:none;z-index:4;border-radius:50%;user-select:none;-webkit-user-select:none}
-#s3-stick{left:18px;bottom:calc(150px + var(--safe-b,0px));width:122px;height:122px;background:#1b0f3b88;border:3px solid #ff2fa0aa}
-#s3-stick b{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#ffd23f;border:3px solid #2a0a3a;pointer-events:none}
-.s3-btn{border:3px solid #2a0a3a;background:#ffd23fdd;color:#2a0a3a;font:13px "Titan One",system-ui,sans-serif;padding:0}
+#s3-stick,#s3-pads{position:fixed;left:0;top:0;z-index:4;user-select:none;-webkit-user-select:none}
+#s3-stick{width:122px;height:122px;box-sizing:border-box;border-radius:50%;background:#1b0f3b66;border:3px solid #ff2fa0aa;pointer-events:none;opacity:.4;transition:opacity .25s}
+#s3-stick.on{opacity:1}
+#s3-stick b{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#ffd23f;border:3px solid #2a0a3a;box-sizing:border-box}
+#s3-stick.run b{background:#ff5da8}
+#s3-pads{width:0;height:0;transition:transform .12s ease-out,opacity .2s}
+#s3-pads.dim{opacity:.4}
+.s3-btn{position:absolute;touch-action:none;border-radius:50%;border:3px solid #2a0a3a;background:#ffd23fdd;color:#2a0a3a;font:14px "Titan One",system-ui,sans-serif;padding:0;-webkit-touch-callout:none}
+html.phone3d #log{pointer-events:none;left:calc(10px + var(--safe-l,0px));right:auto;top:158px;bottom:auto!important;width:min(420px,46vw)}
+html.phone3d #log button,html.phone3d #log .open{pointer-events:auto}
 .s3-btn:active{filter:brightness(1.25)}
 /* sideways phone: thumbs own the two bottom corners, the menu sits between them, bars and map keep the top */
 @media (max-height:500px){
-html.phone3d #s3-stick{left:14px;bottom:calc(14px + var(--safe-b,0px));width:112px;height:112px}
-html.phone3d .s3-btn{transform:translateY(var(--drop))}
 html.phone3d #hotbar{left:50%;right:auto;width:300px;transform:translateX(-50%)}
 html.phone3d #hotbar .hb-b{min-height:38px;padding:2px 1px}
 html.phone3d #hotbar .hb-b .hb-i{font-size:14px;line-height:15px}
@@ -31,10 +35,10 @@ html.phone3d #hud .hd-chips .chip{font-size:11px;line-height:16px}
 html.phone3d #hud .hd-dex{display:none}
 html.phone3d #hud .hd-slot,html.phone3d #hud .hd-map:not(.big){width:104px;height:104px}
 html.phone3d #hud .hd-zone{max-width:100%}
-html.phone3d #log{left:calc(10px + var(--safe-l,0px));right:auto;top:126px;bottom:auto!important;width:270px;font-size:11px;line-height:1.2}
+html.phone3d #log{top:126px;width:270px;font-size:11px;line-height:1.2}
 html.phone3d #log .hl-box:not(.open){max-height:84px;overflow:hidden}
 }`;
-const BTN = [['attack', 'Hit', 20, 160, 78], ['roll', 'Roll', 106, 150, 64], ['lock', 'Lock', 30, 250, 54], ['use', 'Use', 100, 226, 54]];
+const BTN = [['attack', 'Hit', 0, 0, 82], ['roll', 'Roll', -86, 14, 68], ['use', 'Use', -62, -64, 56], ['lock', 'Lock', 12, -82, 56]];          // centres, from Hit's
 let stam = null, fill = null, use = null, arrow = null, ctl = null, lastUse = 0;
 const el = (tag, id, cls) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; document.body.appendChild(e); return e; };
 
@@ -45,19 +49,44 @@ export function initHud3(control) {
   use = el('div', 's3-use');
   if (!phone) return;
   document.documentElement.classList.add('phone3d');
-  const pad = el('div', 's3-stick'), knob = document.createElement('b'); pad.appendChild(knob);
-  let id = null;
-  const set = e => { const r = pad.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } knob.style.transform = `translate(${x * R * .6}px,${y * R * .6}px)`; ctl.setStick(L < .16 ? 0 : x, L < .16 ? 0 : -y); };
-  const end = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; ctl.setStick(0, 0); };
-  pad.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; try { pad.setPointerCapture(id); } catch (_) { /* synthetic */ } set(e); });
-  pad.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
-  for (const n of ['pointerup', 'pointercancel']) pad.addEventListener(n, end);
-  for (const [what, txt, right, bottom, d] of BTN) {
-    const b = el('button', '', 's3-btn'); b.textContent = txt; b.style.cssText = `right:${right}px;bottom:calc(${bottom}px + var(--safe-b,0px));width:${d}px;height:${d}px;--drop:${what === 'lock' || what === 'use' ? 136 : 142}px`;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); if (what === 'attack') ctl.c.hold = true; ctl.press(what); });
-    if (what === 'attack') for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { ctl.c.hold = false; });
+  pad = el('div', 's3-stick'); knob = document.createElement('b'); pad.appendChild(knob);
+  pads = el('div', 's3-pads');
+  for (const [what, txt, x, y, d] of BTN) {
+    const b = document.createElement('button'); b.className = 's3-btn'; b.textContent = txt; b.style.cssText = `left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px`; pads.appendChild(b);
+    let at = null;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); at = [e.clientX, e.clientY]; try { b.setPointerCapture(e.pointerId); } catch (_) { /* synthetic */ } if (what === 'attack') ctl.c.hold = true; ctl.press(what); });
+    b.addEventListener('pointermove', e => { if (!at) return; ctl.look(e.clientX - at[0], e.clientY - at[1], LOOK); at = [e.clientX, e.clientY]; });      // a thumb that slides off a button still looks around
+    for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { at = null; if (what === 'attack') ctl.c.hold = false; });
   }
+  const home = () => { stickAt(94, innerHeight - (innerHeight < 500 ? 84 : 130)); padsAt(innerWidth, innerHeight); };
+  home(); addEventListener('resize', home);
 }
+export const LOOK = .0062;                                          // touch: radians per pixel dragged
+const R = 61;                                                       // the stick's radius
+let pad = null, knob = null, pads = null, sx = 0, sy = 0;
+function stickAt(x, y) { sx = x; sy = y; pad.style.transform = `translate(${x - R}px,${y - R}px)`; }
+/** The stick grows under the thumb, and comes along if the thumb wanders. Pushed well past its rim, you sprint. */
+export function touchStick(how, x, y) {
+  if (!pad) return;
+  pad.classList.toggle('on', how !== 'up');
+  if (how === 'up') { knob.style.transform = ''; pad.classList.remove('run'); ctl.setStick(0, 0); ctl.setSprint(false); return; }
+  if (how === 'down') stickAt(x, y);
+  let dx = x - sx, dy = y - sy, L = Math.hypot(dx, dy); const far = L / R;
+  if (far > 1.9) { stickAt(x - dx / far * 1.9, y - dy / far * 1.9); dx = x - sx; dy = y - sy; L = Math.hypot(dx, dy); }
+  const k = L > R ? 1 / L : 1 / R; dx *= k; dy *= k;
+  knob.style.transform = `translate(${dx * R * .7}px,${dy * R * .7}px)`; pad.classList.toggle('run', far > 1.45); ctl.setSprint(far > 1.45);
+  if (far < .16) ctl.setStick(0, 0); else ctl.setStick(dx, -dy);
+}
+/** Gather the buttons round a point, Hit under it, kept clear of the screen's edges, the map and the menu bar. */
+export function padsAt(x, y) {
+  if (!pads) return;
+  const box = q => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null; }, map = box('#hud .hd-map'), bar = box('#hotbar');
+  x = Math.min(innerWidth - 52, Math.max(innerWidth * .45 + 130, x));
+  const low = bar && bar.height && bar.right > x - 140 && bar.top > innerHeight * .5 ? bar.top : innerHeight, high = map && map.height && map.bottom < innerHeight * .4 ? map.bottom + 112 : 130;
+  y = Math.max(Math.min(high, low - 50), Math.min(low - 50, y));
+  pads.style.transform = `translate(${x}px,${y}px)`;
+}
+export const padsDim = on => { if (pads) pads.classList.toggle('dim', on); };
 export function updateHud3(c, now) {
   fill.style.transform = `scaleX(${Math.max(0, c.stam) / 100})`; stam.classList.toggle('out', c.stam <= 0); stam.style.opacity = c.stam >= 100 ? .35 : 1;
   if (!stam.placed) { const bars = document.querySelector('#hud .hd-bars'); if (bars) { bars.parentNode.after(stam); stam.placed = true; } }

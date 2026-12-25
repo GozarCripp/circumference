@@ -44,9 +44,9 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 | Bump mapping | Fake dents: the light is told the flat surface is not flat | In: ground and walls |
 | Wetness | Low ground holds water: darker, and it mirrors the sky | In: puddles on mud, flagstone and dirt |
 | Weathering | Grime at the foot, streaks where rain runs, moss where it is damp | In: every wall |
-| SSAO (screen-space ambient occlusion) | Contact shadows guessed from depth: grass, feet and corners sit in the world | In: high and medium |
+| SSAO (screen-space ambient occlusion) | Contact shadows guessed from depth: grass, feet and corners sit in the world | Tried, removed: on a real iPad it drew ghost boxes round things |
 | Anti-aliasing (FXAA) | Smooths stair-stepped edges after the picture is drawn | In: high and medium |
-| Ink outline (inverted hull) | A slightly fatter black copy seen from inside draws the edge line | In: the hero, now hair-thin |
+| Ink outline (inverted hull) | A slightly fatter black copy seen from inside draws the edge line | Tried, removed: owner prefers no black lines |
 | Rim light | A bright edge around a figure | In: the hero |
 | Tone mapping | Squeezing very bright light into what a screen can show | In: `post.js` |
 | Color grading | A final colour mood over the whole picture | In: cool shadows, warm lights |
@@ -66,7 +66,10 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 | Bevel | A slanted face that makes an edge catch light | In: every blade |
 | Fuller | The groove down a sword (not a "blood groove": it saves weight) | In: swords |
 | Billboard | A flat picture that turns to face you | In: monsters, townsfolk, items |
-| Crossed cards | Two flat pictures in an X, so a plant looks solid | In: bushes, grass tufts |
+| Crossed cards | Two flat pictures in an X, so a plant looks solid | In: grass and flowers only; everything else is a real model |
+| Lobed profile (extruded cross-section) | A tube whose outline is a flower shape, giving a cactus its ribs and a pillar its flutes | In: cacti, pillars |
+| Entasis | The slight swelling of a pillar's middle, so it looks strong, not pinched | In: pillars |
+| LOD (level of detail) | A simpler model when far away, so more fits on screen | In: trees |
 | Bladed grass (geometry grass) | Every blade is its own little shape | Not yet: ours are pixel tufts |
 | Fractal tree | Each branch is a smaller copy of the tree | In: all trees (`trees3d.js`) |
 | L-system | A rule-writing method that grows fractal trees and ferns | Close cousin: ours is one branching function that calls itself |

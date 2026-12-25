@@ -24,7 +24,7 @@ export function theName(m, cap) {
   return (cap ? 'The ' : 'the ') + rest;
 }
 
-const tagsOf = w => (w && Array.isArray(w.tags)) ? w.tags : [];
+export const tagsOf = w => (w && Array.isArray(w.tags)) ? w.tags : [];
 const isInt = n => Number.isFinite(n);
 const alive = m => !!m && G.mons.includes(m);
 const touching = m => Math.abs(m.x - G.P.x) <= 1 && Math.abs(m.y - G.P.y) <= 1;

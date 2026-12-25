@@ -24,7 +24,8 @@ import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.
 import { moveFor } from '../game/moves.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { renderPost } from './post.js';
-import { initHud3, updateHud3 } from './hud3.js';
+import { initHud3, updateHud3, LOOK } from './hud3.js';
+export { touchStick, padsAt, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
 import * as control from './control.js';
 
@@ -119,7 +120,7 @@ function govern(dt) {
 }
 
 export const zoomBy = d => { c.zoom = Math.max(-3, Math.min(4, c.zoom + d)); };
-export const panBy = (dx, dy) => control.look(dx, dy, .0062);
+export const panBy = (dx, dy) => control.look(dx, dy, LOOK);
 export const snapCamera = () => { c.fresh = true; };
 export const isAnimating = () => true;
 export const renderStats = () => ({ ...stats, calls: gl.info.render.calls, tris: gl.info.render.triangles, animals: zooList().map(z => z.id + ':' + z.st) });
@@ -426,7 +427,7 @@ export function render(now) {
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
   gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
-  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), tier === 'high'); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
+  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low)); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
   overlay();
   updateHud3(c, now);
   updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)));

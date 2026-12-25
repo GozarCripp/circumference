@@ -36,10 +36,6 @@ function body(metal) {
   m.customProgramCacheKey = () => 'hero';
   return m;
 }
-// a hair-thin dark edge keeps the figure readable against busy grass
-const ink = new THREE.MeshBasicMaterial({ color: 0x0c0a0a, side: THREE.BackSide });
-ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * .0024;'); };
-
 const joint = (parent, x, y, z) => { const j = new THREE.Bone(); j.position.set(x, y, z); j.rotation.order = 'YXZ'; parent.add(j); return j; };
 
 // ---- weapons: forged in Blender by docs/blender/weapons.py -------------------------------------------------------------
@@ -76,15 +72,15 @@ export function makeHero(scene) {
   root.updateMatrixWorld(true);
   const skel = new THREE.Skeleton([mid, hips, chest, neck, aL, fL, hL, aR, fR, hand, lL, kL, lR, kR, c1, c2]), parts = {};
   for (const k in GEOS) {
-    const m = new THREE.SkinnedMesh(GEOS[k], body(k.endsWith('_h') ? 1 : 0)), o = new THREE.SkinnedMesh(GEOS[k], ink), g = parts[k] = new THREE.Group();
+    const m = new THREE.SkinnedMesh(GEOS[k], body(k.endsWith('_h') ? 1 : 0)), g = parts[k] = new THREE.Group();
     m.castShadow = m.receiveShadow = true;
-    for (const q of [m, o]) { q.frustumCulled = false; q.bind(skel, new THREE.Matrix4()); g.add(q); }
+    m.frustumCulled = false; m.bind(skel, new THREE.Matrix4()); g.add(m);
     g.tint = m.material.userData.tint; root.add(g);
   }
   root.scale.setScalar(.95);
   let look = '', walk = 0, still = 0;
   const grip = joint(hand, 0, -.06, 0), gripL = joint(hL, 0, -.06, 0), wmat = steel(), wu = wmat.userData.u;
-  const [wep, wepInk, off, offInk] = [grip, grip, gripL, gripL].map((g, i) => { const m = new THREE.Mesh(undefined, i % 2 ? ink : wmat); m.castShadow = !(i % 2); m.frustumCulled = false; g.add(m); return m; });
+  const [wep, off] = [grip, gripL].map(g => { const m = new THREE.Mesh(undefined, wmat); m.castShadow = true; m.frustumCulled = false; g.add(m); return m; });
   // slash trail: a ribbon through where the blade has just been
   const TN = 14, tpos = new Float32Array(TN * 6), tcol = new Float32Array(TN * 6), tgeo = new THREE.BufferGeometry(), past = [], A = new THREE.Vector3(), B = new THREE.Vector3(), TC = new THREE.Color();
   tgeo.setAttribute('position', new THREE.BufferAttribute(tpos, 3)); tgeo.setAttribute('color', new THREE.BufferAttribute(tcol, 3));
@@ -102,8 +98,8 @@ export function makeHero(scene) {
     for (const p in parts) { parts[p].visible = !!on[p]; const a = arm[p.split('_')[0]]; if (a && p.includes('_')) parts[p].tint.set(a.col); }
     const g = !w.fists && WEPS[w.type];
     held = g ? carry(w.type) : 'worn'; two = !!g && TWO.test(w.type) && held !== 'bow'; wu.uBlood.value = 0;
-    wep.visible = wepInk.visible = !!g; off.visible = offInk.visible = !!g && PAIR.test(w.type);
-    if (g) { for (const m of [wep, wepInk, off, offInk]) m.geometry = g; len = held === 'worn' ? .3 : g.boundingBox.max.y; } else len = .12;
+    wep.visible = !!g; off.visible = !!g && PAIR.test(w.type);
+    if (g) { for (const m of [wep, off]) m.geometry = g; len = held === 'worn' ? .3 : g.boundingBox.max.y; } else len = .12;
     wu.uLen.value = held === 'worn' ? .05 : len;
     grip.rotation.x = held === 'worn' ? 0 : -Math.PI / 4;                                    // poses are written for a weapon held at 45 degrees
   }

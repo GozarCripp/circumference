@@ -41,6 +41,10 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 
 ## 3. Design decisions (all agreed with the owner)
 
+### 3D look and touch (owner decision, 2026-12-25)
+- **Stylised and round:** scenery is real, plump 3D models; no black outlines, no crossed pictures.
+- **Touch controls float:** they come to wherever the thumbs land.
+
 ### Versions (owner decision, 2026-11-19)
 - **`/mp/` (the `multiplayer` branch) is the evolution of the 2.5D game.** Until the game goes 3D, every change is aimed at it.
 - **The classic ASCII version (`main`) is finished:** "classic is perfect". Don't change it.
@@ -138,7 +142,8 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 ## 5. Known limitations and to-dos
 
 - **3D view, not yet tried on:** a real graphics card, a real phone, a real gamepad or a real internet room. Combat balance is a first guess.
-- **3D wildlife is per screen**, like the 2.5D critters: two players see different animals.
+- **3D wildlife is per screen**, like the 2.5D critters: two players see different animals, and a kill shows only on your own screen. No loot from it yet.
+- **3D monsters are still pictures with the black outline drawn in**, until the owner's drawings replace them.
 - **3D ideas next:** monsters from the owner's drawings, bladed grass, jiggle physics or Jolt, parry, poise for the hero.
 - **Handover rolls back** up to 5 s, because the new host restores the last snapshot.
 - **Room memory** restores the first returning player's own copy, not the newest copy among all returners.
@@ -172,6 +177,11 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Round, stylised scenery, floating touch controls, huntable wildlife** (owner, from an iPad: "bizarre aberrations", "thin black outlines", "wildlife can't be attacked and is choppy", "cactus are still the intersected art style", "rounder... more stylized", "controls need to float and pop up wherever I click"). On the branch, waiting for the owner's OK to publish.
+  - Removed: contact shadows (SSAO), which drew ghost boxes round things; the hero's and weapons' black outline shells. See-through dither now only affects what stands between the camera and the hero. Puddles are smaller and fainter.
+  - `render3d/props3d.js` (new): real models for cactus, pillar, bush, reed, stump, chest, doors, key, traps, campfire. No scenery is made of crossed pictures now, except grass and flowers. Trees have smooth trunks and round puffs for crowns. Test: `node test/props.mjs`.
+  - Touch: the stick appears under the left thumb and follows it (push past the ring = sprint); drag the right side to look; Hit, Roll, Use and Lock gather where you touch, clear of the map and menu. Both thumbs work at once. A tap on bare ground no longer opens a card; hold to inspect.
+  - Wildlife: rounded bodies, smooth turning at any frame rate, walks round things. Any swing or shot hits it when no monster is in reach: 1 to 3 blows, blood, no reward.
 - 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Chase camera, a Dark Souls hero, and slick surfaces in the 3D view** (owner: "keep cam attached to back", "more darksouls less handsome squidward", "refractive surfaces and texture splatting, make it slick"). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
   - Camera: swings behind you as you turn, left/right arrows turn it, Lock with nobody near recentres it, Menu > Camera follow (`render3d/follow.js`, `test/follow.mjs`).
   - Hero: new face, lean build, linen shirt, breeches and wraps, muted colours, realistic skin, cloth and steel instead of cel shading. Weapons rebuilt with the same muted leather and brass.

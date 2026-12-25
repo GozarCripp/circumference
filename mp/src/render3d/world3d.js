@@ -9,6 +9,7 @@ import { terr, isSeen, heightAt, elevAt, groundKey } from '../world/world.js';
 import * as assets from '../art/assets.js';
 import { patch, crisp, hashc } from './mats.js';
 import { landMaterial, splat, splatDone } from './land.js';
+import { propKind, propMesh } from './props3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 
 const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 17;
@@ -16,9 +17,8 @@ const CAP = 8192, PROP_CAP = 2048, GRASS_CAP = 5200;
 const ZG = 0.11, ZS = 0.24, WALL_H = 1.9;           // world units per height unit: ground, solid columns; wall height
 export const PX = 26;                                // art pixels per world unit
 export const VIEW_FAR = DRAW_R;
-const TREE_NEAR = 15, TREE_NEAR_MED = 9;                                // tiles: beyond this a tree loses its twigs
+const TREE_NEAR = 15, TREE_NEAR_MED = 6;                                // tiles: beyond this a tree loses its twigs
 export const WATER_LAYER = 1;                                          // drawn after everything else, so it can bend it
-const SWAYING = { bush: .2, reed: .22, cactus: .004 };
 
 let scene = null;
 const meshes = new Map(), props = new Map();         // terrain key / art sprite -> { mesh, n, tiles }
@@ -64,18 +64,9 @@ export function cardGeometry(spr, planes = 2, unit = PX) {
 const texes = new WeakMap();
 export function texOf(spr) { let t = texes.get(spr); if (!t) texes.set(spr, t = crisp(spr.img)); return t; }
 
-function propFor(spr, key) {
-  let m = props.get(spr);
-  if (m) return m;
-  const mat = patch(new THREE.MeshLambertMaterial({ map: texOf(spr), alphaTest: .5 }), { see: true, ...(SWAYING[key] ? { sway: SWAYING[key] } : {}) });
-  if (key === 'campfire') { mat.emissive.set('#ffffff'); mat.emissiveMap = mat.map; mat.emissiveIntensity = .9; }
-  mat.shadowSide = THREE.DoubleSide;
-  const mesh = new THREE.InstancedMesh(cardGeometry(spr), mat, PROP_CAP);
-  mesh.frustumCulled = false; mesh.castShadow = true;
-  mesh.setColorAt(0, new THREE.Color(1, 1, 1));
-  scene.add(mesh);
-  m = batch(mesh, PROP_CAP);
-  props.set(spr, m);
+function propFor(key, kind) {
+  const id = key + kind; let m = props.get(id);
+  if (!m) { const mesh = propMesh(key, kind, PROP_CAP); mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(mesh); props.set(id, m = batch(mesh, PROP_CAP)); }
   return m;
 }
 
@@ -173,7 +164,6 @@ function solidTop(d, x, y) {
 }
 
 
-const hashv = (x, y) => Math.floor(hashc(((x % WS) + WS) % WS, ((y % WS) + WS) % WS, 91) * 4);
 /** What a tile's ground is made of. */
 const under = (d, x, y) => (d.kind === 'solid' ? 'dirt' : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
 let work = null, built = '', cx = 0, cy = 0, grassAt = '';
@@ -218,21 +208,23 @@ function* build() {
     place(d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key, x, y, -1, top, Math.max(.45, ao) * tone);
     if (d.dd) { entrance(d, x, y, top, true); continue; }
     if (d.key === 'up' || d.key === 'down') { stairs(d, x, y, top, true); continue; }
-    if (d.kind === 'prop' && dd <= (d.tall ? PROP_FAR * PROP_FAR : LOW_FAR * LOW_FAR)) (d.key === 'tree' || d.key === 'dtree' ? tree : prop)(d.key, x, y, top, d.tall ? 1.6 : .8, hashv(x, y), dd);
+    if (d.kind === 'prop' && dd <= (d.tall ? PROP_FAR * PROP_FAR : LOW_FAR * LOW_FAR)) (d.key === 'tree' || d.key === 'dtree' ? tree : prop)(d.key, x, y, top, dd);
   } }
   yield;
-  if (!G.dg && P.camp) prop('campfire', P.camp.x, P.camp.y, standY(P.camp.x, P.camp.y), .8, 0);
+  if (!G.dg && P.camp) prop('campfire', P.camp.x, P.camp.y, standY(P.camp.x, P.camp.y));
   for (const m of [...meshes.values(), ...props.values()]) flush(m);
   splatDone();
 }
-function prop(key, x, y, z, sc, v) {
-  const m = propFor(assets.sprite('prop/' + key, v), key); if (m.n >= m.cap) return;
-  const r = hashc(x, y, 33), s = sc;
-  M4.compose(V3.set(x, z, y), QY.setFromAxisAngle(UP, r * 6.28), SC.set(s, s, s));
-  add(m, x, y, COL.setScalar(.85 + .3 * hashc(y, x, 7)));
+const BUILT = /^(dlock|dopen|chest|trapd?|pdoor|dkey)$/;          // made by hand: square to the walls, all one size
+function prop(key, x, y, z) {
+  const r = hashc(x, y, 33), kind = propKind(key, r); if (kind < 0) return;
+  const m = propFor(key, kind); if (m.n >= m.cap) return;
+  const built = BUILT.test(key), s = built ? 1 : .85 + .35 * hashc(y, x, 34), turn = !built ? hashc(x, y, 35) * 6.28 : /^d(lock|open)$/.test(key) && !(terr(x - 1, y).kind === 'solid' && terr(x + 1, y).kind === 'solid') ? Math.PI / 2 : 0;
+  M4.compose(V3.set(x, z, y), QY.setFromAxisAngle(UP, turn), SC.setScalar(s));
+  add(m, x, y, COL.setScalar(built ? 1 : .85 + .3 * hashc(y, x, 7)));
 }
 
-function tree(key, x, y, z, sc, v, dd) {
+function tree(key, x, y, z, dd) {
   const dead = key === 'dtree', near = density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR, far = dd > near * near, r = hashc(x, y, 33);
   const kind = dead ? Math.floor(r * DEAD_KINDS) : r > .95 ? TREE_KINDS - 1 : Math.floor(r / .95 * (TREE_KINDS - 1)), id = key + kind + far;
   let m = props.get(id);
