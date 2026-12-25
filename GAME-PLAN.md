@@ -172,7 +172,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
-- 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Chase camera, a Dark Souls hero, and slick surfaces in the 3D view** (owner: "keep cam attached to back", "more darksouls less handsome squidward", "refractive surfaces and texture splatting, make it slick"). Not on `main` yet.
+- 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Chase camera, a Dark Souls hero, and slick surfaces in the 3D view** (owner: "keep cam attached to back", "more darksouls less handsome squidward", "refractive surfaces and texture splatting, make it slick"). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
   - Camera: swings behind you as you turn, left/right arrows turn it, Lock with nobody near recentres it, Menu > Camera follow (`render3d/follow.js`, `test/follow.mjs`).
   - Hero: new face, lean build, linen shirt, breeches and wraps, muted colours, realistic skin, cloth and steel instead of cel shading. Weapons rebuilt with the same muted leather and brass.
   - World: texture splatting, bumps, moss, grime and puddles (`render3d/land.js`); water that refracts, darkens with depth and mirrors the shore; contact shadows, sun shafts and edge smoothing (`post.js`). The dungeon torch is a little dimmer.
