@@ -153,7 +153,7 @@ export function hurt(m, d, msg, kind) {
       emit('miss', { x: P.x, y: P.y, why: 'obsidian' });
       return;
     }
-    const df = defense();
+    const df = m && m.flat ? 0 : defense();                        // a campfire does not care what you are wearing
     d = Math.max(1, Math.round((Number.isFinite(d) ? d : 1) * (1 - df / (df + 15))));
     P.hp -= d;
     say(`${msg} -${d}`, 'bad');

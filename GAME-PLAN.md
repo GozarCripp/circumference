@@ -170,6 +170,10 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **No more sealed starts, and a phone layout for the 3D view** (owner's bug report with a screenshot). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
+  - About 1 world in 43 sealed the hero in with trees. Now every start has a clearing and four paths out, jungles have trails, and spawns, respawns and teleports must pass `escapes()` (`world/world.js`, `test/spawn.mjs`, 1,500 worlds). A boxed-in save is freed when it loads.
+  - Owner's rule: **you can walk through your campfire, but it burns 5 HP a second**, armour or not (two obsidian pieces still make you fireproof).
+  - Phones and tablets are detected automatically (`phone` in `render3d/hud3.js`): camera further back, thumb controls in the bottom corners, menu between them, map and health clear. Desktop is unchanged.
 - 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Historical weapons and a brutal combat loop in the 3D view** (owner: "more historically accurate and fun to use, a lot more brutal"). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
   - 25 weapons forged in Blender, each with its own combo and hold-to-charge blow; stagger, executions, knockback, lunges (`game/moves.js`, `test/moves.mjs`).
   - Blood, bloody blades, monsters cut in two or flattened, real blade trails, heavier sounds; Menu > Blood on/off.

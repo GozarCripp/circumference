@@ -64,6 +64,7 @@ export const CAMP = {
   noRoom: 'There is nowhere to put a fire. The universe has declined your request for housing.',
   danger: 'You cannot make camp with something actively trying to kill you. Zoning.',
   indoors: 'You cannot make camp inside a tomb. The previous tenant is still on the lease.',
+  burn: 'You are standing in the campfire. It is doing the one thing campfires do.',
   rest: 'You rest by the fire. For a moment, nothing is being asked of you.',
   rested: 'Fully rested. The universe remains indifferent.', // classic
   lost: 'Your camp, left unattended, is presumably now a rental.',

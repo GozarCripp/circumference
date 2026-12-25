@@ -172,6 +172,14 @@ export function siteAtDoor(x, y) {
 }
 
 // ---- generation (classic tname) ------------------------------------------------------------------------------
+/** Where jungle trees never grow: a clearing where lives begin, four winding paths out of it, and trails through every jungle. */
+function trail(x, y) {                           // x,y wrapped
+  if (Math.abs(fbm(x, y, 26, 52) - .5) < .028) return true;
+  const sx = x > WS / 2 ? x - WS : x, sy = y > WS / 2 ? y - WS : y, d = Math.hypot(sx, sy);
+  if (d > 64) return false;
+  const sway = (v, s) => (fbm(wx(v), 0, 16, s) - .5) * 14 * Math.min(1, Math.abs(v) / 12);
+  return d < 4 + 4 * fbm(x, y, 5, 53) || Math.abs(sx - sway(sy, 54)) < 1.2 || Math.abs(sy - sway(sx, 55)) < 1.2;
+}
 function genIdx(x, y) {                          // x,y wrapped; returns terrain key index of the generated planet
   const st = siteInfo(Math.floor(x / SITE), Math.floor(y / SITE));
   if (st) {
@@ -196,7 +204,7 @@ function genIdx(x, y) {                          // x,y wrapped; returns terrain
     if (rv < .007) return K.deep;
     if (rv < .022) return K.water;
     const r = fbm(x, y, 6, 3), r2 = h2(x, y, 4);
-    return r > .63 || r2 < .035 ? K.tree : r < .38 ? K.bush : K.grass;
+    return (r > .63 || r2 < .035) && !trail(x, y) ? K.tree : r < .38 ? K.bush : K.grass;
   }
   if (b === 1) {
     const bf = fbm(x, y, 10, 6);
@@ -260,6 +268,17 @@ export function setTerrain(x, y, key) {
   emit('terrain', { x, y, from, to: key });
 }
 export const blocks = (x, y) => BLK[terrIdx(x, y)] === 1;
+/** Can someone on foot get at least `far` tiles away from here? False in a pocket sealed by trees, rock or walls. */
+export function escapes(x0, y0, far = 40) {
+  if (blocks(x0, y0)) return false;
+  const seen = new Set([x0 + ',' + y0]), todo = [[x0, y0]];
+  while (todo.length) {
+    const [x, y] = todo.pop();
+    if (Math.max(Math.abs(x - x0), Math.abs(y - y0)) >= far) return true;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + dx) + ',' + (y + dy); if (!seen.has(k) && !blocks(x + dx, y + dy)) { seen.add(k); todo.push([x + dx, y + dy]); } }
+  }
+  return false;
+}
 export const isDeep = (x, y) => DEEP[terrIdx(x, y)] === 1;
 
 /** The current dungeon's type entry (old saves without a type are pyramids), or null on the overworld. */

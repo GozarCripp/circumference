@@ -14,7 +14,7 @@ import { onSim as on, emit } from '../core/bus.js';
 import { POTION_KINDS, NUKE_R, NUKE_SELF_DMG, WS } from '../core/config.js';
 import { R, WK, wx, mod } from '../core/util.js';
 import { SPECIAL_STEP } from '../data/terrain.js';
-import { terr, free, los, isVis, calcVis } from '../world/world.js';
+import { terr, free, los, isVis, calcVis, escapes } from '../world/world.js';
 import { shown } from './monsters.js';
 import { gainXP, die, damageMon, theName } from './combat.js';
 import {
@@ -117,7 +117,7 @@ function teleportSpot() {
     const ax = R(WS), ay = R(WS);
     const x = P.x + mod(ax - px + WS / 2, WS) - WS / 2, y = P.y + mod(ay - py + WS / 2, WS) - WS / 2;
     if (Math.max(Math.abs(x - P.x), Math.abs(y - P.y)) < 12) continue;     // "somewhere else" means somewhere else
-    if (landable(x, y) && (tries > 400 || roomy(x, y))) return { x, y };
+    if (landable(x, y) && (tries > 400 || roomy(x, y)) && escapes(x, y)) return { x, y };
   }
   return null;
 }
