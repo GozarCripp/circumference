@@ -27,6 +27,10 @@ export function spawnCount(n) {
   const v = n * spawnMult(), w = Math.floor(v);
   return w + (Math.random() < v - w ? 1 : 0);
 }
+/** Chance that an ordinary spawn is an elite: none near home, then 3% rising to 12% with distance, +1% per extra hero. */
+export function eliteOdds(d) {
+  return d < 30 ? 0 : Math.min(.12, .03 + d / 3000) + .01 * (Math.max(1, living().length) - 1);
+}
 /** True if one more monster near (x,y) would fill more than half of the walkable tiles within r. */
 export function crowded(x, y, mons, walkable, r) {
   let w = 0, c = 0;

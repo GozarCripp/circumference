@@ -12,9 +12,11 @@ import * as assets from './art/assets.js';
 import * as renderer from './render/renderer.js';
 import * as lighting from './render/lighting.js';
 import * as fx from './render/fx.js';
+import * as ambience from './render/ambience.js';
 
 // Gameplay, systems and UI
 import * as turn from './game/turn.js';
+import * as rush from './game/rush.js';
 import * as combat from './game/combat.js';
 import * as monsters from './game/monsters.js';
 import * as loot from './game/loot.js';
@@ -55,10 +57,12 @@ function frame(now) {
   try {
     fx.updateFx(dt);
     const waterTick = now - lastWater >= TIMING.water;   // water + torch flicker animate at ~4 fps even when idle
-    if (dirty || waterTick || renderer.isAnimating() || fx.fxActive()) {
+    if (dirty || waterTick || renderer.isAnimating() || fx.fxActive() || ambience.ambienceDue(now)) {
       if (waterTick) lastWater = now;
       dirty = false;
+      ambience.updateAmbience(now);
       renderer.render(now);
+      ambience.govern(renderer.renderStats().ms);
     }
   } catch (e) { console.error(e); toast('Render error: ' + (e.stack || e)); }
   requestAnimationFrame(frame);
@@ -111,6 +115,6 @@ async function boot() {
 }
 
 // Debug / QA handle (Playwright tests and curious players): window.circ.G, window.circ.turn.step(1,0) …
-window.circ = { VERSION, G, util, on, emit, clock, players, net, world, dungeon, assets, renderer, lighting, fx, turn, combat, monsters, loot, spells, quests, save, input, hud, popup, gear, panels, sfx, requestRender };
+window.circ = { VERSION, G, util, on, emit, clock, players, net, world, dungeon, assets, renderer, lighting, fx, ambience, rush, turn, combat, monsters, loot, spells, quests, save, input, hud, popup, gear, panels, sfx, requestRender };
 
 boot().catch(e => { console.error(e); toast('Boot failed: ' + (e.stack || e)); });

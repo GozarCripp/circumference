@@ -9,7 +9,7 @@
 // No top-level side effects: nothing here touches the DOM or reads G at import time.
 import { G, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
-import { spawnCount, crowded } from './formers.js';
+import { spawnCount, crowded, eliteOdds } from './formers.js';
 import { WS } from '../core/config.js';
 import { R, pick, mod, WK } from '../core/util.js';
 import { BEAST, SHARKS, RARES, enemyById } from '../data/bestiary.js';
@@ -24,6 +24,7 @@ const CHUNK = 16;
 const AI_RANGE = 24;        // monsters farther than this (Chebyshev) do nothing this turn
 const KEEP_RANGE = 80;      // monsters farther than this are forgotten by spawnAround
 const RARE_ODDS = 12;       // 1-in-12 when the rare's base tier is rolled
+const ELITE_HP = 1.7, ELITE_ATK = 1.25, ELITE_XP = 2.5;   // elites: an ordinary species, powered up and glowing
 const RARE_HP = 1.8, RARE_ATK = 1.3, RARE_XP = 3;
 
 // ---- named rare bookkeeping -------------------------------------------------------------------------------
@@ -73,11 +74,14 @@ export function mkMon(x, y, d, ft) {
   let atk = Math.round((1 + lvl * .6) * (boss ? 1.5 : 1));
   let xp = Math.round((2 + lvl * 2) * (boss ? 5 : 1));
   if (rare) { hp = Math.round(hp * RARE_HP); atk = Math.round(atk * RARE_ATK); xp = Math.round(xp * RARE_XP); }
+  const elite = !forced && !rare && !boss && Math.random() < eliteOdds(d);
+  if (elite) { hp = Math.round(hp * ELITE_HP); atk = Math.round(atk * ELITE_ATK); xp = Math.round(xp * ELITE_XP); }
   const m = {
     id: rec.id, b, t, ch: rec.ch, name: rec.name, ai: rec.ai, lvl, x, y, hp, max: hp, atk, xp,
     col: boss ? '#ff4' : `hsl(${(t * 47 + b * 90) % 360},95%,74%)`, awake: false, seen: false,
   };
   if (boss) m.boss = true;
+  if (elite) m.elite = 1;
   if (rare) { m.rare = rare.id; rareLive.set(rare.id, m); }
   return m;
 }
@@ -162,6 +166,7 @@ function warnOnce(tag, e) {
 }
 
 function register(m) {
+  if (m.elite === 1) { m.elite = 2; say(`${theName(m, 1)} is glowing. It has been working on itself.`, 'bad'); }   // 2 = announced
   if (m.dboss || m.former || G.dex.has(m.name)) return;            // v0.3: named dungeon bosses are not bestiary species
   G.dex.add(m.name);
   say(`New bestiary entry: ${m.name}.`);

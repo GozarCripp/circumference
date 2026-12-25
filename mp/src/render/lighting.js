@@ -15,7 +15,8 @@
 //      smoothing, then the mist; each pass is clipped to the cells of the screen that actually need it.
 // Everything is reused between frames (typed arrays, ImageData, canvases, gradient): zero allocation after warm-up.
 import { G } from '../core/state.js';
-import { dayInfo, HW, HH } from '../core/config.js';
+import { dayInfo, HW, HH, ZU } from '../core/config.js';
+import { emissives, getQuality } from './ambience.js';
 import { terr, isVis, isSeen, heightAt, dgVisR } from '../world/world.js';
 
 const TEXEL = 4;                      // art px per lightmap texel
@@ -81,6 +82,33 @@ function getInfo() {
 export function ambient() {
   if (G.dg) { const r = dgVisR(); return { phase: 'tomb', light: r < 9 ? 0.4 : 0.6, tint: TORCH, radius: r }; }
   return dayInfo(G.turn);
+}
+
+/** Ambient occlusion and sun shadow for one visible tile (1 = open ground). Ground beside anything taller is darker, and
+ *  tall things throw a shadow away from the sun: down-right in the morning, straight at the viewer at noon, down-left later. */
+function shadeAt(x, y, day, t) {
+  const h = heightAt(x, y);
+  if (terr(x, y).tall) return 1;                       // tall things are lit as they are; only the ground is shaded
+  const over = (a, b) => { if (!isSeen(a, b)) return 0; const d = terr(a, b); return d.tall ? (d.kind === 'prop' ? .6 : 1) : heightAt(a, b) > h + 1 ? .5 : 0; };
+  let k = 1 - .13 * (over(x - 1, y) + over(x, y - 1)) - .06 * (over(x + 1, y) + over(x, y + 1) + over(x - 1, y - 1));
+  if (day > 0) {
+    const sx = t < .6 ? 1 : 0, sy = t > .42 ? 1 : 0;
+    const s = Math.max(over(x - sx, y - sy), t < .36 || t > .66 ? over(x - 2 * sx, y - 2 * sy) * .7 : 0);
+    k *= 1 - .3 * day * s;
+  }
+  return k;
+}
+const blooms = new Map();                               // light colour -> soft additive glow sprite
+function bloomOf(c) {
+  const key = c.join();
+  let b = blooms.get(key);
+  if (!b) {
+    b = document.createElement('canvas'); b.width = b.height = 64;
+    const g = b.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, `rgba(${key},.8)`); gr.addColorStop(.3, `rgba(${key},.28)`); gr.addColorStop(1, `rgba(${key},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); blooms.set(key, b);
+  }
+  return b;
 }
 
 function addLight(x, y, r, s, col, z) {
@@ -156,6 +184,8 @@ export function drawLighting(ctx, view) {
           const d = Math.hypot(x - P.x, y - P.y);
           let f = 1 - (1 - edge) * smooth((d - nR) / Math.max(1, R - nR));
           if (camp && Math.abs(x - camp.x) <= 4 && Math.abs(y - camp.y) <= 4) f = Math.max(f, 1 - (1 - edge) * smooth((Math.hypot(x - camp.x, y - camp.y) - 2) / 4) * 0.5);
+          f *= shadeAt(x, y, dg ? 0 : clamp01((inf.light - .6) / .4), inf.t || 0);
+          if (!dg) { const c = nz(x / 6 + now / 9000, y / 6 + now / 14000); f *= 1 - .3 * inf.light * smooth((c - .52) / .2); }   // cloud shadows
           field[o] = tr * f; field[o + 1] = tg * f; field[o + 2] = tb * f; field[o + 3] = 1; known[o >> 2] = 1;
           const t = terr(x, y);
           if (t && t.glow > 0) addLight(x + 0.5, y + 0.5, t.glow, 0.8 * dayK, GLOW_COL, 4);
@@ -187,8 +217,9 @@ export function drawLighting(ctx, view) {
         }
       }
     }
+    emissives(addLight, night, now);
     // hero lantern (night / dusk / dawn, always in pyramids), campfire, burning monsters
-    if (night > 0.02) addLight(P.x + 0.5, P.y + 0.5, dg ? 3.6 : 3.2, 0.95 * Math.max(night, dg ? 1 : 0), WARM, 8);
+    if (night > 0.02) addLight(P.x + 0.5, P.y + 0.5, (dg ? 3.6 : 3.2) + .12 * Math.sin(now / 130) + .08 * Math.sin(now / 57), 0.95 * Math.max(night, dg ? 1 : 0), WARM, 8);
     if (camp) {
       const fl = Math.floor(now / 260);
       const h = (((fl * 2654435761) >>> 0) % 1000) / 1000 * 2 - 1;
@@ -333,6 +364,17 @@ export function drawLighting(ctx, view) {
       ctx.save();
       if (clipTo(cellFog)) { ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(fog, gx0, gy0, nw * T, nh * T); }
       ctx.restore();
+    }
+    // bloom: every light bleeds a little past its own edges (stronger in the dark)
+    if (getQuality() > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let n = 0; n < lights.n; n++) {
+        const lx = lights.x[n], ly = lights.y[n], d = lights.r[n] * (.8 + .7 * night) * HW * S;
+        if (!isVis(Math.floor(lx), Math.floor(ly))) continue;
+        const cx = (lx - ly) * HW * S + view.ox, cy = ((lx + ly) * HH - heightAt(Math.floor(lx), Math.floor(ly)) * ZU - lights.z[n]) * S + view.oy;
+        ctx.globalAlpha = Math.min(.5, Math.max(0, lights.s[n]) * (.16 + .26 * night));
+        ctx.drawImage(bloomOf(lights.c[n]), cx - d, cy - d, 2 * d, 2 * d);
+      }
     }
   } catch (e) {
     /* never let lighting break a frame */

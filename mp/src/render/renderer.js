@@ -23,6 +23,7 @@ import { terr, isSeen, isVis, heightAt, elevAt, variantAt, groundKey, isDeep } f
 import * as assets from '../art/assets.js';
 import { drawLighting } from './lighting.js';
 import { drawFx, shake, flashOf } from './fx.js';
+import { drawCaustics, groundCritters, drawCritter, drawAmbience, drawAura, itemShine } from './ambience.js';
 import { shown } from '../game/monsters.js';
 import { con } from '../game/combat.js';
 
@@ -345,6 +346,7 @@ function frame(now) {
       try {
         const key = wKey[i], vr = wVar[i];
         put(tileSpr(key, vr), cx, cy, k === 2 ? wf : 0, 16 + side, false, 1, 0);
+        if (k === 2) drawCaustics(ctx, x, y, cx, cy, S, now, def);
         const wade = k === 4 && (def.key === 'bush' || def.key === 'reed');      // undergrowth closes over the legs
         const tallProp = k === 4 && !wade && def.tall ? propSpr(def.key, vr) : null;
         if (k === 4 && !wade) put(tallProp || propSpr(def.key, vr), cx, cy, 0, undefined, false, 1, 0);
@@ -358,12 +360,13 @@ function frame(now) {
   }
   while (ei < entN) drawEnt(ents[ei++], now, ox, oy, 0);
   // see-through: whoever is mostly hidden is drawn again over what hides them (before lighting, so it is lit like the rest)
-  for (let j = 0; j < entN; j++) { const e = ents[j]; if (e.cov && popcount(e.cov) >= XRAY_MIN) drawEnt(e, now, ox, oy, e.k === 3 ? XRAY_HERO : XRAY_OTHER); }
+  for (let j = 0; j < entN; j++) { const e = ents[j]; if (e.k !== 4 && e.cov && popcount(e.cov) >= XRAY_MIN) drawEnt(e, now, ox, oy, e.k === 3 ? XRAY_HERO : XRAY_OTHER); }
   ctx.globalAlpha = 1;
   stats.blits = blits; stats.tiles = tiles; stats.ents = entN; stats.farTrim = farTrim;
   if (blits > BLIT_BUDGET) farTrim += 2; else if (farTrim > 0 && blits < BLIT_BUDGET * .8) farTrim--;
 
   // ---- fx (world), lighting, overlays, fx (overlay) -----------------------------------------------------------
+  try { drawAmbience(ctx, v, 'air', now); } catch (e) { logOnce('air', e); }
   try { drawFx(ctx, v, 'world'); } catch (e) { logOnce('fx', e); }
   try { drawLighting(ctx, v); } catch (e) { logOnce('lighting', e); }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -378,6 +381,7 @@ function frame(now) {
     ctx.fillRect(px, py, st.s * sp, st.s * sp);
   }
   ctx.globalAlpha = 1;
+  try { drawAmbience(ctx, v, 'glow', now); } catch (e) { logOnce('glow', e); }
   try { drawOverlays(now, ox, oy); } catch (e) { logOnce('overlay', e); }
   try { drawFx(ctx, v, 'overlay'); } catch (e) { logOnce('fx-overlay', e); }
   ctx.globalAlpha = 1;
@@ -465,6 +469,7 @@ function gatherEntities(now, hr, hz) {
       oe.wet = isDeep(h.x, h.y);
     }
   }
+  groundCritters(c => pushEnt(4, c, null, c.x, c.y, zAtWin(Math.round(c.x), Math.round(c.y)), Math.round(c.x), Math.round(c.y), P));
   // hero last (drawn after anything on the same tile)
   const he = pushEnt(3, P, hr, hr.x, hr.y, hz, P.x, P.y, P);
   hr.dp = he.dp;
@@ -482,6 +487,7 @@ function drawEnt(e, now, ox, oy, xr) {
   const k = e.k, a = xr || 1;
   e.px = cx; e.py = cy;
   try {
+    if (k === 4) { drawCritter(ctx, e.ref, cx, cy, S, now); return; }
     if (k === 0) {                                              // ground item
       const it = e.ref;
       if (r.sver !== artVer) { r.spr = assets.sprite(assets.itemSpriteId(it)); r.sver = artVer; }
@@ -617,6 +623,14 @@ function ripple(cx, cy, now, rx, seed) {
 //  unlit overlays: selection ring, con rings, HP pips, rare stars
 // =================================================================================================================
 function drawOverlays(now, ox, oy) {
+  // loot worth crossing the room for shines: a column of light in its quality colour
+  for (let i = 0; i < entN; i++) {
+    const e = ents[i], col = e.k === 0 ? itemShine(e.ref) : null;
+    if (!col) continue;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = col;
+    for (let j = 0; j < 9; j++) { ctx.globalAlpha = (.34 + .08 * Math.sin(now / 250 + i)) * (1 - j / 9); ctx.fillRect(e.px - S, e.py - (j + 1) * 5 * S, 2 * S, 5 * S); ctx.globalAlpha *= .4; ctx.fillRect(e.px - 3 * S, e.py - (j + 1) * 5 * S, 6 * S, 5 * S); }
+    ctx.restore();
+  }
   // monsters first (rings and pips), so the selection ring sits on top
   for (let i = 0; i < entN; i++) {
     const e = ents[i];
@@ -627,6 +641,8 @@ function drawOverlays(now, ox, oy) {
     ctx.lineWidth = Math.max(1, Math.round(S * .8)); ctx.strokeStyle = r.ccol; ctx.globalAlpha = .85;
     ctx.beginPath(); ctx.ellipse(cx, cy + S, (big ? 17 : 11) * S, (big ? 7 : 4.6) * S, 0, 0, 6.2832); ctx.stroke();
     ctx.globalAlpha = 1;
+    if (big || m.elite) drawAura(ctx, cx, cy, S, now, big ? '#ff3a28' : '#a63cff', big ? 20 : 13, big ? 30 : 20);
+    if (m.elite) { ctx.strokeStyle = '#a63cff'; ctx.lineWidth = Math.max(1, S); ctx.beginPath(); ctx.ellipse(cx, cy + S, 14 * S, 6.4 * S, 0, 0, 6.2832); ctx.stroke(); }
     const top = (big ? 74 : 44) * S;
     if (m.hp < m.max) {
       const bw = (big ? 24 : 14) * S, bh = 2 * S, bx = Math.round(cx - bw / 2), by = Math.round(cy - top);

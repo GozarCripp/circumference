@@ -4,7 +4,7 @@
 // Layering: game/ never imports render/, ui/, audio/ — everything visible goes out through the event bus.
 import { G, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
-import { seatOf } from './players.js';
+import { seatOf, layerOf, heroesOn, withPlayer } from './players.js';
 import { dropFormerLoot } from './formers.js';
 import { CON } from '../core/config.js';
 import { R, pick } from '../core/util.js';
@@ -106,6 +106,7 @@ export function kill(m) {
     gainXP(m.xp);
     try { if (m.former) dropFormerLoot(m); else dropLoot(m); } catch (e) { console.error('[combat.dropLoot]', e); }
     emit('kill', { mon: m });
+    if (m.boss) for (const h of heroesOn(layerOf(G.P), m.x, m.y, 24)) withPlayer(h, () => emit('felled', { name: m.name }));   // everyone there sees it
   } catch (e) { console.error('[combat.kill]', e); }
 }
 
