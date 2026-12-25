@@ -15,6 +15,7 @@ import {
   zoneAt, setTerrain, dist0,
 } from '../world/world.js';
 import { enterPyr, dungeonStep } from '../world/dungeon.js';
+import { rushPhase } from './rush.js';
 import { spawnAround, maybeSpawnShark, monAct, AI_RANGE, shown, resetRares } from './monsters.js';
 import { attack, inRange, hurt, die, theName } from './combat.js';
 import { pickup, pieces } from './loot.js';
@@ -163,6 +164,7 @@ export function worldTick() {
     });
     monstersPhase(heroes);
     safe('formers', formersPhase);
+    safe('rush', rushPhase);
     worldNews();
     for (const h of heroes) withPlayer(h, () => { if (!G.over) safe('calcVis', calcVis); });
   } finally { inTurn = false; }

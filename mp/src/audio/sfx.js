@@ -302,6 +302,8 @@ export function initSfx() {
   on('hurt', () => play('hurt'));
   on('kill', () => play('kill'));
   on('levelup', () => play('ding'));
+  on('felled', () => play('ding'));
+  on('rush', p => play(p && p.stage === 'won' ? 'ding' : 'zone'));
   on('pickup', p => {
     const k = p && p.item && p.item.kind;
     play(k === 'gold' ? 'coin' : k === 'potion' ? 'potion' : k === 'gear' ? 'gear' : k === 'scroll' ? 'scroll' : 'ui');

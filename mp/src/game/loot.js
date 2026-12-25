@@ -244,7 +244,7 @@ export function pickup() {
 /** Roll a kill's drop at the monster's tile (30%, bosses and rares always; 1 in 6 drops is a scroll). */
 /** Drop tuning (owner, 2026-11-19: "hunt heavy, Dark Souls / Borderlands rich, but nothing that saves you").
  *  Ordinary monsters: REAL (15%) drop gear or a scroll, SMALL (1 in 8) drop gold or sometimes a potion, the rest nothing.
- *  Named rares always drop real loot plus something small; biome and dungeon bosses always drop a LEGENDARY + small. */
+ *  Named rares and elites always drop real loot plus something small; biome and dungeon bosses always drop a LEGENDARY + small. */
 export const DROPS = { real: .15, small: 1 / 8, smallPotion: .3 };
 
 function smallDrop(m) {
@@ -257,7 +257,7 @@ function smallDrop(m) {
 export function dropLoot(m) {
   try {
     if (!m) return;
-    const strong = !!(m.boss || m.rare), lvl = m.lvl || 1;
+    const strong = !!(m.boss || m.rare || m.elite), lvl = m.lvl || 1;
     if (!strong) {
       const r = Math.random();
       if (r >= DROPS.real + DROPS.small) return;                        // empty pockets

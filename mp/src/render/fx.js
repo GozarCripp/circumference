@@ -13,7 +13,7 @@ import { PAL, UI } from '../core/config.js';
 import { heightAt, terr, isVis } from '../world/world.js';
 import { TERRAIN } from '../data/terrain.js';
 
-const MAX_FX = 200;
+const MAX_FX = 340;
 const MAX_TEXTS = 7;
 const DT_MAX = 50;
 const FONT = '"Titan One", system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -28,7 +28,7 @@ let clock = 0;                       // accumulated ms (deterministic time for h
 let lastS = 3;                       // last render scale, for shake -> device px
 const shk = { t: 0, dur: 0, amp: 0 };
 const screenFlash = { t: 0, dur: 1, a: 0 };
-const lvlText = { t: -1, dur: 1700, lvl: 0 };
+const lvlText = { t: -1, dur: 1700, str: '', col: UI.sun, edge: UI.orange };   // the big centre banner
 const deathFx = { t: -1 };
 const nukeFx = { t: -1, dur: 1500 };   // the nuke's full-screen white-then-orange wash
 let emberAcc = 0, burning = false;
@@ -84,7 +84,7 @@ function burst(t, o) {
       tx: t.x, ty: t.y, lift: o.lift === undefined ? 8 : o.lift + rnd(-2, 2), ox: rnd(-2, 2),
       vx: Math.cos(a) * s, vl: Math.sin(a) * s * (o.flat === undefined ? 0.7 : o.flat) + (o.up || 0),
       g: o.g === undefined ? 90 : o.g, drag: o.drag === undefined ? 0.5 : o.drag,
-      life: (o.life || 500) * rnd(0.7, 1.2), col: pick(cols), sz: o.sz || 1.5, L: o.L || 'w', floor: !!o.floor, tw: !!o.tw,
+      life: (o.life || 500) * rnd(0.7, 1.2), col: pick(cols), sz: o.sz || 1.5, L: o.L || 'w', floor: !!o.floor, tw: !!o.tw, hot: !!o.hot,
     });
   }
 }
@@ -146,7 +146,15 @@ function onHit(e) {
     text(t, crit ? e.dmg + '!' : e.dmg, { lift: m && m.boss ? 82 : 52, side: 6, col: crit ? '#ffd23f' : (HIT_COL[e.kind] || '#fff'), size: crit ? 10 : 7, crit, life: crit ? 1000 : 900 });
   }
   flash(m, 150);
-  burst(t, { n: e.crit ? 9 : 5, cols: e.crit ? ['#ffd23f', '#fff', '#ffb347'] : ['#fff', '#ffe9a8', HIT_COL[e.kind] || '#fff'], lift: 14, spd: 50, g: 60, life: 280, sz: 1, L: 'o' });
+  const h = hero();
+  if (h && (h.x !== t.x || h.y !== t.y)) {                                  // a slash: a crescent of hot pixels across the target
+    const a0 = Math.atan2(-((t.x + t.y) - (h.x + h.y)) * .5, (t.x - t.y) - (h.x - h.y)), n = e.crit ? 20 : 13, r = e.crit ? 21 : 16, dir = Math.random() < .5 ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+      const f = i / (n - 1), a = a0 + dir * (f - .5) * 2.7;
+      add({ tx: t.x, ty: t.y, ox: Math.cos(a) * r - Math.cos(a0) * 8, lift: 16 + Math.sin(a) * r * .8 - Math.sin(a0) * 6, life: 90 + f * 130, sz: 1 + 2.4 * Math.sin(f * Math.PI), col: e.crit ? '#ffd23f' : (HIT_COL[e.kind] || '#dff4ff'), L: 'o', hot: true });
+    }
+  }
+  burst(t, { n: e.crit ? 9 : 5, cols: e.crit ? ['#ffd23f', '#fff', '#ffb347'] : ['#fff', '#ffe9a8', HIT_COL[e.kind] || '#fff'], lift: 14, spd: e.crit ? 95 : 65, g: 60, life: 300, sz: 1, L: 'o', hot: true });
 }
 
 function onHurt(e) {
@@ -179,8 +187,23 @@ function onKill(e) {
   const t = tileOf(m); if (!t) return;
   const c = colOf(m.col, '#cccccc');
   burst(t, { n: Math.round(rnd(8, 12)), cols: [c, c, shade(c, 0.3), shade(c, -0.3)], lift: 8, spd: 55, g: 70, life: 650, sz: 2 });
+  burst(t, { n: m.boss ? 40 : 10, cols: [c, '#fff', shade(c, .5)], lift: 14, spd: m.boss ? 150 : 95, up: 20, g: 190, life: 700, sz: 1.5, floor: true, hot: true });
+  const h = hero();                                                          // its last light goes to whoever is watching
+  if (h) for (let i = 0, n = m.boss ? 26 : m.elite || m.rare ? 12 : 5; i < n; i++) add({ k: 'c', L: 'o', tx: t.x, ty: t.y, sx: t.x, sy: t.y, bx: rnd(-26, 26), bl: rnd(10, 40), lift: 12, life: rnd(520, 950), col: pick(['#8ff4ff', '#5de0ff', '#fff']), sz: 2, hot: true });
   burst(t, { n: 4, cols: ['#d9d3e6', '#9b93ad'], lift: 6, spd: 24, g: -10, life: 600, sz: 2.5, flat: 0.4 });
   if (fin(m.xp) && m.xp > 0) text(t, '+' + m.xp + ' XP', { col: UI.sun, size: 6.5, lift: 60, life: 1100 });
+}
+
+function banner(str, col = UI.sun, edge = UI.orange, dur = 1700) { Object.assign(lvlText, { t: 0, str, col, edge, dur }); }
+
+/** A boss is down: the golden words. */
+function onFelled() { banner('GREAT ENEMY FELLED', '#ffe9a8', '#b8862a', 3600); shakeAdd(3, 500); screenFlash.t = 0; screenFlash.dur = 700; screenFlash.a = .25; }
+
+function onRush(e) {
+  const s = e && e.stage;
+  if (s === 'warn') { banner('RUSH INCOMING', '#ff8a7a', '#8a1420', 2600); shakeAdd(2, 1200); }
+  else if (s === 'wave') { banner('WAVE ' + e.wave, '#ff8a7a', '#8a1420', 1400); shakeAdd(1.5, 400); }
+  else if (s === 'won') banner('RUSH SURVIVED', '#ffe9a8', '#b8862a', 3000);
 }
 
 function onLevel(e) {
@@ -188,7 +211,7 @@ function onLevel(e) {
   const t = { x: h.x, y: h.y };
   ring(t, { n: 24, cols: [UI.sun, '#ff7ac8', '#fff', UI.sun], vr: 70, r0: 4, w: 1.2, lift: 12, vl: 12, life: 800, sz: 2, L: 'o', tw: true });
   burst(t, { n: 10, cols: [UI.sun, '#ff7ac8'], lift: 10, spd: 35, up: 30, g: 40, life: 800, sz: 1.5, L: 'o', tw: true });
-  lvlText.t = 0; lvlText.lvl = e && fin(e.lvl) ? e.lvl : (h.lvl || 1);
+  banner('LEVEL ' + (e && fin(e.lvl) ? e.lvl : (h.lvl || 1)));
   screenFlash.t = 0; screenFlash.dur = 420; screenFlash.a = 0.22;
 }
 
@@ -381,6 +404,7 @@ export function initFx() {
   sub('work', onWork); sub('spell', onSpell); sub('status', onStatus); sub('chest', onChest);
   sub('death', onDeath); sub('moved', onMoved);
   sub('potion', onPotion); sub('nuke', onNuke); sub('teleport', onTeleport);
+  sub('felled', onFelled); sub('rush', onRush);
   sub('newgame', resetAll); sub('loaded', resetAll);
 }
 
@@ -441,6 +465,12 @@ export function updateFx(dt) {
         p.lift = p.base + p.rise * (1 - (1 - f) * (1 - f));
         continue;
       }
+      if (p.k === 'c') {                                         // drifts out, then homes in on the hero wherever they are now
+        const f = p.t / p.life, k = f * f * f, h = hero(); if (!h) continue;
+        p.tx = p.sx + (h.x - p.sx) * k; p.ty = p.sy + (h.y - p.sy) * k;
+        const w = Math.sin(f * Math.PI); p.ox = p.bx * w; p.lift = 14 + p.bl * w;
+        continue;
+      }
       if (p.orb) {
         const o = p.orb;
         o.a += o.w * s; o.r = Math.max(0, o.r + o.vr * s); o.cl += o.vl * s;
@@ -497,6 +527,7 @@ export function drawFx(ctx, view, layer) {
       let a = p.k === 'b' ? 1 : (r < 0.35 ? r / 0.35 : 1);
       if (p.tw) a *= 0.55 + 0.45 * Math.sin(p.t * 0.03 + p.seed * 3);
       if (a <= 0.02) continue;
+      ctx.globalCompositeOperation = p.hot ? 'lighter' : 'source-over';
       ctx.globalAlpha = Math.min(1, a);
       if (p.k === 'b') {
         const u = Math.max(2, Math.round(2 * S));
@@ -510,6 +541,7 @@ export function drawFx(ctx, view, layer) {
       ctx.fillRect(Math.round(c.x - w / 2), Math.round(c.y - h / 2), w, h);
     }
     if (over) {
+      ctx.globalCompositeOperation = 'source-over';
       for (const p of list) if (p.k === 't') drawText(ctx, view, p);
       ctx.globalAlpha = 1;
       // soft white flash
@@ -534,8 +566,8 @@ export function drawFx(ctx, view, layer) {
       }
       // LEVEL n
       if (lvlText.t >= 0) {
-        const t = lvlText.t, str = 'LEVEL ' + lvlText.lvl;
-        const size = Math.round(Math.min(14 * S, view.w * 0.88 / 5.4));
+        const t = lvlText.t, str = lvlText.str;
+        const size = Math.round(Math.min(14 * S, view.w * 0.88 / Math.max(5.4, str.length * .7)));
         const pop = t < 260 ? 0.6 + 0.55 * (t / 260) : (t < 400 ? 1.15 - 0.15 * ((t - 260) / 140) : 1);
         const fade = t > lvlText.dur - 450 ? Math.max(0, (lvlText.dur - t) / 450) : 1;
         const x = Math.round(view.w / 2);
@@ -552,8 +584,8 @@ export function drawFx(ctx, view, layer) {
         ctx.lineWidth = Math.max(3, Math.round(size / 5));
         ctx.strokeStyle = PAL.outline; ctx.strokeText(str, x, y + Math.round(size * 0.07));
         ctx.lineWidth = Math.max(2, Math.round(size / 9));
-        ctx.strokeStyle = UI.orange; ctx.strokeText(str, x, y);
-        ctx.fillStyle = UI.sun; ctx.fillText(str, x, y);
+        ctx.strokeStyle = lvlText.edge; ctx.strokeText(str, x, y);
+        ctx.fillStyle = lvlText.col; ctx.fillText(str, x, y);
       }
     }
   } catch (e) { /* cosmetic only */ }

@@ -87,6 +87,10 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 - **Reload within 5 minutes:** you pick up your own hero again.
 - **Room empty for more than 5 minutes:** everyone who was in it comes back as a Former.
 
+### Elites and rushes (2026-12-25, on trial)
+- **Elites:** ordinary species with a purple aura: 1.7x health, 1.25x damage, 2.5x XP, always real loot plus something small. None within 30 tiles of home, then 3% rising to 12% with distance, +1% per extra hero.
+- **Rushes:** outdoors, every 5 to 10 minutes, a warning and then three waves (3, 4, 5 monsters alone; up to 14 with company). Only aimed at a hero of level 3+ with 60% health, 24+ tiles from home, with no boss or Former near. Beating it gives each hero nearby one real drop plus something small. Tunable in `RUSH`.
+
 ### Combat feel (added after the first playtest: monsters were too quick to tap)
 1. **Tap to fight.** A quick tap on a monster makes your hero chase it and keep attacking until it dies or you tap somewhere else.
 2. **Easier taps.** Tapping an empty tile next to a visible monster counts as tapping the monster. Item taps stay exact.
@@ -107,6 +111,7 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 | MP 2 | `net/` rooms: bundled Trystero transport plus `?net=local`; host-authoritative views; 5 s snapshots; host handover; 5-minute collapse and reconnect; respawn; Play together panel; name tags | done |
 | Pages | Workflow publishes `/mp/`; unique artifact name per run attempt | done (see issues) |
 | Combat | Tap to fight, near-miss taps, press and hold to inspect, half-speed movement, idle hit-back | done |
+| Living world | `render/ambience.js`, lighting upgrades, combat effects, elites, `game/rush.js` | on trial |
 | MP 3 | Spawn multiplier and crowding cap, Formers, room memory | done |
 
 ### Architecture in one paragraph
@@ -133,6 +138,10 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 - **`docs/ARCHITECTURE.md`** is referenced in code comments but doesn't exist yet.
 - **Networking limits.** Players on strict networks may fail to connect, because there's only public STUN and no TURN relay yet. A free TURN service (for example Cloudflare) could be added to `net/transport.js` (`rtcConfig`).
 
+- **Effects quality** drops by itself on slow devices (wildlife and weather halve, then stop) and stays down until reload. The "reduce motion" system setting turns them off. Not yet tried on a real phone.
+- **Rush state isn't saved:** after a reload or host handover the timer restarts and stragglers are ordinary monsters.
+- **The new look is only in `mp/`,** not in 3D or `?view=2.5d`.
+
 - **Possible second walk-lock cause on the old 2.5D build.** The owner saw a similar lock before `/mp/` existed. Watch for it on `/mp/` now that the `P.mp` clash is fixed.
 - **The map going black when zoomed out.** Probably the same `P.mp` clash, since sight wasn't being updated. Recheck after the fix.
 
@@ -150,6 +159,11 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-25 · main · **Living world, new lighting, elites and rushes in `mp/`** (owner: "dark souls 2 meets elden ring meets dead cells, vibrant with life"). **Trial:** it is one merge commit, so `git revert -m 1 <merge>` removes all of it.
+  - Light: caustics on water, ambient occlusion, sun and cloud shadows, light shafts, bloom, emissive lights, lanterns on every hero.
+  - Life: 15 kinds of small animals by biome and time of day, flocks overhead, weather per biome (`render/ambience.js`). Each screen has its own; nothing is synced.
+  - Combat: slash arcs, hot sparks, light flying from kills to you, loot beams, "GREAT ENEMY FELLED" for everyone near a boss kill.
+  - Elites and rushes (`game/rush.js`); rules in §3. Terms explained in `docs/GRAPHICS-GLOSSARY.md`.
 - 2026-12-02 · main · **All versions merged onto `main`.** `/` = 3D (from `3d`, turn-based), `?view=2.5d` = 2.5D, `mp/` = this live multiplayer game (copied as-is, not code-merged, so 3D stays turn-based), `classic/` = ASCII with audit fixes. Menus link the versions; old `/2.5d/` and `/3d/` links redirect. Only `main` deploys now (fixes the missing-`/mp/` issue). Restored the 3D `FP` key map (Z/C sidestep), whose removal made every non-movement key throw in 3D.
 - 2026-11-25 · multiplayer · **Formers act at half speed once they see you.** When in range (same layer, within 24 tiles), they move and attack every other tick. Unseen travel still takes 25% longer than before. This replaces "a fifth slower, full-speed fights".
 - 2026-11-19 · multiplayer · **Loot corrected to the owner's numbers.** Ordinary monsters: 15% real loot (gear or a scroll), 1 in 8 a small drop (gold, sometimes a potion), the rest nothing. Rares: real loot plus something small. **Biome and dungeon bosses always drop a Legendary** (`genGear(lvl, 'legendary')`). Measured: 16% real, 12.8% small, 71% nothing; 5 of 5 boss kills dropped Legendaries.

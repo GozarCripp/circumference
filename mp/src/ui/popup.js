@@ -220,7 +220,7 @@ function statusChips(m) {
 }
 
 /** Would a one-gesture attack on m be reckless? Bosses, named rares, anything 3+ levels over you, or you under a third health. */
-const risky = m => !!(m.boss || m.rare) || Math.ceil(m.lvl || 1) - G.P.lvl >= 3 || G.P.hp < G.P.max * 0.34;
+const risky = m => !!(m.boss || m.rare || m.elite) || Math.ceil(m.lvl || 1) - G.P.lvl >= 3 || G.P.hp < G.P.max * 0.34;
 
 /** Build the whole card for the current target. Returns the elements to put in #pop. */
 function build() {
@@ -275,7 +275,7 @@ function build() {
     const m = R.mon, c = con(m);
     icon = safeIcon('enemy/' + (m.rare || m.id));
     name = span((m.rare ? '★ ' : '') + m.name, 'pp-name', c.color);
-    sub = `Lv ${Math.max(1, Math.ceil(m.lvl || 1))}${m.boss ? ' · Boss' : ''}${m.rare ? ' · Named rare' : ''} · ${AIDESC[m.ai] || m.ai}`;
+    sub = `Lv ${Math.max(1, Math.ceil(m.lvl || 1))}${m.boss ? ' · Boss' : ''}${m.rare ? ' · Named rare' : ''}${m.elite ? ' · Elite' : ''} · ${AIDESC[m.ai] || m.ai}`;
     body.push(el('div', { class: 'bar hp hpbar' }, [el('i', { style: { width: Math.max(0, Math.min(100, m.hp / m.max * 100)) + '%' } }), el('b', {}, `HP ${m.hp}/${m.max}`)]));
     if (c.text) body.push(div('pp-line flavor', c.text, { color: c.color }));
     const chips = statusChips(m);
