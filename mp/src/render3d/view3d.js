@@ -19,6 +19,8 @@ import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
 import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, pickWorld, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
+import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
+import { moveFor } from '../game/moves.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { renderPost } from './post.js';
 import { initHud3, updateHud3 } from './hud3.js';
@@ -55,18 +57,37 @@ export function init(canvas2d) {
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
   scene.add(hemi, sun, sun.target, torch);
   initWorld3d(scene); initLife3d(scene); initDust(); initDome();
-  me = makeHero(scene);
+  me = makeHero(scene); initGore(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); setFx3d(true);
   const t = () => performance.now(), hold = ms => { c.stop = Math.max(c.stop, t() + ms); };
   on('asset', () => { artVer++; }); on('terrain', invalidate);
-  for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; });
-  on('hit', e => { if (!e || !e.mon || e.kind === 'bleed' || e.kind === 'burn') return; react.set(e.mon, { k: 'knock', t0: t() }); hold(e.crit ? 110 : 55); if (e.crit) kickT = t(); });
+  for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; clearGore(); });
+  const spill = (m, n, force) => { const r = disp.get(m) || m, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1; splash(r.x - dx / L * .15, r.y - dy / L * .15, standY(m.x, m.y) + .55 * size(m), dx / L, dy / L, n, force); };
+  on('hit', e => {
+    if (!e || !e.mon) return;
+    if (e.kind === 'bleed') { spill(e.mon, 5, .4); return; }
+    if (e.kind === 'burn') return;
+    react.set(e.mon, { k: 'knock', t0: t(), big: e.exec || e.big });
+    if (e.kind !== 'melee' && e.kind !== 'ranged') { hold(40); return; }
+    spill(e.mon, e.exec ? 90 : e.big ? 38 : e.crit ? 28 : 14, e.exec ? 1.9 : e.big ? 1.4 : 1);
+    if (e.kind === 'melee') me.blood(e.exec ? .6 : e.big ? .25 : .1);
+    hold(e.exec ? 210 : e.big ? 125 : e.crit ? 100 : 55); if (e.exec || e.big || e.crit) kickT = t();
+  });
+  on('stagger', e => { if (e && e.mon) { react.set(e.mon, { k: 'stag', t0: t() }); hold(110); kickT = t(); } });
   on('hurt', e => { hurtT = t(); if (e && e.by && Number.isFinite(e.by.x) && e.kind !== 'poison') react.set(e.by, { k: 'lunge', t0: t() }); });
   on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t() }); });
   on('whiff', e => { if (e && e.mon) react.set(e.mon, { k: 'lunge', t0: t() }); });
   on('miss', e => { const m = e && [...react].find(([, r]) => r.k === 'wind' && t() - r.t0 > 300); if (m && e.why === 'dodged') react.set(m[0], { k: 'lunge', t0: t() }); });
-  on('kill', e => { const m = e && e.mon; if (!m || !Number.isFinite(m.x)) return; const r = disp.get(m); ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1 }); react.delete(m); hold(90); });
+  on('kill', e => {
+    const m = e && e.mon; if (!m || !Number.isFinite(m.x)) return;
+    const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
+    // how it dies depends on what killed it: blades cut it in two, heavy blunt blows flatten it, the rest topple
+    const how = !bloody() || !a ? 'fall' : blunt ? (a.big ? 'crush' : 'fall') : /thrust|shot|punch/.test(a.style) ? 'fall' : 'cut';
+    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
+    if (a) spill(m, how === 'fall' ? 26 : 70, how === 'crush' ? 1.8 : 1.4);
+    react.delete(m); hold(how === 'fall' ? 90 : 140);
+  });
   on('death', () => { deadT = t(); }); on('newgame', () => { deadT = 0; });
   autoTier = matchMedia('(pointer: coarse)').matches ? 'medium' : 'high';
   resize();
@@ -315,22 +336,35 @@ function creatures(now) {
       if (a.k === 'wind') {                                      // the telegraph: crouch, lean back, burn red
         if (el > 1600) react.delete(q);
         else { const k = Math.min(1, el / 480); m.scale.y *= 1 - .16 * k; m.scale.x *= 1 + .1 * k; m.position.x += dx / L * .2 * k + Math.sin(now / 22) * .02 * k; m.position.z += dy / L * .2 * k; if (glow < .9) { m.material.emissive.setRGB(1, .28, .08); glow = .35 + 1.3 * k + .3 * Math.sin(now / 45); } }
+      } else if (a.k === 'stag') {                               // balance broken: reeling, glowing gold, open to an execution
+        if (el > 1900) react.delete(q);
+        else { m.rotation.z = .3 * Math.sin(now / 150) * (1 - el / 2400); m.scale.y *= .86; if (glow < .9) { m.material.emissive.setRGB(1, .74, .12); glow = 1.25 + .5 * Math.sin(now / 70); } }
       } else {
-        const k = el / (a.k === 'knock' ? 170 : 260);
+        const k = el / (a.k === 'knock' ? (a.big ? 260 : 170) : 260);
         if (k >= 1) react.delete(q);
-        else { const e = Math.sin(k * Math.PI), amt = a.k === 'knock' ? .24 : -.7; m.position.x += dx / L * amt * e; m.position.z += dy / L * amt * e; m.scale.x *= 1 + .16 * e; m.scale.y *= a.k === 'knock' ? 1 - .16 * e : 1 + .1 * e; }
+        else { const e = Math.sin(k * Math.PI), amt = a.k === 'knock' ? (a.big ? .5 : .24) : -.7; m.position.x += dx / L * amt * e; m.position.z += dy / L * amt * e; m.scale.x *= 1 + .16 * e; m.scale.y *= a.k === 'knock' ? 1 - .16 * e : 1 + .1 * e; }
       }
     }
     m.material.emissiveIntensity = glow;
   }
   for (const m of react.keys()) if (!G.mons.includes(m)) react.delete(m);
+  let parts = 0;
   for (let i = ghosts.length - 1; i >= 0; i--) {                  // the dead topple and dissolve
-    const g = ghosts[i], k = (performance.now() - g.t0) / 520; if (k >= 1) { ghosts.splice(i, 1); continue; }
-    const m = card(g.spr, g.x, g.y, standY(Math.round(g.x), Math.round(g.y)), g.sc, null, k < .5);
-    m.rotation.z = g.side * 1.5 * Math.min(1, k * k * 2.4); m.material.opacity = 1 - k * k; m.material.alphaTest = .5 * (1 - k); m.material.emissive.setRGB(1, .75, .35); m.material.emissiveIntensity = 1.8 * k;
+    const g = ghosts[i], k = (performance.now() - g.t0) / (g.how === 'fall' ? 520 : 1100); if (k >= 1) { ghosts.splice(i, 1); continue; }
+    const z = standY(Math.round(g.x), Math.round(g.y)), n = g.how === 'cut' ? 2 : 1; parts += n;
+    for (let h = 0; h < n; h++) {
+      const m = card(g.spr, g.x, g.y, z, g.sc, null, k < .5);
+      m.material.alphaTest = .5 * (1 - k * k); m.material.opacity = 1 - k ** 4;
+      if (g.how === 'fall') { m.rotation.z = g.side * 1.5 * Math.min(1, k * k * 2.4); m.material.emissive.setRGB(1, .75, .35); m.material.emissiveIntensity = 1.8 * k; } else if (g.how === 'crush') { const e = Math.min(1, k * 7); m.scale.y *= 1 - .9 * e; m.scale.x *= 1 + .8 * e; } else {
+        m.geometry = halves(g.spr)[h];                             // the top slides off along the cut, the legs give way after it
+        const q = k * 1.5, s = g.side * q * .75 * (h ? -.15 : 1), H = halves(g.spr).drop / PX * g.sc;
+        m.position.x += Math.cos(c.yaw) * s; m.position.z -= Math.sin(c.yaw) * s;
+        if (!h) { m.position.y += Math.max(-H, .3 * q - 1.9 * q * q); m.rotation.z = -g.side * Math.min(1.45, q * 1.9); } else m.rotation.z = g.side * 1.45 * Math.min(1, Math.max(0, k - .3) * 2.4) ** 2;
+      }
+    }
   }
   for (let i = used; i < pool.length; i++) pool[i].visible = false;
-  for (let i = 0; i < used - ghosts.length; i++) pool[i].material.alphaTest = .5;
+  for (let i = 0; i < used - parts; i++) pool[i].material.alphaTest = .5;
 }
 
 // ---- heroes ---------------------------------------------------------------------------------------------------------
@@ -349,7 +383,7 @@ function heroes(now, dt) {
     const p = h.seat.pose || { a: 0, r: 0, s: 0 }, d = Math.hypot(h.x - o.x, h.y - o.y);
     if (d > 4) { o.x = h.x; o.y = h.y; }
     const k = Math.min(1, Math.max(3.5, d * 4.5) * dt / 1000 / (d || 1)), mx = (h.x - o.x) * k, my = (h.y - o.y) * k; o.x += mx; o.y += my;
-    if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; o.act = { k: 'swing', t: 0, dur: 450, style: ['right', 'left', 'chop'][p.s % 3] }; }
+    if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, big: mv.big, full: p.m === 11 }; }
     if (o.act && (o.act.t += dt) > o.act.dur) o.act = null;
     const face = d > .15 && !o.act ? Math.atan2(-mx, -my) : p.a; o.face += Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face)) * (1 - Math.exp(-dt / 90));
     const wet = isDeep(h.x, h.y); o.z += ((wet ? -.45 : standY(h.x, h.y)) - o.z) * (1 - Math.exp(-dt / 80));
@@ -359,12 +393,15 @@ function heroes(now, dt) {
 }
 
 // ---- camera: follows with a little lag, pulls in when something solid is in the way -------------------------------------
+let duel = 0;
 function cam(dt) {
   const k = 1 - Math.exp(-dt / 70);
   if (Math.hypot(c.x - pivot.x, c.y - pivot.y) > 5) { pivot.x = c.x; pivot.y = c.y; }
   pivot.x += (c.x - pivot.x) * k; pivot.y += (c.y - pivot.y) * k;
-  const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), far = BACK * (1 - c.zoom * .13), side = SHOULDER * c.side * Math.min(1, far / BACK);
-  const h = camZ + HEAD + .12, bx = sy * cp, by = cy * cp, bz = -sp;           // backwards from the view direction
+  // close to a locked enemy the camera swings wider and higher, so the hero does not stand in front of it
+  duel += ((c.lock && Math.hypot(c.lock.x - c.x, c.lock.y - c.y) < 4 ? 1 : 0) - duel) * (1 - Math.exp(-dt / 220));
+  const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), far = BACK * (1 - c.zoom * .13) + .35 * duel, side = (SHOULDER + .15 * duel) * c.side * Math.min(1, far / BACK);
+  const h = camZ + HEAD + .12 + .2 * duel, bx = sy * cp, by = cy * cp, bz = -sp;           // backwards from the view direction
   let free = far;
   for (let d = .2; d <= far; d += .12) { const f = d / far, x = pivot.x + bx * d + cy * side * f, y = pivot.y + by * d - sy * side * f; if (coverAt(x, y) > h + bz * d - .12) { free = Math.max(.35, d - .25); break; } }
   camD += (free - camD) * (free < camD ? 1 - Math.exp(-dt / 35) : 1 - Math.exp(-dt / 260));
@@ -383,7 +420,7 @@ export function render(now) {
   updateWorld(Math.round(c.x), Math.round(c.y), artVer);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
   updateSky(); updateLight(now); updateDust(now); dome.position.copy(camera.position);
-  creatures(now); updateLife(dt, now, night > .5);
+  creatures(now); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
   gl.info.reset();

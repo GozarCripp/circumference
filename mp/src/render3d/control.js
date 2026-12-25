@@ -16,15 +16,17 @@ import { panelOpen } from '../ui/dom.js';
 import { titleVisible } from '../ui/title.js';
 import * as popup from '../ui/popup.js';
 import * as panels from '../ui/panels.js';
+import { movesOf, moveFor, CHARGE } from '../game/moves.js';
 import { ROLLS, STAMINA, BUFFER_MS, FRAME, loadTier, rollMs, rollDist } from './roll.js';
 
 const WALK = 3.5, SPRINT = 5.6, SWIM = 2.1, FOLLOW = 4.4, RAD = .27, HOST_WAIT = 700, LOCK_R = 13;
-const SWINGS = { quick: { dur: 360, at: .4 }, light: { dur: 470, at: .42 }, heavy: { dur: 880, at: .55 }, shot: { dur: 560, at: .5 } };
+const TOP = .68, COMBO_MS = 750;                       // where in a swing's wind-up a held button waits; how long a combo stays open
 
 export const c = {
   x: 0, y: 0, vx: 0, vy: 0, yaw: 0, pitch: -.24, face: 0, side: 1, zoom: 0, stam: STAMINA.max, tier: 'light',
   act: null,                     // { k: 'roll' | 'back' | 'swing' | 'cast', t, dur, ... }
-  lock: null, sprinting: false, stop: 0, fresh: true, combo: 0, moving: 0,
+  lock: null, sprinting: false, stop: 0, fresh: true, combo: 0, comboT: 0, moving: 0,
+  hold: false,                   // attack is held down: the blow charges
 };
 const held = new Set(), stick = { x: 0, y: 0 }, pad = { x: 0, y: 0, sprint: false, was: [], bT: 0 };
 let pred = { x: 0, y: 0, t: 0 }, tired = 0, buf = null, sprintKey = false, soulsT = -1e9;
@@ -40,6 +42,8 @@ export function initControl(canvas) {
   const reset = () => { c.fresh = true; c.lock = null; c.act = null; soulsT = -1e9; };
   for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, reset);
   on('kill', e => { if (e && e.mon === c.lock) c.lock = null; });
+  on('hit', e => { if (e && e.exec) c.stam = Math.min(STAMINA.max, Math.max(0, c.stam) + STAMINA.execute); });   // an execution gives you your breath back
+  document.addEventListener('mouseup', e => { if (e.button === 0) c.hold = false; });
   on('spell', () => { if (!c.act) c.act = { k: 'cast', t: 0, dur: 380 }; });
   on('work', () => { if (!c.act) c.act = { k: 'swing', t: 0, dur: 420, style: 'chop', done: true }; });
   document.addEventListener('mousemove', e => {
@@ -58,7 +62,7 @@ export function mouseDown(e, canvas) {
     try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* no pointer lock: drag to look */ }
     return;
   }
-  if (e.button === 0) press('attack'); else if (e.button === 2) press('lock');
+  if (e.button === 0) { c.hold = true; press('attack'); } else if (e.button === 2) press('lock');
 }
 const MOVE = { w: 'f', ArrowUp: 'f', s: 'b', ArrowDown: 'b', a: 'l', ArrowLeft: 'l', d: 'r', ArrowRight: 'r' };
 const VERB = { ' ': 'roll', Tab: 'lock', f: 'use', Enter: 'use', q: 'heal', c: 'shoulder' };
@@ -73,7 +77,7 @@ export function key(k, down, e) {
   if (down && !e.repeat) press(VERB[k]);
   return true;
 }
-export function releaseAll() { held.clear(); stick.x = stick.y = 0; sprintKey = false; pad.sprint = false; }
+export function releaseAll() { held.clear(); c.hold = false; stick.x = stick.y = 0; sprintKey = false; pad.sprint = false; }
 export function setStick(x, y) { if ((x || y) && !stick.x && !stick.y) { wake(); popup.closePop(); if (G.auto) run('stop'); } stick.x = x; stick.y = y; }
 function wake() { if (clock.isPaused() && !panelOpen()) { clock.setPaused(false); emit('pause', { paused: false }); } }
 
@@ -135,17 +139,38 @@ function begin(what, w) {
     emit('dodge', { heavy: c.tier === 'heavy' });
     return;
   }
-  const wep = G.P.wep || {}, tags = wep.tags || [], ranged = tags.includes('ranged'), heavy = tags.includes('slow');
-  const m = c.lock && inRange(c.lock) ? c.lock : (() => { let b = null, bd = 1e9; for (const q of G.mons) { if (!shown(q) || !inRange(q)) continue; const d = Math.hypot(q.x - c.x, q.y - c.y), off = Math.abs(wrap(angle(q.x - c.x, q.y - c.y) - (w ? angle(w.x, w.y) : c.yaw))); if (off > 1.5 && d > 1.6) continue; if (d + off < bd) { bd = d + off; b = q; } } return b; })();
+  const m = target(w);
   if (!m && !w && !c.lock) c.face = c.yaw;
   const [tx, ty] = ahead(), work = !m && workInfo(tx, ty);
-  const s = SWINGS[ranged ? 'shot' : heavy ? 'heavy' : tags.includes('multi') ? 'quick' : 'light'];
-  c.combo = (c.combo + 1) % 3;
-  c.act = { k: 'swing', t: 0, dur: s.dur, at: s.at * s.dur, m, done: false, work: work ? [tx, ty] : null,
-    style: ranged ? 'shot' : work ? 'chop' : /spear|thrusting|dagger|fist|claws/i.test(wep.type || '') && c.combo ? 'thrust' : heavy ? 'chop' : ['right', 'left', 'chop'][c.combo] };
+  c.combo = now() - c.comboT < COMBO_MS ? (c.combo + 1) % movesOf(G.P.wep).chain.length : 0;
+  const mv = moveFor(G.P.wep, c.combo);
+  c.act = { k: 'swing', t: 0, dur: work ? 480 : mv.ms, at: work ? 230 : mv.hit * mv.ms, m, done: false, work: work ? [tx, ty] : null, style: work ? 'chop' : mv.style, code: c.combo, step: work ? 0 : mv.step, ch: 0, big: mv.big };
   if (m) c.face = angle(m.x - c.x, m.y - c.y);
-  spend(heavy ? STAMINA.heavy : STAMINA.light);
-  emit('swing', { heavy });
+  spend(movesOf(G.P.wep).stam);
+  emit('swing', { heavy: mv.big, ms: mv.ms });
+}
+/** Who a swing is meant for: the locked monster, else the best one in reach in front of the hero. */
+function target(w) {
+  if (c.lock && inRange(c.lock)) return c.lock;
+  let b = null, bd = 1e9;
+  for (const q of G.mons) {
+    if (!shown(q) || !inRange(q)) continue;
+    const d = Math.hypot(q.x - c.x, q.y - c.y), off = Math.abs(wrap(angle(q.x - c.x, q.y - c.y) - (w ? angle(w.x, w.y) : c.yaw)));
+    if (off > 1.5 && d > 1.6) continue;
+    if (d + off < bd) { bd = d + off; b = q; }
+  }
+  return b;
+}
+/** The button is let go (or the charge is full): the blow becomes the weapon's charged move. */
+function unleash(a) {
+  const code = a.ch >= CHARGE.full ? 11 : a.ch >= CHARGE.half ? 10 : 0, w = wish();
+  a.free = true;
+  if (!code) return;
+  const mv = moveFor(G.P.wep, code);
+  Object.assign(a, { style: mv.style, dur: mv.ms, at: mv.hit * mv.ms, t: mv.hit * mv.ms * TOP, code, step: mv.step, big: true, m: target(w), full: code === 11 });
+  if (!a.m && !c.lock) c.face = w ? angle(w.x, w.y) : c.yaw;
+  spend(movesOf(G.P.wep).stam * (STAMINA.charge - 1)); c.combo = -1;
+  emit('swing', { heavy: true, ms: mv.ms, full: a.full });
 }
 function spend(n) { c.stam -= n; tired = now() + STAMINA.pause; }
 
@@ -192,23 +217,31 @@ export function update(dt, t) {
   // lock-on: the camera and the hero keep the target ahead
   if (c.lock && (!G.mons.includes(c.lock) || !shown(c.lock) || Math.hypot(c.lock.x - c.x, c.lock.y - c.y) > LOCK_R + 2)) c.lock = null;
   if (c.lock) {
-    c.yaw = wrap(c.yaw + wrap(angle(c.lock.x - c.x, c.lock.y - c.y) - c.yaw) * (1 - Math.exp(-dt / 130)));
-    c.pitch += (-.26 - c.pitch) * (1 - Math.exp(-dt / 400));
+    const near = Math.max(0, Math.min(1, (4.5 - Math.hypot(c.lock.x - c.x, c.lock.y - c.y)) / 2.5));       // up close the two are seen from an angle, side by side
+    c.yaw = wrap(c.yaw + wrap(angle(c.lock.x - c.x, c.lock.y - c.y) + .55 * near * c.side - c.yaw) * (1 - Math.exp(-dt / 130)));
+    c.pitch += (-.26 - .06 * near - c.pitch) * (1 - Math.exp(-dt / 400));
   }
 
   const w = wish();
+  if (buf && !buf.seen) { buf.seen = true; buf.t = t; }          // counted from the first frame that sees it, or a stutter would swallow the press
   if (buf && t - buf.t > BUFFER_MS) buf = null;
-  if (buf && (!c.act || c.act.k === 'cast' || (c.act.k === 'swing' && c.act.done && buf.what === 'roll' && c.act.t > c.act.dur * .7))) { const b = buf.what; buf = null; begin(b, w); }
+  if (buf && (!c.act || c.act.k === 'cast' || (c.act.k === 'swing' && ((c.act.done && c.act.t > c.act.dur * .7) || c.act.ch > 0) && buf.what === 'roll'))) { const b = buf.what; buf = null; begin(b, w); }
 
-  let mx = 0, my = 0;
+  let mx = 0, my = 0, lx = 0, ly = 0;
   c.sprinting = false;
   const a = c.act;
   if (a) {
     const t0 = a.t; a.t += dt;
+    if (a.k === 'swing' && !a.work && !a.free && !a.done && a.t >= a.at * TOP) {         // top of the wind-up: a held button keeps it there
+      if (c.hold && a.ch < CHARGE.max) { const was = a.ch; a.t = a.at * TOP; a.ch += dt; if (was < CHARGE.full && a.ch >= CHARGE.full) emit('charged', {}); if (c.lock || !a.m) c.face = c.lock ? angle(c.lock.x - c.x, c.lock.y - c.y) : c.yaw; tired = now() + STAMINA.pause; }
+      else unleash(a);
+    }
+    if (a.step && a.free && !a.r && a.t > a.at * TOP && t0 < a.at) { const d = a.step * Math.min(1, (a.t - t0) / (a.at * (1 - TOP))), [fx, fy] = fwd(c.face); lx = fx * d; ly = fy * d; }   // step into the blow
     if (a.r) { const d = rollDist(a.r, a.t) - rollDist(a.r, t0), [fx, fy] = fwd(a.a); mx = fx * d; my = fy * d; c.vx = c.vy = 0; }
     else if (!a.done && a.t >= a.at) {
-      a.done = true;
-      if (a.m && G.mons.includes(a.m)) { c.face = angle(a.m.x - c.x, a.m.y - c.y); run('strike', a.m, c.face); }
+      a.done = true; c.comboT = t + (a.dur - a.t);
+      if (!a.work && !(a.m && G.mons.includes(a.m) && inRange(a.m))) a.m = target(w);
+      if (a.m) { c.face = angle(a.m.x - c.x, a.m.y - c.y); run('strike', a.m, c.face, a.code); }
       else if (a.work) run('auto', { kind: 'work', x: a.work[0], y: a.work[1] });
     }
     if (a.t >= a.dur) c.act = null;
@@ -220,7 +253,7 @@ export function update(dt, t) {
     const k = 1 - Math.exp(-dt / (w ? 75 : 60));               // acceleration, and a short skid to a stop
     c.vx += ((w ? w.x * sp : 0) - c.vx) * k; c.vy += ((w ? w.y * sp : 0) - c.vy) * k;
     if (Math.hypot(c.vx, c.vy) < .02) c.vx = c.vy = 0;
-    mx = c.vx * s; my = c.vy * s;
+    mx = c.vx * s + lx; my = c.vy * s + ly;
     const to = c.lock && !c.sprinting ? angle(c.lock.x - c.x, c.lock.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
     c.face = wrap(c.face + wrap(to - c.face) * (1 - Math.exp(-dt / 70)));
     if (c.sprinting) spend(STAMINA.sprint * s);
@@ -253,7 +286,8 @@ function pollPad(t, dt) {
   if (hit(1)) pad.bT = t;
   pad.sprint = b[1] && t - pad.bT > 220;
   if (!b[1] && pad.was[1] && t - pad.bT <= 220) press('roll');
-  if (hit(5) || hit(7)) press('attack');
+  if (hit(5) || hit(7)) { c.hold = true; press('attack'); }
+  if ((pad.was[5] || pad.was[7]) && !b[5] && !b[7]) c.hold = false;
   if (hit(11)) press('lock');
   if (hit(0)) press('use');
   if (hit(2)) press('heal');

@@ -104,7 +104,8 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 ### The 3D update (owner decision, 2026-12-25)
 - **3D goes real-time, no turns**, on the `mp/` engine, so one build covers solo and co-op. Over-the-shoulder camera, dodge roll, stamina.
 - **2.5D and ASCII stay as they are.** The older turn-based 3D game at `/` stays until the owner has tried the new one.
-- **The hero is a sculpted, cel-shaded figure** ("less roblox/minecraft, more JoJo season 1 / dark souls"), made in Blender, and shows equipped gear. Monsters stay pixel cut-outs for now.
+- **The hero is a sculpted, cel-shaded figure** ("less roblox/minecraft, more JoJo season 1 / dark souls"), made in Blender, and shows equipped gear. Monsters stay pixel cut-outs: **the owner is drawing them**, so leave them alone until then.
+- **Weapons follow real historical types, and combat is brutal** (2026-12-25): combos, charged blows, stagger, executions, blood. Menu > Blood switches the gore off for family play.
 - **It ships as a test view first** (`mp/?view=3d`, also in the Menu); plain `mp/` still opens 2.5D.
 
 ## 4. What has been built (`multiplayer` branch)
@@ -137,7 +138,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 - **3D view, not yet tried on:** a real graphics card, a real phone, a real gamepad or a real internet room. Combat balance is a first guess.
 - **3D wildlife is per screen**, like the 2.5D critters: two players see different animals.
-- **3D ideas next:** sculpted weapons (still blocky pixel art), sculpted monsters, bladed grass, jiggle physics or Jolt, parry, poise.
+- **3D ideas next:** monsters from the owner's drawings, bladed grass, jiggle physics or Jolt, parry, poise for the hero.
 - **Handover rolls back** up to 5 s, because the new host restores the last snapshot.
 - **Room memory** restores the first returning player's own copy, not the newest copy among all returners.
 - **Quests and bestiary** belong to the room. A remote player's events are captured for their own screen, so **kills by non-host players may not count toward quests**. Worth fixing.
@@ -169,6 +170,11 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Historical weapons and a brutal combat loop in the 3D view** (owner: "more historically accurate and fun to use, a lot more brutal"). Not on `main` yet.
+  - 25 weapons forged in Blender, each with its own combo and hold-to-charge blow; stagger, executions, knockback, lunges (`game/moves.js`, `test/moves.mjs`).
+  - Blood, bloody blades, monsters cut in two or flattened, real blade trails, heavier sounds; Menu > Blood on/off.
+  - Locked on up close, the camera views the fight from an angle so the hero no longer hides the monster. A stutter no longer swallows button presses.
+  - In 3D, "slow" weapons no longer give enemies an extra turn: the long swing is the price. 2.5D rules are unchanged.
 - 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir`, then `main` · **Fractal trees and a Blender-sculpted hero in the 3D view**; published with the owner's OK as the test view `mp/?view=3d`.
   - Trees: real branching geometry, simpler far away and on phones. Hero: muscles, hair, scarf, cape, hood or plate by gear; cel shading and ink outlines; elbows and knees; an idle pose.
 - 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **New real-time 3D view, `mp/?view=3d`** (owner: "ditch the turn based in 3d", "choppy movement is a killer"). Test version; plain `mp/` still opens 2.5D.

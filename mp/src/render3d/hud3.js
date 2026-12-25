@@ -33,7 +33,8 @@ export function initHud3(control) {
   for (const n of ['pointerup', 'pointercancel']) pad.addEventListener(n, end);
   for (const [what, txt, right, bottom, d] of BTN) {
     const b = el('button', '', 's3-btn'); b.textContent = txt; b.style.cssText = `right:${right}px;bottom:calc(${bottom}px + var(--safe-b,0px));width:${d}px;height:${d}px`;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); ctl.press(what); });
+    b.addEventListener('pointerdown', e => { e.preventDefault(); if (what === 'attack') ctl.c.hold = true; ctl.press(what); });
+    if (what === 'attack') for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { ctl.c.hold = false; });
   }
 }
 export function updateHud3(c, now) {

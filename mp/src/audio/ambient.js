@@ -29,7 +29,10 @@ function whoosh(f, dur, vol) {
   s.buffer = n; b.type = 'bandpass'; b.Q.value = 1.2; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f * .35, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(b).connect(g).connect(bus.out); s.start();
 }
 export function initAmbient() {
-  on('swing', e => whoosh(e && e.heavy ? 900 : 1900, e && e.heavy ? .34 : .2, .22));
+  on('swing', e => whoosh(e && e.full ? 520 : e && e.heavy ? 900 : 1900, Math.min(.5, ((e && e.ms) || 470) / 2200), e && e.heavy ? .34 : .22));
+  on('charged', () => chirp(660, 1320, 1, .16, .1, 'triangle'));
+  on('stagger', () => { chirp(140, 45, 1, .4, .3, 'square'); chirp(900, 300, 1, .3, .08, 'sawtooth'); });
+  on('hit', e => { if (e && (e.big || e.exec)) { chirp(e.exec ? 90 : 130, 30, 1, e.exec ? .5 : .28, .4); whoosh(e.exec ? 700 : 1100, .22, .5); } });
   on('dodge', e => whoosh(e && e.heavy ? 380 : 620, .32, .3));
   on('windup', () => chirp(180, 260, 1, .22, .07, 'sawtooth'));
 }

@@ -8,7 +8,7 @@ export const ROLLS = {
   heavy:  { dist: 2.1, iframes: 13, recover: 16 },
   back:   { dist: 1.3, iframes: 6, recover: 8 },      // no direction held: a backstep
 };
-export const STAMINA = { max: 100, regen: 40, pause: 450, roll: 12, sprint: 11, light: 12, heavy: 24 };
+export const STAMINA = { max: 100, regen: 40, pause: 450, roll: 12, sprint: 11, charge: 1.6, execute: 35 };
 export const BUFFER_MS = 300;                          // input buffering: a press this early still counts
 const LAST = 4;                                        // frames of slide after the i-frames end
 
