@@ -326,6 +326,7 @@ function settings3d() {
     b.textContent = txt(); return b;
   };
   return [cyc('Graphics', 'gfx', [[undefined, 'auto'], ['high', 'high'], ['medium', 'medium'], ['low', 'low']]),
+    cyc('Camera follow', 'follow', [[undefined, 'on'], [false, 'off']]),
     cyc('Look speed', 'look', [[undefined, 'normal'], [1.5, 'fast'], [2.2, 'very fast'], [.6, 'slow']]),
     cyc('Look up/down', 'invert', [[undefined, 'normal'], [true, 'inverted']]),
     cyc('Blood', 'gore', [[undefined, 'on'], [false, 'off']])];
@@ -338,7 +339,7 @@ function openHowTo() {
     el('div', { class: 'pn-how', html: `<ul>
       <li><b>Tap</b> anything to inspect it. A card appears with what you can do.</li>
       <li><b>Double-tap</b> to confirm: plain ground auto-walks, and anything else runs its main action (Attack, Hail, Chop, Pick up). In the Menu, "Double-tap" chooses whether risky ones (bosses, much tougher enemies, deep water, low health) still ask first.</li>
-      ${renderer.is3d() ? `<li><b>3D:</b> click to take control. <b>WASD</b> move, <b>mouse</b> look, <b>left click</b> attack (keep clicking for a combo, <b>hold</b> to charge a heavy blow), <b>Space</b> dodge roll, <b>Shift</b> sprint, <b>right click</b> or <b>Tab</b> lock on, <b>F</b> talk / inspect, <b>Q</b> drink a healing potion, <b>C</b> swap shoulder, <b>Esc</b> frees the mouse. Gamepads work too.</li><li>Monsters <b>glow before they hit</b>. Roll through the blow, or step out of reach.</li><li>Heavy hits break a monster's balance. When it <b>glows gold</b>, hit it again to <b>execute</b> it.</li>` : ''}
+      ${renderer.is3d() ? `<li><b>3D:</b> click to take control. <b>WASD</b> move (the camera swings round behind you), <b>mouse</b> or <b>left / right arrows</b> turn, <b>left click</b> attack (keep clicking for a combo, <b>hold</b> to charge a heavy blow), <b>Space</b> dodge roll, <b>Shift</b> sprint, <b>right click</b> or <b>Tab</b> lock on (with nobody near, it puts the camera behind you), <b>F</b> talk / inspect, <b>Q</b> drink a healing potion, <b>C</b> swap shoulder, <b>Esc</b> frees the mouse. Gamepads work too.</li><li>Monsters <b>glow before they hit</b>. Roll through the blow, or step out of reach.</li><li>Heavy hits break a monster's balance. When it <b>glows gold</b>, hit it again to <b>execute</b> it.</li>` : ''}
       <li><b>Keys:</b> WASD or arrows to move, Q E Z C for diagonals.</li>
       <li><b>1-4</b> cast your memorised spells. <b>G</b> gear, <b>J</b> journal, <b>B</b> bestiary, <b>R</b> rest, <b>K</b> make camp, <b>M</b> menu.</li>
       <li>The world is <b>live</b>. Things move whether or not you do.</li>

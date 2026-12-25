@@ -104,8 +104,9 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 ### The 3D update (owner decision, 2026-12-25)
 - **3D goes real-time, no turns**, on the `mp/` engine, so one build covers solo and co-op. Over-the-shoulder camera, dodge roll, stamina.
 - **2.5D and ASCII stay as they are.** The older turn-based 3D game at `/` stays until the owner has tried the new one.
-- **The hero is a sculpted, cel-shaded figure** ("less roblox/minecraft, more JoJo season 1 / dark souls"), made in Blender, and shows equipped gear. Monsters stay pixel cut-outs: **the owner is drawing them**, so leave them alone until then.
+- **The hero is a sculpted figure in a worn, realistic Dark Souls style** (2026-12-25: "more darksouls less handsome squidward", replacing the JoJo-style cel shading), made in Blender, and shows equipped gear. Monsters stay pixel cut-outs: **the owner is drawing them**, so leave them alone until then.
 - **Weapons follow real historical types, and combat is brutal** (2026-12-25): combos, charged blows, stagger, executions, blood. Menu > Blood switches the gore off for family play.
+- **The camera keeps itself behind the hero** (2026-12-25: "we need a way to turn easier"). Menu > Camera follow switches it off.
 - **It ships as a test view first** (`mp/?view=3d`, also in the Menu); plain `mp/` still opens 2.5D.
 
 ## 4. What has been built (`multiplayer` branch)
@@ -150,6 +151,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 - **Networking limits.** Players on strict networks may fail to connect, because there's only public STUN and no TURN relay yet. A free TURN service (for example Cloudflare) could be added to `net/transport.js` (`rtcConfig`).
 
 - **Effects quality** drops by itself on slow devices (wildlife and weather halve, then stop) and stays down until reload. The "reduce motion" system setting turns them off. Not yet tried on a real phone.
+- **The new surfaces cost more** (measured without a graphics card: high +18%, medium +45%, low +40% per frame). Quality drops by itself when slow. Not yet tried on a real phone or graphics card.
 - **Rush state isn't saved:** after a reload or host handover the timer restarts and stragglers are ordinary monsters.
 - **The new look is only in `mp/`,** not in 3D or `?view=2.5d`.
 
@@ -169,6 +171,11 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 ## 8. Change log (newest first)
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
+
+- 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Chase camera, a Dark Souls hero, and slick surfaces in the 3D view** (owner: "keep cam attached to back", "more darksouls less handsome squidward", "refractive surfaces and texture splatting, make it slick"). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
+  - Camera: swings behind you as you turn, left/right arrows turn it, Lock with nobody near recentres it, Menu > Camera follow (`render3d/follow.js`, `test/follow.mjs`).
+  - Hero: new face, lean build, linen shirt, breeches and wraps, muted colours, realistic skin, cloth and steel instead of cel shading. Weapons rebuilt with the same muted leather and brass.
+  - World: texture splatting, bumps, moss, grime and puddles (`render3d/land.js`); water that refracts, darkens with depth and mirrors the shore; contact shadows, sun shafts and edge smoothing (`post.js`). The dungeon torch is a little dimmer.
 
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **No more sealed starts, and a phone layout for the 3D view** (owner's bug report with a screenshot). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
   - About 1 world in 43 sealed the hero in with trees. Now every start has a clearing and four paths out, jungles have trails, and spawns, respawns and teleports must pass `escapes()` (`world/world.js`, `test/spawn.mjs`, 1,500 worlds). A boxed-in save is freed when it loads.

@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { steer, swing, FOLLOW_CAM } from '../mp/src/render3d/follow.js';
+const run = (off, m = 1, s = 1, dt = 16) => { let y = 0; for (let t = 0; t < s * 1000; t += dt) y = steer(y, y + off, m, dt); return y; };
+assert.ok(run(Math.PI / 2) > 1.4 && run(-Math.PI / 2) < -1.4, 'sideways turns the camera that way');
+assert.ok(Math.abs(run(0)) < 1e-9 && Math.abs(run(Math.PI)) < 1e-9, 'ahead and back leave it still');
+assert.ok(run(Math.PI / 2, .4) < run(Math.PI / 2) * .5, 'a gentle push turns gently');
+assert.ok(Math.abs(run(1, 1, 1, 16) - run(1, 1, 1, 50)) < .1, 'same speed at any frame rate');
+let y = 3; for (let i = 0; i < 60; i++) y = swing(y, -3, FOLLOW_CAM.recentre, 16);
+assert.ok(Math.abs(Math.abs(y) - 3) < .01 && y < 0, 'recentring takes the short way round');
+console.log('follow ok');

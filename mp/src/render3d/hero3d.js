@@ -1,7 +1,8 @@
-// render3d/hero3d.js — the hero: a sculpted, cel-shaded figure that wears the equipped gear, and the poses it moves through.
+// render3d/hero3d.js — the hero: a sculpted, figure that wears the equipped gear, and the poses it moves through.
 // Every joint eases toward its target angle, so any two poses blend: that is all the "animation blending" there is.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { bloody } from './gore.js';
+import { U, ENV } from './mats.js';
 
 // ---- the figure: sculpted in Blender by docs/blender/hero.py, skinned to the joints below ------------------------------
 // If a file cannot load, this module fails to import and the game falls back to the 2.5D view.
@@ -17,22 +18,27 @@ function loadBin(buf, skinned) {
   }));
 }
 const GEOS = loadBin(await fetchBin('hero'), true);
-const RAMP = new THREE.DataTexture(new Uint8Array([70, 150, 255, 255]), 4, 1, THREE.RedFormat); RAMP.minFilter = RAMP.magFilter = THREE.NearestFilter; RAMP.needsUpdate = true;
-/** Cel shading: light falls in flat steps, with a bright rim. Colour alpha says how much of the armour's own colour to take. */
-function toon() {
-  const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: RAMP, side: THREE.DoubleSide }), tint = { value: new THREE.Color(1, 1, 1) };
+/** Skin, cloth and plate under real light. Colour alpha says how much of the armour's own colour to take; uMetal how much it mirrors. */
+const NOISE = 'float h3(vec3 p){ return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.5); }\nfloat n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0., 1.); return mix(mix(mix(h3(i), h3(i + e.yxx), f.x), mix(h3(i + e.xyx), h3(i + e.yyx), f.x), f.y), mix(mix(h3(i + e.xxy), h3(i + e.yxy), f.x), mix(h3(i + e.xyy), h3(i + e.yyy), f.x), f.y), f.z); }\n';
+function body(metal) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide }), tint = { value: new THREE.Color(1, 1, 1) };
   m.userData.tint = tint.value;
   m.onBeforeCompile = s => {
-    s.uniforms.uTint = tint;
-    s.fragmentShader = 'uniform vec3 uTint;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb * mix(vec3(1.), uTint, vColor.a);')
-      .replace('#include <opaque_fragment>', 'outgoingLight += outgoingLight * 1.1 * smoothstep(.62, .7, 1. - abs(dot(normalize(vViewPosition), normal)));\n#include <opaque_fragment>');
+    Object.assign(s.uniforms, { uTint: tint, uMetal: { value: metal }, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uZen: U.uZen });
+    s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
+    s.fragmentShader = ENV + NOISE + 'uniform vec3 uTint; uniform float uMetal; varying vec3 vO;\n' + s.fragmentShader.replace('#include <color_fragment>', `float grime = n3(vO * 26.) * .6 + n3(vO * 90.) * .4, worn = vColor.a * uMetal;
+      diffuseColor.rgb *= vColor.rgb * mix(vec3(1.), uTint * uTint * .75 + uTint * .2, vColor.a) * (.74 + .5 * grime) * mix(.72, 1., smoothstep(0., .45, vO.y));`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness + .2 * (grime - .5), .34 + .4 * grime, worn);')
+      .replace('#include <opaque_fragment>', `vec3 V = normalize(vViewPosition), Nw = inverseTransformDirection(normal, viewMatrix), Rw = inverseTransformDirection(reflect(-V, normal), viewMatrix);
+      float fr = pow(1. - abs(dot(V, normal)), 4.);
+      outgoingLight = mix(outgoingLight, env(Rw) * (diffuseColor.rgb * 1.3 + .06), worn * (.6 - .35 * grime)) + uSky * fr * (.05 + .3 * worn) * (.5 + .5 * Nw.y);\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'hero';
   return m;
 }
-// the ink line: the same body, a little fatter, seen from the inside
-const ink = new THREE.MeshBasicMaterial({ color: 0x0a0510, side: THREE.BackSide });
-ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * .0075;'); };
+// a hair-thin dark edge keeps the figure readable against busy grass
+const ink = new THREE.MeshBasicMaterial({ color: 0x0c0a0a, side: THREE.BackSide });
+ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * .0024;'); };
 
 const joint = (parent, x, y, z) => { const j = new THREE.Bone(); j.position.set(x, y, z); j.rotation.order = 'YXZ'; parent.add(j); return j; };
 
@@ -40,16 +46,16 @@ const joint = (parent, x, y, z) => { const j = new THREE.Bone(); j.position.set(
 const WEPS = loadBin(await fetchBin('weapons'), false);
 /** Steel (colour alpha 1) has a hard glint and takes blood; a charging weapon heats up. */
 function steel() {
-  const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: RAMP, side: THREE.DoubleSide }), u = m.userData.u = { uBlood: { value: 0 }, uHot: { value: 0 }, uLen: { value: 1 } };
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, side: THREE.DoubleSide }), u = m.userData.u = { uBlood: { value: 0 }, uHot: { value: 0 }, uLen: { value: 1 } };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, u);
+    Object.assign(s.uniforms, u, { uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uZen: U.uZen });
     s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
-    s.fragmentShader = 'uniform float uBlood, uHot, uLen; varying vec3 vO;\n' + s.fragmentShader.replace('#include <color_fragment>', `diffuseColor.rgb *= vColor.rgb;
+    s.fragmentShader = ENV + 'uniform float uBlood, uHot, uLen; varying vec3 vO;\n' + s.fragmentShader.replace('#include <color_fragment>', `diffuseColor.rgb *= vColor.rgb;
       vec3 bq = floor(vO * 70.); float bn = fract(sin(dot(bq, vec3(12.99, 78.23, 37.72))) * 43758.5), run = .5 + .5 * sin(vO.y * 23. + vO.z * 61.) ;
       float gore = step(1. - uBlood * 1.15 * smoothstep(.1, .75, vO.y / uLen), bn * .45 + run * .55) * step(.01, uBlood);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.28, .008, .015), gore * mix(.35, 1., vColor.a));`)
       .replace('#include <opaque_fragment>', `float gl = pow(max(0., dot(normalize(reflect(-normalize(vViewPosition), normal)), normalize(vec3(-.35, .8, .5)))), 18.);
-      outgoingLight += vColor.a * (1. - gore * .7) * (outgoingLight + .05) * 3.2 * step(.35, gl);
+      outgoingLight += vColor.a * (1. - gore * .7) * ((outgoingLight + .05) * 2.2 * smoothstep(.2, .6, gl) + env(inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix)) * .22);
       outgoingLight += vec3(1., .36, .08) * uHot * (.35 + .65 * bn) * smoothstep(.05, .6, vO.y / uLen);
       if (vColor.r > .8 && vColor.b < .45 && vColor.a < .5) outgoingLight = vColor.rgb * 2.4;        // living flame\n#include <opaque_fragment>`);
   };
@@ -70,7 +76,7 @@ export function makeHero(scene) {
   root.updateMatrixWorld(true);
   const skel = new THREE.Skeleton([mid, hips, chest, neck, aL, fL, hL, aR, fR, hand, lL, kL, lR, kR, c1, c2]), parts = {};
   for (const k in GEOS) {
-    const m = new THREE.SkinnedMesh(GEOS[k], toon()), o = new THREE.SkinnedMesh(GEOS[k], ink), g = parts[k] = new THREE.Group();
+    const m = new THREE.SkinnedMesh(GEOS[k], body(k.endsWith('_h') ? 1 : 0)), o = new THREE.SkinnedMesh(GEOS[k], ink), g = parts[k] = new THREE.Group();
     m.castShadow = m.receiveShadow = true;
     for (const q of [m, o]) { q.frustumCulled = false; q.bind(skel, new THREE.Matrix4()); g.add(q); }
     g.tint = m.material.userData.tint; root.add(g);

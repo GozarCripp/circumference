@@ -23,7 +23,7 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 | Rush / horde | A sudden wave of enemies | In: three waves, every 5 to 10 minutes (`game/rush.js`) |
 | Hit-stop | The game freezes for a blink on a big hit | In: 3D view, 55 ms per hit, 110 on a crit |
 | Parallax | Far layers move slower than near ones | Not yet |
-| Normal mapping | Fake bumps that react to light | Not yet |
+| Normal mapping | Fake bumps that react to light | 3D view: as bump mapping, below |
 | Reflections | Water mirrors what stands beside it | Part: 3D water reflects the sky's colour and the sun, not objects |
 | Palette swap | Same sprite, new colours | Not yet: could tint elites and Formers |
 
@@ -34,11 +34,19 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 |---|---|---|
 | Shadow map | The scene drawn from the sun's side to find what it cannot see | In: high and medium graphics |
 | Fresnel | Surfaces reflect more at a glancing angle | In: far water mirrors the sky, near water is clear |
-| Specular / sun glint | The hard bright spot on shiny things | In: water |
-| Refraction | Things look bent through water or glass | Not yet |
-| Screen-space reflections (SSR) | Mirrors built from what is already on screen | Not yet |
-| Cel shading (toon) | Light falls in flat steps, like a cartoon or manga | In: the hero |
-| Ink outline (inverted hull) | A slightly fatter black copy seen from inside draws the edge line | In: the hero |
+| Specular / sun glint | The hard bright spot on shiny things | In: water, puddles, steel |
+| Refraction | Things look bent through water or glass | In: water bends the bed and banks beneath it |
+| Absorption | Water swallows colour with depth, red first, so deep is blue | In: all water; bog water swallows everything |
+| Screen-space reflections (SSR) | Mirrors built from what is already on screen | In: water mirrors trees and banks (high and medium) |
+| Cel shading (toon) | Light falls in flat steps, like a cartoon or manga | Was the hero, until the Dark Souls look |
+| Physically based shading (PBR) | Each surface has a roughness; light behaves as it would in life | In: hero, armour, weapons |
+| Texture splatting | A small map says which ground is where, and the edges blend by height: grass creeps between stones | In: all ground (`land.js`) |
+| Bump mapping | Fake dents: the light is told the flat surface is not flat | In: ground and walls |
+| Wetness | Low ground holds water: darker, and it mirrors the sky | In: puddles on mud, flagstone and dirt |
+| Weathering | Grime at the foot, streaks where rain runs, moss where it is damp | In: every wall |
+| SSAO (screen-space ambient occlusion) | Contact shadows guessed from depth: grass, feet and corners sit in the world | In: high and medium |
+| Anti-aliasing (FXAA) | Smooths stair-stepped edges after the picture is drawn | In: high and medium |
+| Ink outline (inverted hull) | A slightly fatter black copy seen from inside draws the edge line | In: the hero, now hair-thin |
 | Rim light | A bright edge around a figure | In: the hero |
 | Tone mapping | Squeezing very bright light into what a screen can show | In: `post.js` |
 | Color grading | A final colour mood over the whole picture | In: cool shadows, warm lights |
@@ -132,3 +140,9 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 | Client-side prediction | Your screen moves you at once, the host confirms later | In: multiplayer guests |
 | Host-authoritative | One computer has the final say | In |
 | Draw call | One order to the graphics card; fewer is faster | In: about 110 on high |
+
+## The camera
+| Term | Plain meaning | In the 3D view |
+|---|---|---|
+| Chase camera / auto-follow | The camera swings round behind you as you turn | In: Menu > Camera follow (`follow.js`) |
+| Recentre | One button puts the camera at your back | In: Lock with nobody near |

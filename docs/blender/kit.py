@@ -3,8 +3,8 @@ import bpy, json, math, os, struct, random
 from mathutils import Vector, Matrix, Euler, kdtree
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..')
 BONES = ['mid', 'hips', 'chest', 'neck', 'aL', 'fL', 'hL', 'aR', 'fR', 'hR', 'lL', 'kL', 'lR', 'kR', 'c1', 'c2']
-SKIN, INK, WHITE = (.62, .33, .20, 0), (.03, .02, .04, 0), (.95, .93, .88, 0)
-HAIRC, LEATHER, GOLD, RED, TINT, TINT2, MAIL = (.10, .055, .10, 0), (.20, .11, .06, 0), (.75, .5, .16, 0), (.42, .035, .06, 0), (1, 1, 1, 1), (.62, .62, .66, 1), (.07, .07, .09, 0)
+SKIN, INK, WHITE = (.50, .31, .215, 0), (.035, .028, .03, 0), (.62, .57, .48, 0)
+HAIRC, LEATHER, GOLD, RED, TINT, TINT2, MAIL = (.050, .032, .024, 0), (.13, .078, .045, 0), (.42, .30, .13, 0), (.20, .030, .030, 0), (1, 1, 1, 1), (.62, .62, .66, 1), (.07, .07, .09, 0)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 rnd = random.Random(7)
 
@@ -86,18 +86,41 @@ def shade(o, k=9, lo=.45):
     for _ in range(2): c = [(c[i] + sum(c[q] for q in nb[i]) / max(1, len(nb[i]))) / 2 for i in range(len(c))]
     for d, q in zip(me.color_attributes['Col'].data, c): f = max(lo, min(1.18, 1 - (q + .02) * k)); r = d.color; d.color = (r[0] * f, r[1] * f, r[2] * f, r[3])
     return o
-def melt(parts, vox, tris, smooth=4):
+def melt(parts, vox, tris, smooth=4, lo=.55):
     o = modify(join(parts), ('REMESH', dict(mode='VOXEL', voxel_size=vox)), ('SMOOTH', dict(factor=.5, iterations=smooth)))
-    shade(o, 16, .3); n = len(o.data.polygons) * 2
+    shade(o, 9, lo); n = len(o.data.polygons) * 2
     return modify(o, ('DECIMATE', dict(ratio=min(1, tris / n))))
 def both(f): return [f(1), f(-1)]
+def sculpt(rows, bumps, col, u=56, n=54):
+    """A head: rows of (z, half width, front, back) from the top down, then soft pushes (x, z, spread x, spread z, amount) on the front."""
+    def at(z, k):
+        for a, b in zip(rows, rows[1:]):
+            if z >= b[0]: t = (a[0] - z) / (a[0] - b[0]); return a[k] + (b[k] - a[k]) * t
+        return rows[-1][k]
+    vs = []; z0, z1 = rows[0][0], rows[-1][0]
+    for i in range(n + 1):
+        z = z1 + (z0 - z1) * (.5 + .5 * math.cos(math.pi * i / n)); w, f, b = (sum(at(z + e, k) for e in (-.007, -.003, 0, .003, .007)) / 5 for k in (1, 2, 3)); mid = b + (f - b) * .55
+        for j in range(u):
+            p = 2 * math.pi * j / u; c, q = math.cos(p), math.sin(p); g = .86; x = w * math.copysign(abs(c) ** g, c); y = mid + (f - mid if q > 0 else mid - b) * math.copysign(abs(q) ** g, q)
+            if q > 0: y += min(1, q * 1.6) * sum(h * math.exp(-((x - bx) / sx) ** 2 - ((z - bz) / sz) ** 2) for bx, bz, sx, sz, h in bumps)
+            vs.append(Vector((x, y, z)))
+    fs = [(i * u + j, (i + 1) * u + j, (i + 1) * u + (j + 1) % u, i * u + (j + 1) % u) for i in range(n) for j in range(u)] + [tuple(range(u)), tuple(reversed(range(n * u, n * u + u)))]
+    return obj(vs, fs, col)
+def reshape(o, f):
+    for v in o.data.vertices: v.co = f(v.co)
+    o.data.update(); return o
+def paint(o, f):
+    """f(position, colour) -> colour, for stubble, dirt and the like."""
+    for v, q in zip(o.data.vertices, o.data.color_attributes['Col'].data): q.color = f(v.co, tuple(q.color))
+    return o
 def mirror(o):
     n = obj([Vector((-v.co.x, v.co.y, v.co.z)) for v in o.data.vertices], [tuple(reversed(p.vertices)) for p in o.data.polygons], SKIN)
     for a, b in zip(n.data.color_attributes['Col'].data, o.data.color_attributes['Col'].data): a.color = b.color
     return n
-def inflate(o, d, lo, hi, col):
-    """A garment: the skin itself, pushed out by d, between two heights, with a rolled edge."""
+def crease(p): return (.5 + .5 * math.sin(p.z * 95 + math.sin(p.x * 38 + p.y * 21) * 2.2)) ** 2 * (.5 + .5 * math.sin(p.x * 31 - p.y * 44 + p.z * 17))
+def inflate(o, d, lo, hi, col, fold=0):
+    """A garment: the skin itself, pushed out by d, between two heights, with a rolled edge; fold = depth of the creases."""
     keep = [p for p in o.data.polygons if lo < p.center.z < hi]; ids = sorted({i for p in keep for i in p.vertices}); at = {v: i for i, v in enumerate(ids)}
-    n = obj([o.data.vertices[i].co + o.data.vertices[i].normal * d for i in ids], [tuple(at[i] for i in p.vertices) for p in keep], col)
-    for i, q in zip(ids, n.data.color_attributes['Col'].data): s = o.data.color_attributes['Col'].data[i].color[0] / SKIN[0]; s = .4 + .6 * s; q.color = (col[0] * s, col[1] * s, col[2] * s, col[3])
+    n = obj([o.data.vertices[i].co + o.data.vertices[i].normal * (d + fold * crease(o.data.vertices[i].co)) for i in ids], [tuple(at[i] for i in p.vertices) for p in keep], col)
+    for i, q in zip(ids, n.data.color_attributes['Col'].data): s = o.data.color_attributes['Col'].data[i].color[0] / SKIN[0]; s = (.4 + .6 * s) * (1 - (0.35 * (1 - crease(o.data.vertices[i].co)) if fold else 0)); q.color = (col[0] * s, col[1] * s, col[2] * s, col[3])
     return modify(n, ('SMOOTH', dict(factor=.5, iterations=2)))

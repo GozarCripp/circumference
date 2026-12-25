@@ -17,7 +17,7 @@ import { panelOpen } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
-import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, pickWorld, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
+import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
@@ -56,7 +56,7 @@ export function init(canvas2d) {
   hemi = new THREE.HemisphereLight(0xffffff, 0x404050, 1); sun = new THREE.DirectionalLight(0xffffff, 1.2); torch = new THREE.PointLight(0xffc48a, 0, 9, 1.1);
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 90 });
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
-  scene.add(hemi, sun, sun.target, torch);
+  scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
   initWorld3d(scene); initLife3d(scene); initDust(); initDome();
   me = makeHero(scene); initGore(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
@@ -232,7 +232,7 @@ function updateLight(now) {
   dome.visible = !G.dg;
   if (G.dg) {
     sky.copy(TOMB); hemi.color.set(0x8a7ab0); hemi.groundColor.set(0x30243c); hemi.intensity = 1.7; sun.intensity = 0;
-    torch.intensity = 6.5 * flick; torch.distance = (a.radius || 9) + 7; U.uMist.value = .25;
+    torch.intensity = 4.6 * flick; torch.distance = (a.radius || 9) + 7; U.uMist.value = .25;
     scene.fog.near = 3; scene.fog.far = (a.radius || 9) + 8;
   } else {
     tint.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255);
@@ -252,7 +252,7 @@ function updateLight(now) {
   scene.fog.color.copy(sky); gl.setClearColor(sky);
   const u = dome.material.uniforms; u.hor.value.copy(sky); u.zen.value.copy(zen); u.glow.value.copy(sun.color).multiplyScalar(sunDir.y > -.1 ? 1 : 0); u.night.value = night;
   torch.position.set(pivot.x + Math.cos(c.yaw) * .7 * c.side + Math.sin(c.yaw) * .7, camZ + 1.65, pivot.y - Math.sin(c.yaw) * .7 * c.side + Math.cos(c.yaw) * .7);   // over the shoulder, so it lights the hero's back too
-  U.uSky.value.copy(sky).lerp(zen, .35); U.uSun.value.copy(sunDir.y > .02 ? sunDir : moonDir).normalize(); U.uSunCol.value.copy(sun.color).multiplyScalar(G.dg ? .15 : sunDir.y > .02 ? 1 : .35);
+  U.uSky.value.copy(sky).lerp(zen, .35); U.uZen.value.copy(G.dg ? sky : zen); U.uSun.value.copy(sunDir.y > .02 ? sunDir : moonDir).normalize(); U.uSunCol.value.copy(sun.color).multiplyScalar(G.dg ? .15 : sunDir.y > .02 ? 1 : .35);
   U.uSee.value = Math.max(1.6, camD + .1); U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); U.uWind.value = G.dg ? 0 : bio === 3 ? 1.6 : 1;
 }
 const COL2 = new THREE.Color();
@@ -424,9 +424,9 @@ export function render(now) {
   creatures(now); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
-  gl.info.reset();
+  gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
-  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low)); else { gl.setRenderTarget(null); gl.render(scene, camera); }
+  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), tier === 'high'); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
   overlay();
   updateHud3(c, now);
   updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)));

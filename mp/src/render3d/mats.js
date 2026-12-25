@@ -7,9 +7,20 @@ export const CURVE = Math.PI / WS;                     // ground at distance d s
 export const U = {
   uHero: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCurve: { value: CURVE }, uWind: { value: 1 }, uMist: { value: 0 },
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSee: { value: 0 },
+  uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 },                        // land.js: material layers, which tile has which
+  uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Matrix4() }, uRefr: { value: 0 },   // post.js: the scene without its water
 };
 const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind; varying vec3 vW;\n';
-const FRAG = 'uniform float uTime, uMist, uSee; uniform vec3 uSun, uSunCol, uSky; varying vec3 vW;\n';
+/** The sky and sun as seen in a mirror. */
+export const ENV = `uniform vec3 uSun, uSunCol, uSky, uZen;
+vec3 env(vec3 r){ return mix(uSky, uZen, smoothstep(0., .7, r.y)) + uSunCol * (pow(max(dot(r, uSun), 0.), 90.) * 3. + pow(max(dot(r, uSun), 0.), 9.) * .18); }
+`;
+const FRAG = ENV + `uniform float uTime, uMist, uSee; varying vec3 vW;
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 289.);
+  #define H2(q) fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5)
+  return mix(mix(H2(i), H2(i + vec2(1., 0.)), f.x), mix(H2(i + vec2(0., 1.)), H2(i + vec2(1., 1.)), f.x), f.y); }
+float caustic(vec2 p){ float a = abs(sin(p.x * 2.3 + uTime * .9 + sin(p.y * 2.7 - uTime * .6) * 1.5)), b = abs(sin(p.y * 2.6 - uTime * .8 + sin(p.x * 2.1 + uTime * .7) * 1.6)); return pow(1. - min(a, b), 7.); }
+`;
 const SWAY = `
 #ifdef USE_INSTANCING
   { vec3 ip = instanceMatrix[3].xyz; float h = max(0., transformed.y);
@@ -34,15 +45,72 @@ vW = wp.xyz;
 { vec2 d = wp.xz - uHero; wp.y -= uCurve * dot(d, d); }
 vec4 mvPosition = viewMatrix * wp;
 gl_Position = projectionMatrix * mvPosition;`;
+// water: bends what lies under it (refraction), swallows colour with depth, mirrors the shore (screen-space reflection)
 const WATERF = `
-{ vec2 q = floor(vW.xz * 14.) / 14.;                     // chunky, to match the pixel art
-  vec3 V = normalize(cameraPosition - vW);
-  float a = sin(q.x * 2.3 + uTime * 1.3 + sin(q.y * 1.9 - uTime * .7) * 1.4), b = sin(q.y * 2.9 - uTime * 1.1 + sin(q.x * 1.6 + uTime * .9) * 1.6);
-  vec3 N = normalize(vec3(a * .16, 1., b * .16));
-  float fres = pow(1. - max(dot(N, V), 0.), 3.);
-  outgoingLight = mix(outgoingLight, uSky, clamp(fres * .85, 0., .8));                   // fresnel: glancing water mirrors the sky
-  outgoingLight += uSunCol * .22 * smoothstep(1.55, 1.95, abs(a) + abs(b));             // caustic net
-  outgoingLight += uSunCol * 2.2 * step(.975, dot(reflect(-V, N), uSun)); }             // sun glint, bright enough to bloom`;
+{ vec3 V = normalize(cameraPosition - vW); float dist = length(cameraPosition - vW);
+  vec2 w = vW.xz, k1 = vec2(1.7, .9), k2 = vec2(-1.1, 2.1), k3 = vec2(3.7, -2.9);
+  vec2 sl = k1 * cos(dot(w, k1) + uTime * 1.3) * .022 + k2 * cos(dot(w, k2) - uTime * 1.1) * .018 + k3 * cos(dot(w, k3) + uTime * 2.1) * .007;
+  sl += (vec2(n2(w * 5. + uTime * .7), n2(w * 5. + 31. - uTime * .6)) - .5) * .11;
+  vec3 N = normalize(vec3(-sl.x, 1., -sl.y)); sl *= smoothstep(45., 6., dist);
+  float fres = .03 + .97 * pow(1. - max(dot(normalize(mix(vec3(0., 1., 0.), N, .6)), V), 0.), 5.);
+  vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 mirror = env(R), body = outgoingLight, under = body;
+  if (uRefr > 0.) {
+    vec2 uv = gl_FragCoord.xy / uRes; float here = vViewPosition.z; vec4 b0 = texture2D(uBack, uv);
+    vec4 b = texture2D(uBack, clamp(uv + sl * clamp(b0.a - here, 0., 1.) * 1.1 / (1. + dist * .12), .002, .998)); if (b.a < here) b = b0;
+    float th = clamp(b.a - here, 0., 6.); vec3 keep = exp(-th * WATERK);
+    under = b.rgb * keep + body * (1. - keep) * .8;
+    float edge = clamp(b0.a - here, 0., 4.) * max(V.y, .15);
+    float foam = smoothstep(.13, .02, edge + .09 * n2(w * 7. + uTime * .5)) * step(b0.a, 90.); under = mix(under, vec3(.9, .96, 1.) * (uSunCol * .6 + uSky * .5), foam * .55);
+#if SSR > 0
+    vec3 p = -vViewPosition, d = normalize((viewMatrix * vec4(R, 0.)).xyz); float st = .22, hit = 0.; vec3 seen = vec3(0.);
+    for (int i = 0; i < SSR; i++) { p += d * st; st *= 1.32; if (p.z > -.1) break; vec4 q = uProj * vec4(p, 1.); vec2 s = q.xy / q.w * .5 + .5; if (s.x < 0. || s.x > 1. || s.y < 0. || s.y > 1.) break;
+      vec4 g = texture2D(uBack, s); if (g.a < 90. && -p.z > g.a && -p.z < g.a + st * 1.3 + .25) { seen = g.rgb; hit = smoothstep(0., .1, min(min(s.x, 1. - s.x), 1. - s.y)); break; } }
+    mirror = mix(mirror, seen, hit);
+#endif
+    diffuseColor.a = 1.;
+  }
+  outgoingLight = mix(under, mirror, clamp(fres * .95, 0., .9)) + uSunCol * 1.6 * smoothstep(.9965, .999, dot(R, uSun)); }`;
+// land: layers blended by height, then weather
+const LANDV = 'varying vec3 vNw;\n';
+const LANDF = `precision highp sampler2DArray; uniform sampler2DArray uTex; uniform highp sampler2D uMap; uniform float LAYER, MOSSK, uFine; varying vec3 vNw;
+vec3 bump(vec3 n, vec3 pos, float h){ vec3 a = dFdx(pos), b = dFdy(pos), r1 = cross(b, n), r2 = cross(n, a); float d = dot(a, r1); vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(d) * n - g); }
+`;
+const LANDC = `
+float lh = 0., wet = 0.; vec3 nw = normalize(vNw);
+if (uFine < .5) {                                                                                               // the low setting: one layer, no weather
+  vec2 q = nw.y > .5 ? vW.xz : abs(nw.x) > .5 ? vW.zy : vW.xy; float l = LAYER;
+#if LAND == 1
+  if (nw.y > .5) { l = floor(texelFetch(uMap, ivec2(mod(floor(vW.xz + .5 + (n2(vW.xz * 2.3) - .5) * .5), 128.)), 0).r * 255. + .5); if (l < .5) l = LAYER; } else l = 1.;
+#endif
+  diffuseColor.rgb *= texture(uTex, vec3(q * .5, l)).rgb;
+} else { float grain = n2(vW.xz * .6);
+#if LAND == 1
+  if (nw.y > .5) {
+    vec2 p = vW.xz + (vec2(n2(vW.xz * 2.3), n2(vW.xz * 2.3 + 40.)) - .5) * .7 + (vec2(n2(vW.xz * 9.), n2(vW.xz * 9. + 40.)) - .5) * .16, b = floor(p), f = p - b;
+    vec4 s[4]; float k[4], w[4], top = 0.;
+    for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)); vec4 m = texelFetch(uMap, ivec2(mod(b + o, 128.)), 0); float l = floor(m.r * 255. + .5); if (l < .5) l = LAYER;
+      s[i] = texture(uTex, vec3(vW.xz * .5, l)); w[i] = m.g; vec2 q = mix(1. - f, f, o); k[i] = q.x * q.y; k[i] = k[i] > .001 ? k[i] + s[i].a * .38 : 0.; top = max(top, k[i]); }
+    vec4 c = vec4(0.); float sum = 0.; for (int i = 0; i < 4; i++) { float q = max(0., k[i] - top + .16); c += s[i] * q; wet += w[i] * q; sum += q; }
+    c /= sum; wet /= sum; lh = c.a; diffuseColor.rgb *= c.rgb * (.86 + .28 * grain);
+    wet *= smoothstep(.5, .64, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
+    if (vW.y < -.13) diffuseColor.rgb *= 1. + 1.5 * caustic(vW.xz) * uSunCol;                                 // light nets on a river bed
+  } else { vec4 c = texture(uTex, vec3((abs(nw.x) > .5 ? vW.zy : vW.xy) * .5, 1.)); lh = c.a; diffuseColor.rgb *= c.rgb * .8; }
+#else
+  vec2 q = nw.y > .5 ? vW.xz : abs(nw.x) > .5 ? vW.zy : vW.xy;
+  vec4 c = texture(uTex, vec3(q * .5, LAYER)); lh = c.a; vec3 col = c.rgb;
+  float foot = smoothstep(1.1, 0., vW.y), run = n2(vec2((q.x + 3.) * 5., q.y * .35)), blot = n2(q * 1.7 + 11.);
+  col *= mix(1., .62, foot * (.5 + .5 * blot)) * (nw.y > .5 ? 1. : .8 + .3 * run);                              // grime, and streaks where the rain runs
+  float moss = MOSSK * smoothstep(.5, .75, blot * .7 + .35 * n2(q * 7.) + (nw.y > .5 ? .3 : .42 * foot) - lh * .2);
+  col = mix(col, vec3(.09, .17, .035) * (.6 + .8 * n2(q * 23.)), moss); lh = mix(lh, .7 + .3 * n2(q * 23.), moss);
+  wet = nw.y > .5 ? 0. : .13 * smoothstep(.5, .8, run) * (1. - moss);
+  diffuseColor.rgb *= col;
+#endif
+}`;
+const LANDN = `#include <normal_fragment_maps>
+if (uFine > .5) normal = bump(normal, -vViewPosition, lh * .05 * smoothstep(16., 5., vViewPosition.z) * (1. - wet * .8));`;
+const LANDO = `
+if (wet > .01) { vec3 V = normalize(cameraPosition - vW), N = nw.y > .5 ? normalize(vec3(n2(vW.xz * 6. + uTime * .3) * .05 - .025, 1., .02 * sin(uTime + vW.x * 5.))) : normalize(nw + (lh - .5) * .3); float f = .04 + .96 * pow(1. - max(dot(N, V), 0.), 5.);
+  outgoingLight = mix(outgoingLight * (1. - .5 * wet), env(reflect(-V, N)), wet * clamp(f + .1, 0., .85)); }`;
 // see-through: anything nearer the camera than the hero dissolves in a checker of holes (screen-door dithering)
 const SEE = `
 { vec2 g = mod(floor(gl_FragCoord.xy), 4.); float hole = fract((g.x * 5. + g.y * 7. + mod(g.x * g.y, 3.) * 3.) / 16.);
@@ -55,15 +123,17 @@ const FOG = `
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
 #endif`;
 
-/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: bool, see: bool} */
+/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, land: 1 ground / 2 wall} */
 export function patch(mat, opts = {}) {
-  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1 } : {}) };
+  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}) };
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U);
-    s.vertexShader = VERT + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT);
-    s.fragmentShader = FRAG + s.fragmentShader.replace('#include <map_fragment>', opts.see ? SEE : '#include <map_fragment>').replace('#include <opaque_fragment>', (opts.water ? WATERF : '') + '\n#include <opaque_fragment>').replace('#include <fog_fragment>', FOG);
+    Object.assign(s.uniforms, U, opts.land ? { LAYER: { value: opts.layer }, MOSSK: { value: opts.moss } } : {});
+    s.vertexShader = VERT + (opts.land ? LANDV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT + (opts.land ? '\nvNw = normal;' : ''));
+    s.fragmentShader = FRAG + (opts.land ? LANDF : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
+      .replace('#include <map_fragment>', (opts.see ? SEE : '#include <map_fragment>') + (opts.land ? LANDC : '')).replace('#include <normal_fragment_maps>', opts.land ? LANDN : '#include <normal_fragment_maps>')
+      .replace('#include <opaque_fragment>', (opts.water ? WATERF : opts.land ? LANDO : '') + '\n#include <opaque_fragment>').replace('#include <fog_fragment>', FOG);
   };
-  mat.customProgramCacheKey = () => 'circ' + JSON.stringify(opts);
+  mat.customProgramCacheKey = () => 'circ' + JSON.stringify({ ...opts, layer: 0, moss: 0 });
   return mat;
 }
 
