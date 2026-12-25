@@ -170,7 +170,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
-- 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Historical weapons and a brutal combat loop in the 3D view** (owner: "more historically accurate and fun to use, a lot more brutal"). Not on `main` yet.
+- 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Historical weapons and a brutal combat loop in the 3D view** (owner: "more historically accurate and fun to use, a lot more brutal"). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
   - 25 weapons forged in Blender, each with its own combo and hold-to-charge blow; stagger, executions, knockback, lunges (`game/moves.js`, `test/moves.mjs`).
   - Blood, bloody blades, monsters cut in two or flattened, real blade trails, heavier sounds; Menu > Blood on/off.
   - Locked on up close, the camera views the fight from an angle so the hero no longer hides the monster. A stutter no longer swallows button presses.
