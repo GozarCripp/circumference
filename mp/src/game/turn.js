@@ -7,13 +7,13 @@
 import { moveFor, minGap, validCode } from './moves.js';
 import { G, resetState, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
-import { WS, dayInfo } from '../core/config.js';
+import { TIMING, WS, dayInfo } from '../core/config.js';
 import { R, WK } from '../core/util.js';
 import { INTRO, DAY_LINES, CAMP, ZONE_ENTER, FAR_LINE } from '../data/flavor.js';
 import { SPECIAL_STEP } from '../data/terrain.js';
 import {
   initWorld, blocks, isDeep, terr, calcVis, isSeen, isVis, monAt, npcAt, campAt, free, findPath,
-  zoneAt, setTerrain, dist0,
+  zoneAt, setTerrain, dist0, escapes,
 } from '../world/world.js';
 import { enterPyr, dungeonStep } from '../world/dungeon.js';
 import { rushPhase } from './rush.js';
@@ -34,6 +34,7 @@ const ZONE_QUIET = 40;     // turns before re-entering a zone is news again
 const warned = new Set(); // one console line per distinct pipeline failure
 
 const POISON_BY = { name: 'a long weekend of poison', col: '#9f5' };
+const FIRE_BY = { name: 'your own campfire', flat: 1 };
 const SEA_BY = { name: 'the sea, and your own choices', col: '#48f' };
 
 /** Run one pipeline stage; a throw is logged once and never escapes into the caller or an auto timer. */
@@ -46,6 +47,7 @@ function safe(label, fn) {
 }
 
 const cheb = (x, y) => Math.max(Math.abs(x - G.P.x), Math.abs(y - G.P.y));
+const FIRE_TICKS = Math.round(1000 / TIMING.tick);                 // standing in a campfire burns once a second
 const campNear = r => { const c = G.P.camp; return !!c && !G.dg && Math.abs(c.x - G.P.x) <= r && Math.abs(c.y - G.P.y) <= r; };
 
 // =====================================================================================================================
@@ -61,7 +63,7 @@ export function newGame() {
   safe('resetRares', resetRares);
   initWorld();
   const P = G.P;
-  for (let r = 0; (blocks(P.x, P.y) || isDeep(P.x, P.y)) && r < 400; r++) { P.x = R(2 * r + 1) - r; P.y = R(2 * r + 1) - r; }
+  for (let r = 0; (isDeep(P.x, P.y) || !escapes(P.x, P.y)) && r < 400; r++) { P.x = R(2 * r + 1) - r; P.y = R(2 * r + 1) - r; }
   G.home = { x: P.x, y: P.y };
   lastPhase = dayInfo(0).phase;
   safe('spawnAround', spawnAround);
@@ -86,7 +88,7 @@ export function step(dx, dy) {
   if (m) { attack(m); return true; }
   const npc = npcAt(nx, ny);
   if (npc) { emit('hail', { npc }); return false; }
-  if (campAt(nx, ny) || blocks(nx, ny)) return false;
+  if (blocks(nx, ny)) return false;
 
   const from = { x: P.x, y: P.y }, wasDeep = isDeep(P.x, P.y);
   P.x = nx; P.y = ny; P.steps++;
@@ -297,6 +299,7 @@ function heroPhase(resting) {
   safe('tickSpells', () => tickSpells(resting));
 
   // camp upkeep: wandering 30+ tiles away abandons the fire
+  if (campAt(P.x, P.y) && Math.abs(G.turn - (T().burnt ?? -9)) >= FIRE_TICKS) { T().burnt = G.turn; hurt(FIRE_BY, 5, CAMP.burn, 'burn'); if (G.over) return; }
   if (P.camp && !G.dg && Math.hypot(P.camp.x - P.x, P.camp.y - P.y) > 30) {
     P.camp = null; say(CAMP.lost); emit('camp', null);
   }

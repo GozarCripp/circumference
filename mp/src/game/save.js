@@ -211,9 +211,9 @@ export function restoreSnapshot(d) {
     G.auto = null; G.sel = null;
 
     world.initWorld();
-    if (!G.dg && world.blocks(P.x, P.y)) {          // v0.2 saves: a new dungeon site may now stand where the hero was
+    if (!G.dg && !world.escapes(P.x, P.y)) {        // a dungeon site now stands where the hero was, or trees sealed them in
       for (let r = 1, done = false; r <= 12 && !done; r++) for (let dy = -r; dy <= r && !done; dy++) for (let dx = -r; dx <= r && !done; dx++)
-        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && world.free(P.x + dx, P.y + dy) && !world.isDeep(P.x + dx, P.y + dy)) { P.x += dx; P.y += dy; done = true; }
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && world.free(P.x + dx, P.y + dy) && !world.isDeep(P.x + dx, P.y + dy) && world.escapes(P.x + dx, P.y + dy)) { P.x += dx; P.y += dy; done = true; }
     }
     world.calcVis();
     G.zone = world.zoneAt(P.x, P.y).id;

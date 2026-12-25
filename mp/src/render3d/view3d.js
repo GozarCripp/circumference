@@ -19,6 +19,7 @@ import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
 import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, pickWorld, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
+import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
 import { moveFor } from '../game/moves.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
@@ -28,7 +29,7 @@ import { initAmbient, updateAmbient } from '../audio/ambient.js';
 import * as control from './control.js';
 
 const { c } = control;
-const FOV = 66, BACK = 2.9, HEAD = 1.02, SHOULDER = .5;       // camera: distance behind, height, offset to the side
+const FOV = 66, BACK = phone ? 4.6 : 2.9, HEAD = phone ? 1.3 : 1.02, SHOULDER = .5;       // camera: distance behind, height, offset to the side
 const TIERS = {                                                // graphics settings
   high: { px: 1.5, shadow: 2048, post: true, grass: 1, life: 1 },
   medium: { px: 1, shadow: 1024, post: true, grass: .55, life: .8 },
@@ -89,7 +90,7 @@ export function init(canvas2d) {
     react.delete(m); hold(how === 'fall' ? 90 : 140);
   });
   on('death', () => { deadT = t(); }); on('newgame', () => { deadT = 0; });
-  autoTier = matchMedia('(pointer: coarse)').matches ? 'medium' : 'high';
+  autoTier = phone ? 'medium' : 'high';
   resize();
   return true;
 }

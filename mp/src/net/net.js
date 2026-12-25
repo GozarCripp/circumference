@@ -316,7 +316,7 @@ function placeNearHome(P) {
     for (let r = 0; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       const x = h.x + dx, y = h.y + dy;
-      if (world.free(x, y) && !world.isDeep(x, y)) { P.x = x; P.y = y; G.zone = world.zoneAt(x, y).id; clearSpawn(P, WS); world.calcVis(); return; }
+      if (world.free(x, y) && !world.isDeep(x, y) && world.escapes(x, y)) { P.x = x; P.y = y; G.zone = world.zoneAt(x, y).id; clearSpawn(P, WS); world.calcVis(); return; }
     }
   });
 }

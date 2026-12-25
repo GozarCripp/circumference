@@ -11,7 +11,7 @@ import { workInfo } from '../game/turn.js';
 import { inRange } from '../game/combat.js';
 import { shown } from '../game/monsters.js';
 import { isKnown, potCount } from '../game/potions.js';
-import { blocks, isDeep, monAt, npcAt, campAt, terr } from '../world/world.js';
+import { blocks, isDeep, monAt, npcAt, terr } from '../world/world.js';
 import { panelOpen } from '../ui/dom.js';
 import { titleVisible } from '../ui/title.js';
 import * as popup from '../ui/popup.js';
@@ -36,7 +36,7 @@ export const busy = () => G.over || titleVisible() || panelOpen() || clock.isPau
 const fwd = a => [-Math.sin(a), -Math.cos(a)];
 const angle = (dx, dy) => Math.atan2(-dx, -dy);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const solid = (x, y) => !(x === pred.x && y === pred.y) && (blocks(x, y) || campAt(x, y) || !!monAt(x, y) || !!npcAt(x, y));
+const solid = (x, y) => !(x === pred.x && y === pred.y) && (blocks(x, y) || !!monAt(x, y) || !!npcAt(x, y));
 
 export function initControl(canvas) {
   const reset = () => { c.fresh = true; c.lock = null; c.act = null; soulsT = -1e9; };
