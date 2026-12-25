@@ -138,6 +138,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 - **`docs/ARCHITECTURE.md`** is referenced in code comments but doesn't exist yet.
 - **Networking limits.** Players on strict networks may fail to connect, because there's only public STUN and no TURN relay yet. A free TURN service (for example Cloudflare) could be added to `net/transport.js` (`rtcConfig`).
 
+- **BLOCKER, publishing (2026-12-25):** GitHub refuses to deploy `main` ("not allowed to deploy to github-pages due to environment protection rules"), and has since the 2026-12-02 merge. Owner fix: repo Settings > Environments > github-pages > add `main` to the allowed deployment branches, then re-run the failed `pages` run.
 - **Effects quality** drops by itself on slow devices (wildlife and weather halve, then stop) and stays down until reload. The "reduce motion" system setting turns them off. Not yet tried on a real phone.
 - **Rush state isn't saved:** after a reload or host handover the timer restarts and stragglers are ordinary monsters.
 - **The new look is only in `mp/`,** not in 3D or `?view=2.5d`.
@@ -159,6 +160,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-25 · docs · Logged the `main` publishing blocker in §5.
 - 2026-12-25 · main · **Living world, new lighting, elites and rushes in `mp/`** (owner: "dark souls 2 meets elden ring meets dead cells, vibrant with life"). **Trial:** it is one merge commit, so `git revert -m 1 <merge>` removes all of it.
   - Light: caustics on water, ambient occlusion, sun and cloud shadows, light shafts, bloom, emissive lights, lanterns on every hero.
   - Life: 15 kinds of small animals by biome and time of day, flocks overhead, weather per biome (`render/ambience.js`). Each screen has its own; nothing is synced.
