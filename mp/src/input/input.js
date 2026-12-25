@@ -86,6 +86,7 @@ export function initInput(canvas) {
 
   // ---- pointer events -------------------------------------------------------------------------------------------
   canvas.addEventListener('pointerdown', guard('pointerdown', e => {
+    if (renderer.is3d() && e.pointerType === 'mouse') { if (!inputBlocked()) renderer.mouseDown(e); return; }   // 3D: mouse look and combat
     if (e.pointerType === 'mouse' && e.button !== 0) return;       // ignore secondary buttons
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* synthetic or already-gone pointers */ }
@@ -171,7 +172,10 @@ export function initInput(canvas) {
     verbs.run('stop');
     const tile = renderer.pickTile(cx, cy);
     if (!tile) return;
-    if (!long) {
+    if (!long && renderer.is3d()) {                                 // 3D: a tap on a monster locks on to it
+      const m = fightTarget(tile.x, tile.y);
+      if (m) { popup.closePop(); renderer.lockOn(m); return; }
+    } else if (!long) {
       const m = fightTarget(tile.x, tile.y);
       if (m) { lastTap = null; popup.closePop(); verbs.run('auto', { kind: 'go', mon: m, hunt: true }); return; }
     } else { lastTap = null; popup.openPop(tile.x, tile.y, cx, cy); return; }
@@ -206,7 +210,7 @@ export function initInput(canvas) {
   const castGem = n => {
     const id = G.P && G.P.spells && G.P.spells[n - 1];
     if (!id) return;
-    const target = spells.spellTargets(id)[0];                      // undefined for self spells
+    const list = spells.spellTargets(id) || [], target = list.includes(renderer.lockedOn()) ? renderer.lockedOn() : list[0];                      // undefined for self spells
     const why = spells.castBlock(id, target);
     if (why) { say(why, 'sys'); return; }
     verbs.run('cast', id, target);
@@ -234,6 +238,7 @@ export function initInput(canvas) {
     // pause (solo): P toggles; any verb key also resumes after an automatic (tab-hidden) pause
     if (key === 'p' && !G.room) { e.preventDefault(); const p = clock.togglePause(); say(p ? 'Paused. The planet holds its breath, briefly, as a favour.' : 'The planet exhales. Things resume wanting to eat you.', 'sys'); emit('pause', { paused: p }); return; }
 
+    if (renderer.is3d() && renderer.key(key, true, e)) { e.preventDefault(); return; }
     const dir = KEY_DIRS[key] || KEY_DIRS[e.key];
     const gem = /^[1-4]$/.test(key) ? +key : 0;
     const verb = dir || gem || ('gjbrkm'.includes(key) && key.length === 1);
@@ -268,9 +273,10 @@ export function initInput(canvas) {
   // LIVE: releasing a direction key drops any step queued for the next tick (no overshoot)
   document.addEventListener('keyup', guard('keyup', e => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (renderer.is3d()) { renderer.key(key, false, e); return; }
     if (KEY_DIRS[key] || KEY_DIRS[e.key]) verbs.run('held', null);
   }));
 
   // losing focus mid-gesture must not leave a stale pointer (or a held key) behind
-  window.addEventListener('blur', guard('blur', () => { resetGesture(); verbs.run('held', null); }));
+  window.addEventListener('blur', guard('blur', () => { resetGesture(); renderer.releaseAll(); if (!renderer.is3d()) verbs.run('held', null); }));
 }

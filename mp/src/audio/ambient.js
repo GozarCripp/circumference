@@ -1,0 +1,50 @@
+// audio/ambient.js — layered ambient sound for the 3D view. Continuous beds (wind, water, insects, cave air, danger) fade
+// against each other as the place, the hour and the company change; one-shots (birds, frogs, owls, drips) are scattered on top.
+import { G } from '../core/state.js';
+import { on } from '../core/bus.js';
+import { audioBus } from './sfx.js';
+import { terr, biome } from '../world/world.js';
+
+let ctx = null, beds = null, last = 0, nextCall = 0;
+function start(bus) {
+  ctx = bus.ctx;
+  const buf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const noise = (type, f, q) => { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = buf; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(bus.out); s.start(0, Math.random() * 3); return { g, b }; };
+  const lfo = (rate, depth, to) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = rate; g.gain.value = depth; o.connect(g).connect(to); o.start(); };
+  const tone = f => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.value = 0; o.connect(g).connect(bus.out); o.start(); return { g, o }; };
+  beds = { wind: noise('bandpass', 420, .6), water: noise('lowpass', 520, .4), bugs: noise('bandpass', 5200, 9), cave: tone(55), danger: tone(41) };
+  lfo(.11, 190, beds.wind.b.frequency); lfo(.17, 160, beds.water.b.frequency); lfo(.4, .5, beds.cave.o.frequency); lfo(2.1, .03, beds.danger.g.gain);
+  const am = ctx.createGain(); am.gain.value = .5; beds.bugs.g.disconnect(); beds.bugs.g.connect(am).connect(bus.out); lfo(17, .5, am.gain);     // crickets: noise chopped 17 times a second
+  // lfo on danger's gain would leak when silent: gate it
+  const gate = ctx.createGain(); gate.gain.value = 0; beds.danger.g.disconnect(); beds.danger.g.connect(gate).connect(bus.out); beds.danger.gate = gate; beds.danger.g.gain.value = .05;
+}
+function chirp(f0, f1, n, gap, vol, type = 'sine') {
+  const bus = audioBus(); if (!bus) return;
+  const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, out = p || bus.out; if (p) { p.pan.value = Math.random() * 1.6 - .8; p.connect(bus.out); }
+  for (let i = 0; i < n; i++) { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + .02 + i * gap; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + gap * .7); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0005, t + gap * .85); o.connect(g).connect(out); o.start(t); o.stop(t + gap); }
+}
+function whoosh(f, dur, vol) {
+  const bus = audioBus(); if (!bus || !beds) return;
+  const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime, n = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  s.buffer = n; b.type = 'bandpass'; b.Q.value = 1.2; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f * .35, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(b).connect(g).connect(bus.out); s.start();
+}
+export function initAmbient() {
+  on('swing', e => whoosh(e && e.heavy ? 900 : 1900, e && e.heavy ? .34 : .2, .22));
+  on('dodge', e => whoosh(e && e.heavy ? 380 : 620, .32, .3));
+  on('windup', () => chirp(180, 260, 1, .22, .07, 'sawtooth'));
+}
+export function updateAmbient(now, night, danger) {
+  if (now - last < 500) return;
+  last = now;
+  const bus = audioBus(); if (!bus) return;
+  if (!beds) start(bus);
+  const P = G.P, b = biome(P.x, P.y), dg = !!G.dg, t = ctx.currentTime, to = (g, v) => g.gain.setTargetAtTime(v, t, 1.2);
+  let wet = 0; for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (terr(P.x + x, P.y + y).kind === 'liquid') wet++;
+  to(beds.wind.g, dg ? .02 : [.05, .04, .07, .16, .12][b]); to(beds.water.g, Math.min(.16, wet * .008));
+  to(beds.bugs.g, dg ? 0 : [.05, .07, .03, 0, .02][b] * (.25 + .75 * night)); to(beds.cave.g, dg ? .12 : 0); to(beds.danger.gate, danger ? 1 : 0);
+  if (now < nextCall) return;
+  nextCall = now + 1800 + Math.random() * 5200;
+  if (dg) chirp(1500 + Math.random() * 600, 700, 1, .16, .05);                                   // a drip
+  else if (night > .5) { if (b === 1) chirp(190, 130, 3, .16, .06, 'square'); else if (b === 3) chirp(420, 620, 1, 1.5, .05); else chirp(420, 340, 2, .4, .06); }   // frogs, a wolf, an owl
+  else if (b !== 4 || Math.random() < .3) { const f = 2100 + Math.random() * 1900; chirp(f, f * (Math.random() < .5 ? 1.35 : .75), 2 + Math.floor(Math.random() * 4), .09 + Math.random() * .06, .045); }   // birdsong
+}

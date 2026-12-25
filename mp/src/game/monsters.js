@@ -18,6 +18,8 @@ import { hurt, damageMon, theName } from './combat.js';
 import { gearItem, genGear, potionItem, goldItem, scrollItem } from './loot.js';
 import { spawnNPCs } from './quests.js';
 import { randomSpell } from './spells.js';
+import { SOULS } from './turn.js';
+import { seatOf } from './players.js';
 import { tierShift, bossAllowed } from './director.js';
 
 const CHUNK = 16;
@@ -224,6 +226,14 @@ function think(m) {
   if (m.ai === 'zap' && see && !adj(m) && dist <= 6 && R(3) === 0 && los(m.x, m.y, P.x, P.y)) {
     hurt(m, 1 + R(m.atk), `${theName(m,1)} attacks from afar.`, 'range');
     return;
+  }
+  if (seatOf(P).souls) {                        // against a 3D hero a blow is wound up first; stepping away makes it miss
+    if (m.rc > 0) { m.rc--; if (adj(m)) return; }
+    else if (m.wu > 0) {
+      if (!adj(m)) { m.wu = 0; m.rc = SOULS.recover; emit('whiff', { mon: m }); return; }
+      if (--m.wu > 0) return;
+      m.rc = SOULS.recover;
+    } else if (adj(m) && !(m.ai === 'swim' && !isDeep(P.x, P.y))) { m.wu = SOULS.windup; emit('windup', { mon: m }); return; }
   }
   if (adj(m)) {
     if (m.ai === 'flit' && R(2)) { emit('miss', { x: P.x, y: P.y, why: 'flit' }); return; }

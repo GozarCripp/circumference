@@ -12,12 +12,17 @@ import { drink, throwPoison } from './potions.js';
 import { pickup, equip, dropGear } from './loot.js';
 import * as quests from './quests.js';
 import * as life from './life.js';
-import { isLocal } from './players.js';
+import { isLocal, seatOf } from './players.js';
 
 let remote = null;   // (name, args) => void, set by the net layer on a client
 
 export const VERBS = {
   act: (dx, dy) => turn.act(dx, dy),
+  walk: (x, y, a) => turn.walk(x, y, a),
+  strike: (m, a) => turn.strike(m, a),
+  roll: (dur, a) => turn.roll(dur, a),
+  /** This hero is played in 3D (free movement, telegraphed blows) or not. */
+  souls: on => { seatOf(G.P).souls = !!on; },
   held: dir => turn.setHeld(dir),
   auto: a => turn.startAuto(a),
   stop: () => turn.stopAuto(),

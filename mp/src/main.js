@@ -26,6 +26,7 @@ import * as potions from './game/potions.js';
 import * as life from './game/life.js';
 import * as players from './game/players.js';
 import * as net from './net/net.js';
+import { run } from './game/verbs.js';
 import { showHang, hideHang } from './ui/hang.js';
 import { initDirector } from './game/director.js';
 import * as save from './game/save.js';
@@ -60,9 +61,9 @@ function frame(now) {
     if (dirty || waterTick || renderer.isAnimating() || fx.fxActive() || ambience.ambienceDue(now)) {
       if (waterTick) lastWater = now;
       dirty = false;
-      ambience.updateAmbience(now);
+      if (!renderer.is3d()) ambience.updateAmbience(now);
       renderer.render(now);
-      ambience.govern(renderer.renderStats().ms);
+      if (!renderer.is3d()) ambience.govern(renderer.renderStats().ms);
     }
   } catch (e) { console.error(e); toast('Render error: ' + (e.stack || e)); }
   requestAnimationFrame(frame);
@@ -89,6 +90,7 @@ async function boot() {
   initDirector();
   save.initSave();                                     // autosave on 'turn', wipe on 'death', save on tab hide
   input.initInput($('world'));
+  on('room', () => { if (!renderer.is3d()) run('souls', false); });   // back in 2.5D after a 3D visit to the same room: classic combat
 
   const resumed = save.loadGame();                     // true if a saved life was restored (emits 'loaded')
   if (!resumed) turn.newGame();                        // emits 'newgame' (and adopts the hero as the room's local player)
