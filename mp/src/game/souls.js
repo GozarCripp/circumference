@@ -4,10 +4,10 @@
 export const SOULS = {
   iframes: 433, rollGap: 450,        // Elden Ring's medium roll: 13 frames at 30 fps
   strike: .75, vsBoss: .4,           // the hero's damage; again against bosses
-  blow: 2.6, bossBlow: 1.2,            // a monster's damage
+  blow: 2, bossBlow: 1.2,            // a monster's damage
   spread: .15,                       // a blow does its attack, give or take this much
   armour: 40,                        // damage x (1 - DEF / (DEF + this)); 2.5D uses 15
-  cap: .45, bossCap: .3,             // the most of your full health one blow may take. bossCap: never fewer than 4 hits
+  cap: .35, bossCap: .3,             // the most of your full health one blow may take. bossCap: never fewer than 4 hits
   big: 4,                            // the wind-up of every big attack: 1 second
   cue: 350,                          // ms before the blow that the glow peaks. Roll on the flash, or up to a third of a second after it, and the blow passes through you
   gang: 2,                           // ordinary monsters that may wind up on one hero at once

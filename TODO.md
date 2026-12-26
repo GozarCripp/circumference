@@ -3,7 +3,7 @@
 Short running memory, so no session has to re-read everything. Keep it under a page. Tick items in the same commit as the work, then clear ticked ones once they are in `GAME-PLAN.md` §8. Details of anything finished: `GAME-PLAN.md` §8 or `git log`.
 
 ## Now
-- **Live on `main`:** `9e1c34a` (audit fixes and the 18 follow-up fixes, published 2026-12-26). Undo: `git revert -m 1 9e1c34a`. Before that: `2a7a7bd` (battle world).
+- **Live on `main`:** `f5a0d5a` (armour looks, roomier dungeons, boss portal, open ceiling, published 2026-12-26). Undo: `git revert -m 1 f5a0d5a`. Before that: `9e1c34a` (audit fixes and the 18 follow-up fixes).
 - **Work branch:** `gozarbloode/zen-mccarthy-atmbir`. Agents work on local `wip/*` branches that get merged into it.
 - Owner tests on an iPad in Safari, the morning of 2026-12-26 (their time).
 
@@ -34,6 +34,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N4. Armour on the hero looks like what it is (the diamond helm was green: it showed the quality colour, not the material); real dogs on the dog armour. Plan: `docs/plans/gear-looks.md`
 - [x] N5. Dungeon entrances outside a little grander (small, "I like it just fine")
 - [x] N6. Touch buttons covered the Gear panel: hidden while a panel is open
+- [x] N7. Ordinary monsters hit about a quarter softer
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
 - [x] All 18 ponytail audit findings (`docs/audits/2026-12-26-ponytail.md`)

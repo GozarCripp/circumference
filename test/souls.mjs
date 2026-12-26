@@ -45,7 +45,7 @@ for (const souls of [true, false]) for (let L = 1; L <= 20; L++) for (let def = 
 for (let L = 1; L <= 20; L++) {
   const d = lerp(L, DIST), b = lerp(L, BIOME), lvl = Math.min(23, 2 + d / 12) / 4 + b * 1.2 + d / 35, m = { atk: Math.round(1 + lvl * .6), hp: Math.round(5 + lvl * 2.5) };
   const set = PATTERNS.chase, avg = set.reduce((a, v) => a + taken(m, blowDamage(m, v.power, .5), lerp(L, DEF), hpAt(L)), 0) / set.length;
-  assert.ok(hpAt(L) / avg >= 3.5 && hpAt(L) / avg < 6, `level ${L}: a mob kills in ${(hpAt(L) / avg).toFixed(1)} blows`);
+  assert.ok(hpAt(L) / avg >= 4.4 && hpAt(L) / avg < 8, `level ${L}: a mob kills in ${(hpAt(L) / avg).toFixed(1)} blows`);
   const wep = 4 * 1.2 * (1 + lvl * .12), n = Math.ceil(m.hp / ((wep + Math.floor(L / 2)) * SOULS.strike * 1.056));
   assert.ok(n >= 2 && n <= 4, `level ${L}: a mob dies in ${n} blows`);
 }
