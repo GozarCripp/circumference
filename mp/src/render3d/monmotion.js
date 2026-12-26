@@ -1,5 +1,5 @@
-// render3d/motion3d.js — how creatures move in the 3D view: gaits, the glide between tiles, leaps, and the poses of a blow and a
-// stagger. Pure numbers driven by time, tested by test/motion.mjs; view3d.js draws them. Display only: the rules are in game/.
+// render3d/monmotion.js — how creatures move in the 3D view: gaits, the glide between tiles, leaps, and the poses of a blow and a
+// stagger. Pure numbers driven by time, tested by test/monmotion.mjs; view3d.js draws them. Display only: the rules are in game/.
 import { tell } from '../game/souls.js';
 
 export const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };

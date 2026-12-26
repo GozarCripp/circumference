@@ -24,7 +24,7 @@ import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
 import { moveFor, STAGGER } from '../game/moves.js';
 import { tell, moveOf } from '../game/souls.js';
-import { ease, glide, share, gaitOf, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './motion3d.js';
+import { ease, glide, share, gaitOf, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './monmotion.js';
 import { initShots, updateShots, flushShots, clearShots, shoot, struck, puff, wake, stars, motes, vines, DUST, EMBER } from './shots3d.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { heatAt } from './land.js';

@@ -3,7 +3,7 @@
 // Display only: the damage is dealt by game/, and a shot is timed to arrive with it.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { CURVE, U } from './mats.js';
-import { share } from './motion3d.js';
+import { share } from './monmotion.js';
 
 const CAP = 420, GRITS = 110, Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), D = new THREE.Vector3();
 const col = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);

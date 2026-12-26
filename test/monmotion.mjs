@@ -1,6 +1,6 @@
-// How monsters move in 3D: node test/motion.mjs
+// How monsters move in 3D: node test/monmotion.mjs
 import assert from 'node:assert/strict';
-import { glide, share, gaitOf, GAITS, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from '../mp/src/render3d/motion3d.js';
+import { glide, share, gaitOf, GAITS, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from '../mp/src/render3d/monmotion.js';
 import { G } from '../mp/src/core/state.js';
 import * as turn from '../mp/src/game/turn.js';
 import { setTerrain } from '../mp/src/world/world.js';
