@@ -3,7 +3,7 @@
 Short running memory, so no session has to re-read everything. Keep it under a page. Tick items in the same commit as the work, then clear ticked ones once they are in `GAME-PLAN.md` §8. Details of anything finished: `GAME-PLAN.md` §8 or `git log`.
 
 ## Now
-- **Live on `main`:** `2a7a7bd` (the "battle world" update, published 2026-12-26). Undo: `git revert -m 1 2a7a7bd`.
+- **Live on `main`:** `9e1c34a` (audit fixes and the 18 follow-up fixes, published 2026-12-26). Undo: `git revert -m 1 9e1c34a`. Before that: `2a7a7bd` (battle world).
 - **Work branch:** `gozarbloode/zen-mccarthy-atmbir`. Agents work on local `wip/*` branches that get merged into it.
 - Owner tests on an iPad in Safari, the morning of 2026-12-26 (their time).
 
@@ -28,7 +28,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] After publishing: an adversarial agent writes a list of follow-ups, plus a ponytail ultra audit of the whole game (report only)
 
 ## Owner's iPad notes, 2026-12-26 morning (Fable plans, Opus builds, in parallel)
-- [ ] N1. Dungeons: rooms joined by short halls of 2 to 3 squares. No mazes, no long winding corridors, nothing so tight
+- [ ] N1. Dungeons: rooms joined by short halls of 2 to 3 squares. No mazes, no long winding corridors, nothing so tight Plan: `docs/plans/dungeon-rooms.md`
 - [ ] N2. Dungeon ceiling higher or invisible, so you can look down
 - [ ] N3. After the boss dies, something in its room takes you outside
 - [ ] N4. Armour on the hero looks like what it is (the diamond helm was green: it showed the quality colour, not the material); real dogs on the dog armour. Plan: `docs/plans/gear-looks.md`
