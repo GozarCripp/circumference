@@ -41,13 +41,13 @@ function helix(n, x, y, z, cols, mode, o) { for (let i = 0; i < n; i++) { const 
 
 /** Something thrown: no body, only what it leaves behind, so the head is where the youngest flames are. */
 function bolt(from, to, venom, slow = 1) {
-  const [x0, y0, z0] = place(from.x, from.y), [x1, y1, z1] = place(to.x, to.y), d = Math.hypot(x1 - x0, y1 - y0), T = (d < .5 ? .13 : .24) * slow, n = Math.min(44, 8 + Math.round(d * 7)), up = venom ? .7 : .12;
+  const [x0, y0, z0] = place(from.x, from.y), [x1, y1, z1] = place(to.x, to.y), d = Math.hypot(x1 - x0, y1 - y0), T = (d < .5 ? .13 : .24) * slow, n = Math.min(44, 8 + Math.round(d * 7)), up = venom ? .7 : .12, late = .09, hand = venom ? 1.15 : 1;              // the hand is still on its way
   for (let i = 0; i < n; i++) {
-    const f = (i + 1) / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, z = z0 + .8 + (z1 - z0 - .2) * f + Math.sin(f * Math.PI) * up, o = { ox: rnd(-.05, .05), oy: rnd(-.05, .05), oz: rnd(-.05, .05), vx: (x1 - x0) * 1.2, vy: (y1 - y0) * 1.2, drag: 5, wait: f * T };
+    const f = (i + 1) / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, z = z0 + hand + (z1 - z0 + .6 - hand) * f + Math.sin(f * Math.PI) * up, o = { ox: rnd(-.05, .05), oy: rnd(-.05, .05), oz: rnd(-.05, .05), vx: (x1 - x0) * 1.2, vy: (y1 - y0) * 1.2, drag: 5, wait: f * T + late };
     put(venom ? PUFF : FLAME, x, y, z, { ...o, vz: .3, life: rnd(.2, .42), size: rnd(.12, .2), col: venom ? pick(VENOM) : '#fff', glow: venom ? 1.3 : 1 });
     if (i % 2) put(SPARK, x, y, z, { ...o, vx: o.vx * .4 + rnd(-.7, .7), vy: o.vy * .4 + rnd(-.7, .7), vz: rnd(-.4, 1), g: 4, life: rnd(.3, .6), size: .025, col: pick(venom ? VENOM : FIRE), glow: 3 });
   }
-  if (venom) cloud(x1, y1, z1, T); else blaze(x1, y1, z1, T);
+  if (venom) cloud(x1, y1, z1, T + late); else blaze(x1, y1, z1, T + late);
   glare({ x: x0, y: y0, z: z0 + 1, x2: x1, y2: y1, z2: z1 + 1.1, fly: T * 1000, ms: T * 1000 + (venom ? 1100 : 480), col: venom ? 0x7dff50 : 0xff8a30, power: venom ? 12 : 34, reach: 8 });
 }
 function blaze(x, y, z, wait) {

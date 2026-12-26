@@ -401,7 +401,7 @@ function sticks(s, first) {
 function loose(wep, x, y, z, face, ms, act, m) {
   const t = (wep || {}).type, kind = t === 'Crossbow' ? 'bolt' : t === 'Sorcery Staff' ? 'magic' : t === 'Pyromancy Flame' ? 'fire' : 'arrow', dx = -Math.sin(face), dy = -Math.cos(face); let d = 1;
   while (d < 7 && coverAt(x + dx * d, y + dy * d) < z + .9) d += .25;
-  const s = shoot(kind, x + dx * .45, y + dy * .45, z + .95, ms, performance.now(), atMon, { act, m, into: sticks });
+  const head = kind === 'magic' || kind === 'fire' ? 1.1 : .45, s = shoot(kind, x + dx * head, y + dy * head, z + (head > 1 ? 1.1 : .95), ms, performance.now(), atMon, { act, m, into: sticks });
   if (!s.m) { s.tx = x + dx * d; s.ty = y + dy * d; s.tz = d < 7 ? z + .85 : standY(Math.round(s.tx), Math.round(s.ty)) + .1; s.vx = s.tx - s.x; s.vy = s.ty - s.y; s.vz = s.tz - s.z; }
 }
 let loosed = null;
@@ -438,7 +438,7 @@ function heroes(now, dt) {
     const d = Math.hypot(h.x - o.x, h.y - o.y);
     if (d > 4) { o.x = h.x; o.y = h.y; }
     const k = Math.min(1, Math.max(3.5, d * 4.5) * dt / 1000 / (d || 1)), mx = (h.x - o.x) * k, my = (h.y - o.y) * k; o.x += mx; o.y += my;
-    if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, big: mv.big, full: p.m === 11 }; if (mv.style === 'shot') theirShot(h, o, p.a, mv.ms * mv.hit * .28); }
+    if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, code: p.m || 0, big: mv.big, full: p.m === 11 }; if (mv.style === 'shot') theirShot(h, o, p.a, mv.ms * mv.hit * .28); }
     if (o.act && (o.act.t += dt) > o.act.dur) o.act = null;
     const face = d > .15 && !o.act ? Math.atan2(-mx, -my) : p.a; o.face += Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face)) * (1 - Math.exp(-dt / 90));
     const wet = isDeep(h.x, h.y); o.z += ((wet ? -.45 : standY(h.x, h.y)) - o.z) * (1 - Math.exp(-dt / 80));

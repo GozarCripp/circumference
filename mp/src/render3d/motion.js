@@ -40,3 +40,28 @@ export function strike(t, start, at, there) {
 export const beat = (t, every) => { const k = clamp(t / every, 0, .97); return k < .5 ? 1 - ease(k * 2) : ((k - .5) * 2) ** 2.2; };
 /** A knock: up in tau ms, gone in about five times that. */
 export const jolt = (t, tau) => (t < 0 || t > tau * 9 ? 0 : t / tau * Math.exp(1 - t / tau));
+
+// ---- the whip: a chain of points. At rest it hangs and drags; in a blow the caller says where it should be (L.t) and how firmly
+export const LASH = 18, LINK = .094;
+export const makeLash = () => ({ p: new Float64Array(LASH * 3), q: new Float64Array(LASH * 3), t: new Float64Array(LASH * 3), on: false });
+/** dt ms on, with its root at (x, y up, z) over a floor, round the body of `him` ({ x, y } on the map). firm: 0 hangs free .. 1 is exactly at L.t. */
+export function stepLash(L, dt, x, y, z, floor, him, firm) {
+  const { p, q, t } = L, n = Math.min(5, Math.max(1, Math.round(dt / 16))), far = !L.on || Math.hypot(p[0] - x, p[1] - y, p[2] - z) > 2;
+  if (far) { L.on = true; for (let j = 0; j < LASH; j++) { p[3 * j] = q[3 * j] = x; p[3 * j + 1] = q[3 * j + 1] = Math.max(floor, y - j * LINK); p[3 * j + 2] = q[3 * j + 2] = z; } }
+  if (dt <= 0) return;
+  const h = dt / n / 1000, x0 = p[0], y0 = p[1], z0 = p[2], was = L.dt || h, keep = Math.exp(-2.6 * h) * h / was; L.dt = h;
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j < LASH; j++) {                                              // carries on, falls; what lies on the floor soon stops
+      const lies = p[3 * j + 1] <= floor + .012;
+      for (let a = 0; a < 3; a++) { const k = 3 * j + a, v = Math.max(-.3, Math.min(.3, (p[k] - q[k]) * (i > 1 ? Math.exp(-2.6 * h) : keep) * (lies ? .72 : 1))); q[k] = p[k]; p[k] += v - (a === 1 ? 9.8 * h * h : 0); }
+    }
+    p[0] = x0 + (x - x0) * i / n; p[1] = y0 + (y - y0) * i / n; p[2] = z0 + (z - z0) * i / n;
+    for (let it = 0; it < 5; it++) for (let j = 1; j < LASH; j++) {
+      const a = 3 * j - 3, b = 3 * j, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], d = Math.hypot(dx, dy, dz) || 1e-6, e = (d - LINK) / d, w = j === 1 ? 0 : it < 4 ? .5 : 0;       // the last pass only pulls outward, so no link ends too long
+      p[a] += dx * e * w; p[a + 1] += dy * e * w; p[a + 2] += dz * e * w; p[b] -= dx * e * (1 - w); p[b + 1] -= dy * e * (1 - w); p[b + 2] -= dz * e * (1 - w);
+      if (p[b + 1] < floor) p[b + 1] = floor;
+      const ax = p[b] - him.x, az = p[b + 2] - him.y, r = Math.hypot(ax, az); if (r < .19 && r > 1e-6 && p[b + 1] < floor + 1.4) { p[b] += ax * (.19 / r - 1); p[b + 2] += az * (.19 / r - 1); }
+    }
+  }
+  if (firm > 0) for (let k = 3; k < p.length; k++) p[k] += (t[k] - p[k]) * firm;
+}
