@@ -3,7 +3,7 @@
 Short running memory, so no session has to re-read everything. Keep it under a page. Tick items in the same commit as the work, then clear ticked ones once they are in `GAME-PLAN.md` §8. Details of anything finished: `GAME-PLAN.md` §8 or `git log`.
 
 ## Now
-- **Live on `main`:** `2d4ec02` (softer ordinary monsters, published 2026-12-26). Undo: `git revert -m 1 2d4ec02`. Before that: `f5a0d5a` (armour looks, roomier dungeons, boss portal, open ceiling).
+- **Live on `main`:** `125431a` (coloured-pencil sky, published 2026-12-26). Undo: `git revert -m 1 125431a`. Before that: `2d4ec02` (softer ordinary monsters).
 - **Work branch:** `gozarbloode/zen-mccarthy-atmbir`. Agents work on local `wip/*` branches that get merged into it.
 - Owner tests on an iPad in Safari, the morning of 2026-12-26 (their time).
 
