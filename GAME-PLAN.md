@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **App Store plan, draft 1** (`docs/APP-STORE-PLAN.md`): a native shell around the game, solo first, no engine change. Co-op safety hole noted (TODO N18).
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **New goal: App Store by 2027-01-03** (owner); a planning council started, nothing built yet (TODO N17).
 - 2026-12-26 · `main` · **Published: the known gaps closed** (owner: "of course send it").
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The known gaps closed** (owner: "Fix up those other unknown gaps"): friends' spells and bottles are seen in the air; a friend walks into and out of dungeons and stairs, or goes in a flash by magic (`view3d.js`: `portal`, `goOut`, `theirMagic`); rain and snow stay out from under treetops but for drips (`weather3d.js`: `leaves`); bosses roar aloud (`audio/ambient.js`: `roar`).
