@@ -41,7 +41,7 @@ function body(kind) {
     s.fragmentShader = ENV + NOISE + 'uniform vec3 uTint, uTell, uRim, uGem; uniform float uGemGlow, uUnder, uCrack, uKind, uTime; uniform vec4 uSurf; varying vec3 vO;\n' + s.fragmentShader.replace('#include <color_fragment>', `float grime = n3(vO * 26.) * .6 + n3(vO * 90.) * .4, own = uKind < .5 ? 0. : uKind < 1.5 ? vColor.a : 1., gem = step(vColor.a, -.5), worn = own * uSurf.x;
       float under = uKind > .5 && uKind < 1.5 ? uUnder * (1. - vColor.a) : 0., lum = dot(vColor.rgb, vec3(.3, .5, .2));
       vec3 paint = mix(mix(vColor.rgb, uTint * min(1., .4 * smoothstep(.012, .03, lum) + lum * 2.4), under), uGem, gem) * mix(vec3(1.), uTint, uKind < 1.5 ? vColor.a : 0.);
-      if (under > 0. && vColor.r > vColor.g * 3.) paint = mix(uTint, uRim, .5) * (.35 + lum * 6.);                                   // the helm's red plume
+      if (under > 0. && vColor.r > vColor.g * 3.) paint = mix(uTint, uRim, .5) * (.35 + lum * 6.) * (1. - .6 * uCrack) + .3 * uSurf.x;                                   // the helm's red plume
       paint *= 1. - .3 * worn;
       if (uSurf.w > .5) paint *= .45 + n3(vO * vec3(260., 85., 260.) + n3(vO * 30.) * 3.) * .75 + n3(vO * vec3(110., 40., 110.)) * .4;                   // strands of fur
       diffuseColor.rgb *= paint * (.74 + .5 * mix(grime, .5, own * (1. - uSurf.y) * (1. - uSurf.x))) * mix(.72, 1., smoothstep(0., .45, vO.y));
