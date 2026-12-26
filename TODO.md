@@ -12,8 +12,8 @@ Short running memory, so no session has to re-read everything. Keep it under a p
 How: Fable plans, Opus 5.6 agents build.
 
 - [ ] Plan (Fable): balance numbers, work packages. Will be saved as `docs/plans/battle-world.md`
-- [ ] Enemies in 3D: a second picture at right angles through each one, so they show from every side
-- [ ] Random mob spawns +30%
+- [x] Enemies in 3D: a second picture at right angles through each one, so they show from every side
+- [x] Random mob spawns +30%
 - [ ] Balance: ordinary play is far too easy, then a dungeon boss kills in two hits (seen: 183 damage dealt with 80 HP at level 12). Souls-like rhythm: clear wind-up, roll or step away, opening to punish. Targets: mobs punish 3 to 5 mistakes, bosses kill in 3 to 4 hits, never two from full health at the right level
 - [ ] Scythe: blade at a right angle, psycho-skeleton look, evil
 - [ ] Hellscape biome: rivers of glowing red lava, lots of burnt rock, existing effects (glow, haze, embers)

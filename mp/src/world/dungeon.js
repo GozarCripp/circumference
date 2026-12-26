@@ -198,7 +198,7 @@ function genPyramidFloor(i, t = null) {
   };
   const d = D.d + i * 25;
   const walk1 = (x, y) => { const k = f.map[y] && f.map[y][x]; return !!k && !WALLISH.test(k); };
-  for (let k = 0, n = spawnCount(2 + Math.floor(s * s / 240)); k < n; k++) {      // MULTIPLAYER: 1x..3x, half-full cap
+  for (let k = 0, n = spawnCount(2 + Math.floor(s * s / 240)); k < n; k++) {      // MULTIPLAYER: 1.3x..3.9x, half-full cap
     const p = spot(rooms.length > 1 ? rooms.slice(1) : rooms);
     const m = p && !crowded(p[0], p[1], f.mons, walk1, 4) && mkMon(p[0], p[1], d);
     if (m) f.mons.push(m);
@@ -429,7 +429,7 @@ function genTyped(i, t) {
   if (tw === 'swarm') nm = Math.round(nm * 1.5) + 2;
   if (tw === 'hoard') nm += 2;
   const walk2 = (x, y) => { const k = f.map[y] && f.map[y][x]; return !!k && !WALLISH.test(k); };
-  nm = spawnCount(nm);                                                            // MULTIPLAYER: 1x..3x, half-full cap
+  nm = spawnCount(nm);                                                            // MULTIPLAYER: 1.3x..3.9x, half-full cap
   for (let k = 0; k < nm; k++) { const p = spot(); const m = p && !crowded(p[0], p[1], f.mons, walk2, 4) && mkMon(p[0], p[1], d); if (m) f.mons.push(m); }
   if (f.key) {                                                // someone is minding the key
     for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1]]) {
@@ -619,7 +619,7 @@ function onTurn(e) {
         heavy >= 2 ? 'The water bills you, with a surcharge for the armour.' : 'The water takes its cut.', 'drown');
     }
   } else if (tw === 'swarm') {
-    if (G.turn % 8 === 0) swarmSpawn(D);
+    if (G.turn % 6 === 0) swarmSpawn(D);
   } else if (tw === 'cursed') {
     if (e && e.resting && lastTurn === G.turn - 1 && lastHp >= 0 && lastHp < P.max && P.hp > 1) P.hp -= 1;   // undo the rest heal
     if (e && e.resting && G.auto && G.auto.kind === 'rest') {
@@ -651,7 +651,7 @@ function tickCollapse(D, t) {
 function swarmSpawn(D) {
   const f = curFloor(), P = G.P;
   if (!f) return;
-  if (!f.cap) f.cap = f.mons.length + 6;
+  if (!f.cap) f.cap = f.mons.length + 8;
   if (G.mons.length >= f.cap) return;
   for (let k = 0; k < 50; k++) {
     const x = 1 + R(f.s - 2), y = 1 + R(f.s - 2), key = f.map[y][x];

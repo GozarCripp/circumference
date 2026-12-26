@@ -86,7 +86,7 @@ export function init(canvas2d) {
     const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
     // how it dies depends on what killed it: blades cut it in two, heavy blunt blows flatten it, the rest topple
     const how = !bloody() || !a ? 'fall' : blunt ? (a.big ? 'crush' : 'fall') : /thrust|shot|punch/.test(a.style) ? 'fall' : 'cut';
-    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
+    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, h: r?.h ?? c.yaw, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
     if (a) spill(m, how === 'fall' ? 26 : 70, how === 'crush' ? 1.8 : 1.4);
     react.delete(m); hold(how === 'fall' ? 90 : 140);
   });
@@ -279,19 +279,24 @@ function updateDust(now) {
 }
 
 // =====================================================================================================================
-//  creatures: pixel cards that turn to face the camera, lit and shadowed like everything else
+//  creatures: pixel cards, lit and shadowed like everything else. Items and people turn to face the camera; monsters are
+//  two crossed cards in one mesh that turn with the monster's own heading, so they have a front, a side and some body
 // =====================================================================================================================
-const pool = [], geos = new WeakMap(), disp = new WeakMap(), react = new Map(), ghosts = [];
+const pool = [], geos = [new WeakMap(), new WeakMap()], disp = new WeakMap(), react = new Map(), ghosts = [];
 let used = 0;
 const size = m => (m.boss ? 1.5 : m.elite ? 1.15 : .95);
-const geoOf = s => { let g = geos.get(s); if (!g) geos.set(s, g = cardGeometry(s, 1)); return g; };
-function card(spr, x, y, z, sc, tag, shadow = true) {
+// monsters are drawn in profile looking right, and crossed cards are built half a radian off the axes: this turn lays the
+// first card along the heading, head first, and the second square across it
+const geoOf = (s, crossed) => { const by = geos[+crossed]; let g = by.get(s); if (!g) by.set(s, g = crossed ? cardGeometry(s, 2).rotateY(.5 - Math.PI / 2) : cardGeometry(s, 1)); return g; };
+/** One card facing the camera or, given a heading, a crossed pair facing that way. */
+function card(spr, x, y, z, sc, tag, shadow = true, yaw) {
+  const geo = geoOf(spr, yaw !== undefined);
   let m = pool[used];
-  if (!m) { m = pool[used] = new THREE.Mesh(geoOf(spr), new THREE.MeshLambertMaterial({ map: texOf(spr), emissiveMap: texOf(spr), emissive: 0xffffff, alphaTest: .5, transparent: true })); m.material.shadowSide = THREE.DoubleSide; scene.add(m); }
+  if (!m) { m = pool[used] = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texOf(spr), emissiveMap: texOf(spr), emissive: 0xffffff, alphaTest: .5, transparent: true })); m.material.shadowSide = THREE.DoubleSide; scene.add(m); }
   used++;
   if (m.material.map !== texOf(spr)) m.material.map = m.material.emissiveMap = texOf(spr);
-  m.geometry = geoOf(spr); m.visible = true; m.castShadow = shadow;
-  m.position.set(x, z - curve(x, y), y); m.scale.set(sc, sc, sc); m.rotation.set(0, c.yaw, 0);
+  m.geometry = geo; m.visible = true; m.castShadow = shadow;
+  m.position.set(x, z - curve(x, y), y); m.scale.set(sc, sc, sc); m.rotation.set(0, yaw ?? c.yaw, 0);
   m.material.emissive.setRGB(1, 1, 1); m.material.emissiveIntensity = 0; m.material.opacity = 1; m.userData.tile = tag;
   return m;
 }
@@ -306,8 +311,20 @@ function track(e, now) {
   const k = Math.min(1, (now - r.t0) / r.dur); r.x = r.sx + (r.tx - r.sx) * k; r.y = r.sy + (r.ty - r.sy) * k; r.go = k < 1;
   return r;
 }
+/** Which way a monster faces: at the nearest hero once awake, unless it is running from them; otherwise where it last went. */
+function heading(q, r, dt) {
+  let dx = r.tx - r.sx, dy = r.ty - r.sy;
+  if (q.awake) {
+    let hx = c.x - r.x, hy = c.y - r.y;
+    for (const [h, o] of others) if (!h.seat.over && !h.seat.collapsed && Math.hypot(o.x - r.x, o.y - r.y) < Math.hypot(hx, hy)) { hx = o.x - r.x; hy = o.y - r.y; }
+    if (!r.go || dx * hx + dy * hy >= 0) { dx = hx; dy = hy; }
+  }
+  if (r.h === undefined) r.h = (q.x * 7 + q.y * 3) % 6;
+  if (dx || dy) { const d = Math.atan2(dx, dy) - r.h; r.h += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt / 140)); }
+  return r.h;
+}
 const near = (e, r) => Math.abs(e.x - c.x) < r && Math.abs(e.y - c.y) < r;
-function creatures(now) {
+function creatures(now, dt) {
   used = 0;
   G.items.forEach((it, k) => {
     const i = k.indexOf(','); let x = +k.slice(0, i), y = +k.slice(i + 1);
@@ -327,7 +344,7 @@ function creatures(now) {
     const r = track(q, now); if (!shown(q)) { r.born = now; continue; }
     const sc = size(q), z = isDeep(q.x, q.y) ? -.35 : standY(q.x, q.y), ph = now / 480 + (q.x * 7 + q.y * 3) % 6;
     r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * .2;
-    const m = card(assets.sprite(assets.monSpriteId(q)), r.x, r.y, r.z + (r.go ? Math.abs(Math.sin(now / 95 + ph)) * .09 : 0), sc, { x: q.x, y: q.y });
+    const m = card(assets.sprite(assets.monSpriteId(q)), r.x, r.y, r.z + (r.go ? Math.abs(Math.sin(now / 95 + ph)) * .09 : 0), sc, { x: q.x, y: q.y }, true, heading(q, r, dt));
     m.material.opacity = Math.min(1, (now - r.born) / 260);
     const b = r.go ? .05 * Math.sin(now / 95 + ph) : .022 * Math.sin(ph); m.scale.y = sc * (1 + b); m.scale.x = sc * (1 - b);
     let glow = flashOf(q) * 1.4;
@@ -347,7 +364,7 @@ function creatures(now) {
         else { const e = Math.sin(k * Math.PI), amt = a.k === 'knock' ? (a.big ? .5 : .24) : -.7; m.position.x += dx / L * amt * e; m.position.z += dy / L * amt * e; m.scale.x *= 1 + .16 * e; m.scale.y *= a.k === 'knock' ? 1 - .16 * e : 1 + .1 * e; }
       }
     }
-    m.material.emissiveIntensity = glow;
+    m.scale.z = m.scale.x; m.material.emissiveIntensity = glow;
   }
   for (const m of react.keys()) if (!G.mons.includes(m)) react.delete(m);
   let parts = 0;
@@ -355,9 +372,9 @@ function creatures(now) {
     const g = ghosts[i], k = (performance.now() - g.t0) / (g.how === 'fall' ? 520 : 1100); if (k >= 1) { ghosts.splice(i, 1); continue; }
     const z = standY(Math.round(g.x), Math.round(g.y)), n = g.how === 'cut' ? 2 : 1; parts += n;
     for (let h = 0; h < n; h++) {
-      const m = card(g.spr, g.x, g.y, z, g.sc, null, k < .5);
+      const m = card(g.spr, g.x, g.y, z, g.sc, null, k < .5, g.how === 'cut' ? undefined : g.h);
       m.material.alphaTest = .5 * (1 - k * k); m.material.opacity = 1 - k ** 4;
-      if (g.how === 'fall') { m.rotation.z = g.side * 1.5 * Math.min(1, k * k * 2.4); m.material.emissive.setRGB(1, .75, .35); m.material.emissiveIntensity = 1.8 * k; } else if (g.how === 'crush') { const e = Math.min(1, k * 7); m.scale.y *= 1 - .9 * e; m.scale.x *= 1 + .8 * e; } else {
+      if (g.how === 'fall') { m.rotation.z = g.side * 1.5 * Math.min(1, k * k * 2.4); m.material.emissive.setRGB(1, .75, .35); m.material.emissiveIntensity = 1.8 * k; } else if (g.how === 'crush') { const e = Math.min(1, k * 7); m.scale.y *= 1 - .9 * e; m.scale.x *= 1 + .8 * e; m.scale.z = m.scale.x; } else {
         m.geometry = halves(g.spr)[h];                             // the top slides off along the cut, the legs give way after it
         const q = k * 1.5, s = g.side * q * .75 * (h ? -.15 : 1), H = halves(g.spr).drop / PX * g.sc;
         m.position.x += Math.cos(c.yaw) * s; m.position.z -= Math.sin(c.yaw) * s;
@@ -422,7 +439,7 @@ export function render(now) {
   updateWorld(Math.round(c.x), Math.round(c.y), artVer);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
   updateSky(); updateLight(now); updateDust(now); dome.position.copy(camera.position);
-  creatures(now); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
+  creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
   gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
