@@ -1,6 +1,7 @@
-// render3d/dungeon3d.js — dungeon architecture: low passages that open into tall halls, a ceiling, columns, arches, stairs, a dais
+// render3d/dungeon3d.js — dungeon architecture: low passages that open into tall halls, columns, arches, stairs, a dais
 // under the chest, torches and floor vents. Every kind of wall has its own style (STYLE). It is all drawn from the floor map: the
-// rules know only wall and floor. world3d.js build() calls wall(), floor() and stairs() for each tile it shows.
+// rules know only wall and floor. There is no ceiling: the camera looks down over the walls, and the dark closes the place off above.
+// world3d.js build() calls wall(), floor() and stairs() for each tile it shows.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { G } from '../core/state.js';
 import { terr, los } from '../world/world.js';
@@ -9,8 +10,7 @@ import { rooms, ventHeat } from '../world/dungeon.js';
 import { patch, hashc } from './mats.js';
 import { landMaterial, rockMaterial } from './land.js';
 
-const LOW = 2.05, TALL = 3.4, GRAND = 4.5, SUNK = -.15;       // ceilings: passage, room, great hall; passages lie a step lower
-const GRAND_AREA = 95;                                        // tiles: a room this big is a great hall
+const LOW = 2.05, TALL = 3.4, SUNK = -.15;                    // wall heights: passage, room; passages lie a step lower
 const DAIS = [[2.6, .15], [1.6, .3]];                         // the round steps under the chest: radius, height
 const STYLE = { jwall: 'temple', swall: 'timber', wall: 'castle', cwall: 'castle', pwall: 'tomb', hwall: 'hell', mwall: 'cave', rock: 'cave', srock: 'cave' };
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -21,14 +21,9 @@ function plan() {
   const f = G.dg.floors[G.dg.i]; let p = f && plans.get(f.map);
   if (p || !f) return p;
   const s = f.s, kind = (x, y) => { const d = TERRAIN[f.map[y] && f.map[y][x]]; return d ? d.kind : 'none'; }, solid = (x, y) => /solid|none/.test(kind(x, y));
-  const { room, column } = rooms(s, solid), top = new Float32Array(s * s).fill(LOW), warm = new Float32Array(s * s), lift = new Float32Array(s * s), done = new Uint8Array(s * s);
-  for (let k = 0; k < s * s; k++) if (room[k] && !done[k]) {
-    const q = [k]; done[k] = 1;
-    for (let i = 0; i < q.length; i++) for (const e of [1, -1, s, -s]) if (room[q[i] + e] && !done[q[i] + e]) { done[q[i] + e] = 1; q.push(q[i] + e); }
-    for (const c of q) top[c] = q.length >= GRAND_AREA ? GRAND : TALL;
-  }
-  // a wall is as high as the highest room it stands beside
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if (solid(x, y) && !column[y * s + x]) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const n = (y + b) * s + x + a; if (x + a >= 0 && y + b >= 0 && x + a < s && y + b < s && room[n] && !solid(x + a, y + b)) top[y * s + x] = Math.max(top[y * s + x], top[n]); }
+  const { room, column } = rooms(s, solid), top = new Float32Array(s * s).fill(LOW), warm = new Float32Array(s * s), lift = new Float32Array(s * s);
+  // a wall beside a room is as high as the room
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (x + a >= 0 && x + a < s && room[(y + b) * s + x + a] && !solid(x + a, y + b)) top[y * s + x] = TALL;
   // torchlight, painted onto the tiles it reaches (the four real lights only follow the hero)
   let chest = null;
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
@@ -51,8 +46,8 @@ function plan() {
 const at = (p, a, x, y, no = 0) => (p && x >= 0 && y >= 0 && x < p.s && y < p.s ? a[y * p.s + x] : no);
 /** Height of the wall at (x, y). A free-standing column does not stop the camera: it dissolves instead. */
 export const wallTop = (x, y, forCamera) => { const p = plan(); return p && forCamera && at(p, p.column, x, y) ? 0 : at(p, p && p.top, x, y, LOW); };
-/** The ceiling over (x, y): the camera stays under it. */
-export const roofAt = (x, y) => { const p = plan(); return at(p, p && p.top, Math.round(x), Math.round(y), GRAND); };
+/** Whether (x, y) is rock right through: no column or stairs stand in it. */
+export const massive = (x, y) => { const p = plan(); return !!p && p.solid(x, y) && !at(p, p.column, x, y) && !p.alcove.has(y * p.s + x); };
 /** Height of the floor at (x, y): sunk in passages, raised on the dais. */
 export const floorAt = (x, y) => { const p = plan(); return at(p, p && p.lift, x, y); };
 
@@ -70,10 +65,9 @@ function softBox() {
 /** A bar for the long trim: rounded along its length (x), flat at the ends, where the next one joins on. A quarter of a soft box. */
 const bar = () => new THREE.ExtrudeGeometry(new THREE.Shape([[-.5, -.38], [-.38, -.5], [.38, -.5], [.5, -.38], [.5, .38], [.38, .5], [-.38, .5], [-.5, .38]].map(q => new THREE.Vector2(...q))), { depth: 1, bevelEnabled: false }).translate(0, 0, -.5).rotateY(Math.PI / 2);
 /** A drum: a cylinder with a soft rim. */
-const drum = () => new THREE.LatheGeometry([[0, -.5], [.46, -.5], [.5, -.45], [.5, .45], [.46, .5], [0, .5]].map(q => new THREE.Vector2(...q)), 16);
+const drum = () => white(new THREE.LatheGeometry([[0, -.5], [.46, -.5], [.5, -.45], [.5, .45], [.46, .5], [0, .5]].map(q => new THREE.Vector2(...q)), 16));
 const white = g => g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));      // natural rock wants vertex colours
 const blob = () => white(new THREE.SphereGeometry(.5, 10, 7)), block = () => white(new THREE.BoxGeometry(1, 1, 1));
-const lid = () => white(new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2));
 /** The doorway in a passage: a slab with an opening cut in it, in the style of the walls. Faces +z. */
 const portal = style => () => {
   const o = new THREE.Shape([[-.5, 0], [.5, 0], [.5, LOW - SUNK], [-.5, LOW - SUNK]].map(q => new THREE.Vector2(...q))), h = new THREE.Path();
@@ -82,7 +76,7 @@ const portal = style => () => {
   else if (style === 'hell') h.moveTo(-.38, 0).lineTo(-.38, 1.1).quadraticCurveTo(-.34, 1.62, 0, 2.02).quadraticCurveTo(.34, 1.62, .38, 1.1).lineTo(.38, 0);
   else h.moveTo(-.38, 0).lineTo(-.38, 1.5).absarc(0, 1.5, .38, Math.PI, 0, true).lineTo(.38, 0);
   h.closePath(); o.holes.push(h);
-  return new THREE.ExtrudeGeometry(o, { depth: .3, bevelEnabled: true, bevelSize: .035, bevelThickness: .035, bevelSegments: 2, curveSegments: 9 }).translate(0, SUNK, -.15);
+  return white(new THREE.ExtrudeGeometry(o, { depth: .3, bevelEnabled: true, bevelSize: .035, bevelThickness: .035, bevelSegments: 2, curveSegments: 9 }).translate(0, SUNK, -.15));
 };
 
 // ---- laying it out ----------------------------------------------------------------------------------------------------------
@@ -91,8 +85,8 @@ export function initDungeon3d(w) { W = w; }
 const C = new THREE.Color(), GOLD = [2.1, 1.45, .45], EMBER = [3.2, .75, .12], DAY = [1.15, 1.02, .75];
 /** How much torchlight falls on tile (x, y). */
 export const torchlight = (x, y) => { const p = plan(); return at(p, p && p.warm, x, y); };
-const stone = (geo, make, key, see = true) => W.shape(geo + key, make, () => (STYLE[key] === 'cave' ? rockMaterial(key) : landMaterial(key, true, see)));
-const glow = () => patch(new THREE.MeshBasicMaterial({ color: 0xffffff }), { see: true });
+const stone = (geo, make, key) => W.shape(geo + key, make, () => (STYLE[key] === 'cave' ? rockMaterial(key) : landMaterial(key, true, true)));
+const glow = () => patch(new THREE.MeshBasicMaterial({ color: 0xffffff }), { see: true, wall: true });
 const YAW = (dx, dy) => Math.atan2(dx, dy);                    // turns +z to face (dx, dy)
 
 /** Everything on a wall tile beyond its plain block: what stands against each face that looks onto open floor.
@@ -100,7 +94,7 @@ const YAW = (dx, dy) => Math.atan2(dx, dy);                    // turns +z to fa
 export function wall(d, x, y, tone) {
   const p = plan(), style = STYLE[d.key] || 'castle', H = at(p, p.top, x, y, LOW), box = stone('soft', softBox, d.key), rail = stone('bar', bar, d.key), col = (k = 1) => C.setScalar(tone * k);
   const stair = p.alcove.get(y * p.s + x); if (stair) stairs(box, stone('drum', drum, d.key), x, y, ...stair, H, tone);
-  if (at(p, p.column, x, y)) { column(d.key, style, x, y, ceilingNear(p, x, y), tone); return 'floor'; }
+  if (at(p, p.column, x, y)) { column(d.key, style, x, y, TALL, tone); return 'floor'; }
   for (const [dx, dy] of SIDES) {
     const fx = x + dx, fy = y + dy; if (p.solid(fx, fy) || (G.P.x - x) * dx + (G.P.y - y) * dy < -4) continue;      // or it faces away from the hero and the camera behind them
     if (stair && dx === -stair[0][0] && dy === -stair[0][1]) continue;
@@ -132,10 +126,9 @@ export function wall(d, x, y, tone) {
     }
   }
   if (style === 'cave' && !stair) W.put(stone('block', block, d.key), x, y, x, (H - 1) / 2, y, 1, H + 1, 1, 0, col(.9));
-  return stair ? (stair[1] ? 'floor' : 'none') : style === 'cave' ? 'floor' : '';
+  return stair ? (stair[1] ? 'floor' : 'none') : style === 'cave' ? 'none' : '';
 }
-const ceilingNear = (p, x, y) => Math.max(...SIDES.map(([a, b]) => at(p, p.top, x + a, y + b, LOW)));
-/** A free-standing column, floor to ceiling, in the style of the place. */
+/** A free-standing column, as high as the walls, in the style of the place. */
 function column(key, style, x, y, H, tone) {
   const m = stone(style === 'cave' ? 'blob' : 'drum', style === 'cave' ? blob : drum, key), put = (z0, h, w, k = 1, s = m, c) => W.put(s, x, y, x, z0 + h / 2, y, w, h, w, 0, c || C.setScalar(tone * k));
   if (style === 'cave') { put(-.7, H * .75, 1.15, .9); put(H * .1, H * .8, .62); put(H * .5, H * .75, 1.2, .8); return; }
@@ -147,24 +140,24 @@ function column(key, style, x, y, H, tone) {
   if (style === 'temple') put(H * .5, .14, fat + .08, 1.1);
 }
 
-/** Everything over and on a floor tile: its ceiling, the arch where a passage meets a room, the dais, what stands on it. */
+/** Everything over and on a floor tile: the arch where a passage meets a room, the dais, what stands on it. */
 export function floor(d, x, y, tone) {
-  const p = plan(), key = G.dg.floors[G.dg.i].map[0][0], style = STYLE[key] || 'castle', room = at(p, p.room, x, y), H = at(p, p.top, x, y, LOW), col = k => C.setScalar(tone * k);
-  W.put(stone('lid', lid, key, false), x, y, x, H, y, 1, 1, 1, 0, col(room ? .8 : .7));
-  if (room) {
-    if (style === 'cave') { const r = hashc(x, y, 23), b = stone('blob', blob, key); if (r < .3) W.put(b, x, y, x + r - .15, H, y + .15 - r, .3 + r * .6, .8 + r * 3.6, .3 + r * .6, 0, col(.8)); }
-    else if ((x % 4 + 4) % 4 === 0) W.put(stone('bar', bar, key), x, y, x, H - .1, y, 1.02, .24, style === 'timber' ? .24 : .34, Math.PI / 2, col(.75));            // ribs across the ceiling
-  } else {
+  const p = plan(), key = G.dg.floors[G.dg.i].map[0][0], style = STYLE[key] || 'castle', col = k => C.setScalar(tone * k);
+  if (!at(p, p.room, x, y)) {
     const across = p.solid(x, y - 1) && p.solid(x, y + 1), along = p.solid(x - 1, y) && p.solid(x + 1, y);
     for (const [dx, dy] of SIDES) if (at(p, p.room, x + dx, y + dy) && !p.solid(x + dx, y + dy)) {
-      const h = at(p, p.top, x + dx, y + dy, LOW);
-      W.put(stone('over', softBox, key, false), x, y, x + dx * .32, (LOW + h) / 2, y + dy * .32, dx ? .36 : 1.02, h - LOW + .04, dx ? 1.02 : .36, 0, col(1));                       // the wall over the door
-      if (style !== 'cave' && (dx ? across : along)) W.put(stone('door', portal(style), key, false), x, y, x + dx * .38, 0, y + dy * .38, 1, 1, 1, YAW(dx, dy), col(1.1));
+      W.put(stone('over', softBox, key), x, y, x + dx * .32, (LOW + TALL) / 2, y + dy * .32, dx ? .36 : 1.02, TALL - LOW + .04, dx ? 1.02 : .36, 0, col(1));                       // the wall over the door
+      if (style !== 'cave' && (dx ? across : along)) W.put(stone('door', portal(style), key), x, y, x + dx * .38, 0, y + dy * .38, 1, 1, 1, YAW(dx, dy), col(1.1));
     }
-    if (style !== 'cave' && across !== along && (x + y * 3) % 5 === 0 && !SIDES.some(([a, b]) => at(p, p.room, x + a, y + b))) W.put(stone('door', portal(style), key, false), x, y, x, 0, y, 1, 1, .7, across ? Math.PI / 2 : 0, col(.9));
+    if (style !== 'cave' && across !== along && (x + y * 3) % 5 === 0 && !SIDES.some(([a, b]) => at(p, p.room, x + a, y + b))) W.put(stone('door', portal(style), key), x, y, x, 0, y, 1, 1, .7, across ? Math.PI / 2 : 0, col(.9));
   }
-  if (p.dais && p.dais[0] === x && p.dais[1] === y) for (const [r, h] of DAIS) W.put(stone('drum', drum, key), x, y, x, h / 2 - .02, y, r * 2, h + .04, r * 2, 0, col(1.05));
+  if (p.dais && p.dais[0] === x && p.dais[1] === y) for (const [r, h] of DAIS) W.put(stone('drum', drum, key), x, y, x, h / 2 - .03, y, r * 2, h + .04, r * 2, 0, col(1.05));
   if (d.key === 'torch') torch(p, x, y);
+  if (d.key === 'portal') {                                    // the way out: a free-standing arch full of daylight
+    const z = at(p, p.lift, x, y), on = SIDES.filter(([a, b]) => p.solid(x + a, y + b)), px = x - .4 * on.reduce((s, q) => s + q[0], 0), py = y - .4 * on.reduce((s, q) => s + q[1], 0), turn = on.length === 1 ? -on[0][0] * Math.PI / 4 : 0;      // clear of the wall behind it, and never edge-on to the hall
+    W.put(stone('door', portal(style), key), x, y, px, z, py, 1.25, 1.25, 1, turn, col(1.2));
+    W.put(W.shape('seam', bar, glow), x, y, px, z + 1.2, py, .98, 2.4, .05, turn, C.setRGB(...DAY));
+  }
   if (d.key === 'vent') {
     W.put(ventShape(), x, y, x, .012, y, 1, 1, 1, 0, C.setScalar(1));
     W.put(W.model('vent', 0), x, y, x, 0, y, 1, 1, 1, 0, C.setScalar(1));

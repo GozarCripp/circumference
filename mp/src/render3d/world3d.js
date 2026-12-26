@@ -11,7 +11,7 @@ import { landMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm, shine
 import { ROCKY, rockGeometry } from './rocks3d.js';
 import { emit as light, clearEmitters } from './lights3d.js';
 import { propKind, propMesh } from './props3d.js';
-import { initDungeon3d, updateDungeon, wall, floor, wallTop, floorAt, torchlight } from './dungeon3d.js';
+import { initDungeon3d, updateDungeon, wall, floor, wallTop, floorAt, massive, torchlight } from './dungeon3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 
 const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 17;
@@ -141,12 +141,17 @@ const ENTRANCES = {
     ['crag', -0.7, 0.3, -0.1, 0.24, 2.6, 0.24], ['crag', 0.7, 0.3, -0.1, 0.24, 2.6, 0.24]],
 };
 const DOORWAY = { ddoor0: [0.55, 0.85, 0.51], ddoor1: [0.45, 0.75, 0.41], ddoor2: [0.8, 1.35, -0.1], ddoor3: [0.7, 0.8, 0.36], ddoor4: [0.55, 0.9, 0.51], ddoor5: [0.75, 1.15, 0.24] };   // width, height, front face (dy)
-const BEAM_COL = new THREE.Color();
+const BEAM_COL = new THREE.Color(), WIDE = 1.3, HIGH = 1.5;       // how much bigger than their plans the entrances are built
 function entrance(d, x, y, top, vis) {
-  for (const [k, dx, dy, z0, w, h, dd] of ENTRANCES[d.key]) box(k, x, y, x + dx, y + dy, top + z0, w, h, dd, vis);
+  for (const [k, dx, dy, z0, w, h, dd] of ENTRANCES[d.key]) box(k, x, y, x + dx * WIDE, y + dy * WIDE, top + z0 * HIGH, w * WIDE, h * HIGH, dd * WIDE, vis);
   const [dw, dh, front] = DOORWAY[d.key];
-  box('doorway', x, y, x, y + front, top + (d.key === 'ddoor1' ? 0.15 : 0), dw, dh, 0.06, vis);
-  beam(x, y, top, d.color, 9);
+  box('doorway', x, y, x, y + front * WIDE, top + (d.key === 'ddoor1' ? 0.15 * HIGH : 0), dw * WIDE, dh * HIGH, 0.06, vis);
+  beam(x, y, top, d.color, 14);
+  for (const e of [-1, 1]) {                         // a brazier either side of the way in
+    if (/solid|liquid/.test(terr(x + e, y + 1).kind)) continue;
+    const z = standY(x + e, y + 1);
+    put(propFor('torch', 1), x + e, y + 1, x + e * 1.3, z, y + 1.15, 1, 1, 1, 0, COL.setScalar(1)); emit(x + e * 1.3, y + 1.15, z + 3, 'torch');
+  }
   if (d.key === 'ddoor5') emit(x, y + .8, top + .9, 'lava');
 }
 function beam(x, y, top, color, h) {
@@ -200,7 +205,7 @@ function* build() {
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) m.n = 0;
   tall.fill(0); lit = [];
-  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && !isSeen(cx + x, cy + y) ? '' : under(d, cx + x, cy + y)); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
+  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : under(d, cx + x, cy + y)); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
   yield;
   for (let j = -R; j <= R; j++) { if (j % 3 === 0) yield; for (let i = -R; i <= R; i++) {
@@ -208,7 +213,7 @@ function* build() {
     if (dd > R * R || (G.dg && !isSeen(x, y))) continue;
     const d = terr(x, y);
     if (d.kind === 'none') continue;
-    if (G.dg && (d.hot || d.kind === 'liquid')) floor(d, x, y, 1);                // the ceiling over a pool
+    if (G.dg && (d.hot || d.kind === 'liquid')) floor(d, x, y, 1);                // the arch over a pool
     if (d.hot) { lava(d.key, x, y); continue; }
     if (d.kind === 'liquid') { place(d.key, x, y, -1, -0.12, d.deep ? .9 : 1); place('bed', x, y, -1.5, d.deep ? -.98 : -.5, d.deep ? .7 : .95); continue; }
     // ambient occlusion: ground tucked in beside tall things is darker; broad patches of tone break up the flatness
@@ -216,12 +221,13 @@ function* build() {
     const ao = 1 - .055 * (tall[o - 1] + tall[o + 1] + tall[o - SPAN] + tall[o + SPAN]) - .025 * (tall[o - SPAN - 1] + tall[o - SPAN + 1] + tall[o + SPAN - 1] + tall[o + SPAN + 1]);
     const tone = .9 + .1 * Math.sin(x * .31 + Math.sin(y * .23) * 1.7) + .06 * hashc(x, y, 17);
     if (ROCKY(d.key) && !G.dg) { rock(d.key, x, y, tone); continue; }
-    if (d.kind === 'solid') { const own = G.dg && wall(d, x, y, tone); if (own !== 'none') place(own ? groundKey(x, y) : d.key, x, y, -1, own ? 0 : solidTop(d, x, y), tone); continue; }
+    if (d.kind === 'solid') { const own = G.dg && wall(d, x, y, tone); if (own !== 'none') place(own ? groundKey(x, y) : (G.dg ? '~' : '') + d.key, x, y, -1, own ? 0 : solidTop(d, x, y), tone); continue; }
     const top = G.dg ? standY(x, y) : Math.max(0, heightAt(x, y)) * ZG, dim = Math.max(.45, ao) * tone;
     place(under(d, x, y), x, y, -1, top, dim);
     if (G.dg) floor(d, x, y, tone);
     if (d.key === 'ash' && dd < LOW_FAR * LOW_FAR && hashc(x, y, 61) > .9) rubble(x, y, top);
     if (d.dd) { entrance(d, x, y, top, true); continue; }
+    if (d.key === 'portal') { beam(x, y, top, d.color, 3); continue; }
     if (d.key === 'up' || d.key === 'down' || d.key === 'torch') continue;
     if (d.kind === 'prop' && dd <= (d.tall ? PROP_FAR * PROP_FAR : LOW_FAR * LOW_FAR)) (/^[db]?tree$/.test(d.key) ? tree : prop)(d.key, x, y, top, dd);
   } }
