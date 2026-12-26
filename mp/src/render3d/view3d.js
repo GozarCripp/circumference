@@ -27,6 +27,7 @@ import { moveFor, STAGGER } from '../game/moves.js';
 import { tell, moveOf } from '../game/souls.js';
 import { ease, glide, share, gaitOf, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './monmotion.js';
 import { initShots, updateShots, flushShots, clearShots, shoot, struck, puff, wake, stars, motes, vines, DUST, EMBER } from './shots3d.js';
+import { talkPose, greetPose, idlePose, glance, fearPose, paper, GREET } from './people3d.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { heatAt } from './land.js';
 import { bounce } from './parts3d.js';
@@ -106,6 +107,7 @@ export function init(canvas2d) {
     if (a) spill(m, how === 'fall' ? 26 : 70, how === 'crush' ? 1.8 : 1.4);
     react.delete(m); hold(how === 'boss' ? 260 : how === 'fall' ? 90 : 140);
   });
+  for (const e of ['hail', 'dialog']) on(e, d => { hailed = (d && d.npc) || null; });
   on('drop', e => { if (e && Number.isFinite(e.x)) dropped(e.x, e.y); });
   on('chest', () => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (G.items.has(WK(G.P.x + a, G.P.y + b))) dropped(G.P.x + a, G.P.y + b); outOf(c.x, c.y); });
   on('death', () => { deadT = t(); }); on('newgame', () => { deadT = 0; });
@@ -274,6 +276,24 @@ function heading(q, r, dt) {
   if (dt && (dx || dy)) { const d = Math.atan2(dx, dy) - r.h, turn = Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt / 140)); r.h += turn; r.bank += (Math.max(-.5, Math.min(.5, turn / dt * 90)) - r.bank) * (1 - Math.exp(-dt / 120)); }
   return r.h;
 }
+/** What a person is doing: looking at whoever talks to them, a monster, the way they walk, a hero who has come near, or nothing much. */
+const FACE = { yaw: 0, flip: 1 };
+let hailed = null;                                             // who the open talk panel is with
+function person(n, r, now, dt) {
+  const p = rest(NEW), s = r.p, seed = Math.abs(r.ph); p.turn = 0; if (s.px === undefined) s.px = s.py = s.turn = 0;
+  let foe = null, b = r.foe ? 5 : 4; for (const q of G.mons) if (q.awake) { const d = Math.hypot(q.x - n.x, q.y - n.y); if (d < b && shown(q)) { b = d; foe = q; } }
+  if (foe && !r.foe) r.seen = now; r.foe = foe; r.fear = (r.fear || 0) + ((foe ? 1 : 0) - (r.fear || 0)) * (1 - Math.exp(-dt / 160));
+  nearest(r); const L = Math.hypot(AT.x, AT.y); let want;
+  if (L > 6) r.met = 0; else if (L < 2.8 && !r.met && !foe) r.met = now;
+  if (foe) { const m = disp.get(foe) || foe; AT.x = m.x - r.x; AT.y = m.y - r.y; want = Math.atan2(AT.x, AT.y); r.ax = -Math.sin(want); r.ay = -Math.cos(want); }
+  else if (n === hailed || (L < (r.look ? 4 : 3) && !r.go)) want = Math.atan2(AT.x, AT.y); else want = r.go ? Math.atan2(r.vx, r.vy) : glance(now, seed);
+  r.look = !foe && L < 4;
+  if (r.fear > .02) fearPose(p, r.fear, now - r.seen);
+  if (!foe) { if (now - r.met < GREET) greetPose(p, (now - r.met) / GREET, seed); else if (n === hailed) talkPose(p, now, seed); else if (!r.go) idlePose(p, now, seed); }
+  const e = 1 - Math.exp(-dt / 55); for (const k of BODY) s[k] += (p[k] - s[k]) * e;
+  s.px = s.push * (r.ax || 0); s.py = s.push * (r.ay || 0); paper(r, want, c.yaw, dt, FACE); FACE.yaw += s.turn; return s;
+}
+const BODY = ['push', 'up', 'sx', 'sy', 'pit', 'rol', 'turn'];
 const near = (e, r) => Math.abs(e.x - c.x) < r && Math.abs(e.y - c.y) < r;
 /** Something was just dropped at (x, y): it pops up out of the body or chest it was in, bounces and settles. */
 const drops = new Map(), DROP = .95;
@@ -290,12 +310,13 @@ function creatures(now, dt) {
     const m = card(assets.sprite(assets.itemSpriteId(it)), x + (d ? d.dx * f : 0), y + (d ? d.dy * f : 0), standY(x, y) + .16 + bounce(q, .75, .45) + rest * .06 * Math.sin(now / 420 + x), .75 * (.35 + .65 * ease(0, .16, q)), { x, y }), s = itemShine(it); if (d) m.rotation.z = 5 * f * f * (d.dx + d.dy < 0 ? -1 : 1);
     m.material.emissiveIntensity = .25; if (s) { m.material.emissive.set(s); m.material.emissiveIntensity = 1.3 + .5 * Math.sin(now / 260); }
   });
+  if (hailed && !panelOpen()) hailed = null;
   for (const n of G.npcs) {
     if (!near(n, 30)) continue;
     const r = track(n, now, dt, false, 950); if (!isVis(n.x, n.y)) continue;                                        // they stroll: a tile takes them most of a second
     const z = standY(Math.round(r.x), Math.round(r.y)), step = now / 165 + n.x; r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * (1 - Math.exp(-dt / 110)); r.w = (r.w || 0) + ((r.go ? 1 : 0) - (r.w || 0)) * (1 - Math.exp(-dt / 120));
-    const m = card(assets.sprite('npc/' + (n.look || n.id)), r.x, r.y, r.z + r.w * Math.abs(Math.sin(step)) * .055, 1.02, { x: n.x, y: n.y });
-    m.scale.y *= 1 + .015 * Math.sin(now / 480 + n.x); m.rotation.z = r.w * .06 * Math.sin(step); m.material.emissiveIntensity = flashOf(n);
+    const s = person(n, r, now, dt), m = card(assets.sprite('npc/' + (n.look || n.id)), r.x + s.px, r.y + s.py, r.z + s.up + r.w * Math.abs(Math.sin(step)) * .055, 1.02, { x: n.x, y: n.y });
+    m.scale.set(1.02 * s.sx * FACE.flip, 1.02 * s.sy * (1 + .015 * Math.sin(now / 480 + n.x)), 1.02); m.rotation.set(s.pit, c.yaw + FACE.yaw, s.rol + r.w * .06 * Math.sin(step)); m.material.emissiveIntensity = flashOf(n);
   }
   const T = performance.now();
   for (const q of G.mons) {

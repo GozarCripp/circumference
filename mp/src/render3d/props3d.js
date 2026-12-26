@@ -150,7 +150,7 @@ const MAKE = {
 const KINDS = { torch: 2, cactus: 4, pillar: 4, bush: 3, reed: 2, stump: 2 }, SWAY = { bush: .25, reed: .16 };
 export const propKind = (key, r) => (MAKE[key] ? Math.floor(r * (KINDS[key] || 1)) : -1);
 export function propMesh(key, kind, cap) {
-  const m = new THREE.InstancedMesh(MAKE[key](kind), patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { see: true, grain: true, ...(SWAY[key] ? { sway: SWAY[key] } : {}) }), cap);
+  const m = new THREE.InstancedMesh(MAKE[key](kind), patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { see: true, grain: true, fade: true, ...(SWAY[key] ? { sway: SWAY[key] } : {}) }), cap);
   m.castShadow = key !== 'bush' && key !== 'reed'; m.receiveShadow = true;
   return m;
 }
