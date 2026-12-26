@@ -27,6 +27,18 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] Publish to `main`
 - [ ] After publishing: an adversarial agent writes a list of follow-ups, plus a ponytail ultra audit of the whole game (report only)
 
+## Audit fixes (found 2026-12-26, not started; full report `docs/audits/2026-12-26-ponytail.md`)
+- [ ] 1. A collapsing dungeon freezes the room when the host leaves a friend inside
+- [ ] 2. Dying as host in a room deletes your separate solo life (owner decides: may a host keep the older solo save?)
+- [ ] 3. One bad value in a save erases the whole hero: keep a copy before wiping
+- [ ] 4. A host whose iPad sleeps splits the room into two worlds
+- [ ] 5. Loot can land inside walls (24% of drops from strong monsters in dungeons)
+- [ ] 6. Gate spell deletes monsters, gear and quest givers near other players
+- [ ] 7. Host accepts any step a guest sends
+- [ ] 8. Poison and dungeon twists only work around the host
+- [ ] 9. Old room copies fill the storage, then saving stops silently
+- [ ] 10. The publish step doesn't run the live game's tests; no test covers rooms
+
 ## Dungeons: the owner's answers (2026-12-26)
 - **Build:** tight, low corridors are fine, but there are too many tiny rooms: fewer, bigger rooms.
 - **Light:** torches in every dungeon, the lighter ones too. Pools of torchlight with dark between.

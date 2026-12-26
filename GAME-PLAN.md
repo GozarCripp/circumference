@@ -194,6 +194,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Ponytail ultra audit** (owner's request, report only): 18 findings in `docs/audits/2026-12-26-ponytail.md`, the top ones listed in `TODO.md`. Nothing fixed yet.
 - 2026-12-26 · `main` · **Published the "battle world" update** with the owner's OK (undo: `git revert -m 1` of the merge commit). Browser-tested together: touch, keys, co-op, 2.5D, climbing, old save, boss fight, three dungeon types from door to boss loot. Medium graphics costs about 16% more per frame than before (measured without a graphics card).
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeons built up** (owner's interview): fewer, bigger rooms joined by low passages; a hall of at least 13x13 on every last floor that the boss keeps to, its door open; torches everywhere with dark between; fire vents that glow 1 s before they burn and can be rolled through; six 3D styles (temple, timber, castle, cave, tomb, hell) with ceilings, arches, columns and stairs; new floor and boss-hall lines. New: `render3d/dungeon3d.js`, `node test/dungeon.mjs`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **No more black lines along small steps in the ground (3D):** a step's side now has the same ground as its top and takes light like a slope.
