@@ -564,6 +564,11 @@ function dkey(k, r, v) {
   k.R(28, 48, 2, 3, g); k.R(31, 47, 2, 3, lo);                                                 // teeth
   k.P(31, 42, '#FFFFFF'); k.P(30, 43, GLOW); k.P(32, 43, GLOW);                                 // glint
 }
+/** The way out of a boss's hall: a tall oval of violet light, brighter to the middle. */
+function portal(k) {
+  for (const [w, h, c] of [[11, 17, '#5a2fb0'], [9, 15, '#8a55e8'], [6, 11, '#b98cff'], [3, 7, '#e6d6ff']]) k.E(24, 38, w, h, c);
+  diamond(k, 24, 56, 11, 3, '#b98cff'); diamond(k, 24, 56, 6, 1, '#FFFFFF');
+}
 function trapPlate(k, r, v) {                     // deliberately subtle; drawn without the outline
   const seam = 'rgba(30,18,40,0.32)', hole = 'rgba(20,10,30,0.55)';
   for (let i = -6; i <= 6; i++) { const w = 6 - Math.abs(i); k.P(24 - 2 * w, 56 + i / 2 | 0, seam); }
@@ -582,7 +587,7 @@ const DRAWERS = {
   tree, bush, stump, dtree, btree, reed, pillar, cactus, pdoor, chest,
   ddoor0: ddoorJungle, ddoor1: ddoorSwamp, ddoor2: ddoorCastle, ddoor3: ddoorMountain, ddoor4: ddoorDesert, ddoor5: ddoorHell,
   dlock: (k, r, v) => dlockDoor(k, r, v, false), dopen: (k, r, v) => dlockDoor(k, r, v, true),
-  torch, dkey, trap: trapPlate, trapd: trapSpikes,
+  torch, portal, dkey, trap: trapPlate, trapd: trapSpikes,
   up: (k, r, v) => stairs(k, r, v, true), down: (k, r, v) => stairs(k, r, v, false),
 };
 

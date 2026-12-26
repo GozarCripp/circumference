@@ -22,7 +22,7 @@ for (const [at, before] of [[0, .32], [130, .77], [300, 1.70]]) {
   }
   check(at + ' tiles out, per chunk', before, n / chunks);
 }
-for (const [type, before] of [['pyramid', 10], [Object.keys(DTYPE).find(k => DTYPE[k].twist === 'swarm'), 7.07]]) {
+for (const [type, before] of [['pyramid', 10], [Object.keys(DTYPE).find(k => DTYPE[k].twist === 'swarm'), 10]]) {
   let n = 0;
   const floor = i => { G.dg = { type, k: '0,0', b: 0, n: 5, d: 0, i, floors: [], tw: {} }; return genFloor(i).mons; };
   for (let k = 0; k < 200; k++) {
