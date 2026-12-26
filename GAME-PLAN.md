@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Interface animation** (audit 6, 21, 25, 26, 36, 61): you watch the hero fall, then the words, then the button (hammering Hit cannot press it); new places come up out of the dark; panels fade and slide but give control back at once; the aiming dot fades and slides; picked-up things hop to the hero; new gear glints. New `test/panels.mjs`.
 - 2026-12-26 · `main` · **Published** auto-target, the new touch buttons and the real fire (owner's OK).
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Animation audit** (owner asked for every asset and action): `docs/audits/2026-12-26-animation.md`, 61 findings by group and size.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Real fire** (owner: the trap fire "just flickers at its full form"). New `render3d/fire3d.js` draws every flame in one go: noise rising through a tapering shape, coloured by heat, pulsing at about 1.5/sqrt(width) a second as real fires do. Traps are coal beds: they smoulder, gas or grease flares up now and then, the coals glow as a warning, the blast rises and dies away with smoke. Also torches, braziers, campfires (which now light the ground). Flames at the lens fade. When a trap burns you is unchanged. New `test/fire.mjs`.

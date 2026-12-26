@@ -3,7 +3,7 @@
 import { G, saveOpts } from '../core/state.js';
 import { on, emit } from '../core/bus.js';
 import { BIOMES, BESTIARY_TOTAL } from '../core/config.js';
-import { esc, el, css, tap, showPanel, hidePanel, panelOpen as domPanelOpen } from './dom.js';
+import { esc, el, css, tap, showPanel, hidePanel, veil, panelOpen as domPanelOpen } from './dom.js';
 import { BEAST, SHARKS, CREST, RARES, AIDESC } from '../data/bestiary.js';
 import { UNINSURED, EPITAPHS } from '../data/flavor.js';
 import { iconURL } from '../art/assets.js';
@@ -81,6 +81,9 @@ function injectCss() {
 #panel .pn-death .verdict { color: var(--sun); }
 #panel .pn-death .epi { color: var(--dim); font-style: italic; }
 #panel .pn-death .btn { min-height: 54px; font-size: 19px; margin-top: 6px; }
+#panel .pn-death { transition: opacity .6s; }
+#panel .pn-death:not(.told) { opacity: 0; }
+#panel .pn-death:not(.ask) .btn { visibility: hidden; }
 `);
 }
 
@@ -119,6 +122,8 @@ const ok = () => !!(G && G.P);
 export function initPanels() {
   if (inited) return; inited = true;
   injectCss();
+  on('floor', () => guard('veil', veil));
+  on('spell', d => guard('veil', () => { if (d && d.id === 'gate') veil(); }));
   on('death', d => guard('death', () => showDeath(d && d.by, d && d.claim)));
   on('hail', d => guard('hail', () => openDialog(d && d.npc)));
   // MULTIPLAYER client: the host answers a dialog choice with the next page
@@ -421,7 +426,9 @@ export function showDeath(by, claim) {
     const P = G.P;
     const steps = guard('dist', () => world.dist0()) ?? 0;
     const verdict = claim && claim.text ? claim.text : UNINSURED;
+    let shown = Infinity, last = -1e9, sure = false;             // a thumb still hammering Hit must not press "again"
     const born = button('Be born again', () => {
+      if (!sure) return;
       locked = false; hidePanel();
       guard('reborn', () => { if (G.room) emit('respawn', {}); else { save.wipeSave(); turn.newGame(); } });
     }, 'primary');
@@ -435,5 +442,12 @@ export function showDeath(by, claim) {
     ]);
     showPanel(node);
     locked = true;
+    // the fall is watched first, then the words (a tap now skips the wait), then the button
+    const p = node.parentNode; p.classList.add('dying');
+    const tell = () => { p.classList.remove('dying'); node.classList.add('told'); };
+    const ask = () => { if (shown < Infinity || !node.isConnected) return; tell(); node.classList.add('ask'); shown = performance.now(); };
+    node.addEventListener('pointerdown', () => { const t = performance.now(); sure = t >= shown + 600 && t - last > 350; last = t; }, true);
+    setTimeout(() => { if (!node.isConnected) return; tell(); p.onpointerup = ask; }, 2000);
+    setTimeout(ask, 3200);
   });
 }
