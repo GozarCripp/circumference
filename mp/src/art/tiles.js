@@ -652,8 +652,49 @@ function mfloor(v, X) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-const BUILDERS = { jwall, jfloor, swall, sfloor, cwall, cfloor, mwall, mfloor, grass, mud, stone, rubble, snow, ice, scree, sand, dune, pfloor, wall, rock, srock, pyr, pwall, water, bogw, deep };
-const LIQUID = { water: 1, bogw: 1, deep: 1 };
+// hellscape
+// ---------------------------------------------------------------------------------------------------------------
+const EMBER = ['#7A1E0C', '#C8320E', '#FF7A1E', '#FFC44A'];
+/** Dark plates of crust adrift on a bright melt; the seams between them breathe. */
+function lava(v, X, f) {
+  const { n } = X, L = [col('lava'), '#FF8A2A', '#FFC44A', '#FFE27A'];
+  const top = (gx, gy) => {
+    const x = mod(gx - f, 16), px = (x + ((gy >> 2) & 1) * 3) >> 2, plate = n(px & 3, gy >> 2, 2) < 0.42;
+    if (plate && ((x + ((gy >> 2) & 1) * 3) & 3) < 3 && (gy & 3) < 3) return n(x, gy, 3) < 0.25 ? '#6A1C12' : '#3A1614';
+    const h = n(x >> 2, gy >> 1, 4) * 0.7 + n(x, gy, 5) * 0.3;
+    return h > 0.86 ? L[3] : h > 0.68 ? L[2] : h > 0.4 ? L[1] : L[0];
+  };
+  return spec(X, top, (dx, dep) => (dep === 0 ? L[2] : mix(L[0], '#5A140A', Math.min(1, dep / 14))));
+}
+function ash(v, X) {
+  const s = ramp(col('ash')), { r, n } = X;
+  for (let i = 0; i < 1 + (v & 1); i++) blob(X, 2 + r.int(12), 2 + r.int(12), 2, () => sh(s[2], 1));
+  if (v === 3) X.cell(3 + r.int(10), 3 + r.int(10), EMBER[2]);
+  const top = (gx, gy) => { const t = n(gx, gy, 2); return t < 0.12 ? s[1] : t > 0.9 ? s[3] : s[2]; };
+  return spec(X, top, (dx, dep) => (dep === 0 ? s[3] : n(dx, dep >> 1, 5) < 0.2 ? s[1] : s[2]));
+}
+/** Cooled lava: smooth black folds with a few seams still red. */
+function crust(v, X) {
+  const s = ramp(col('crust')), { r, n } = X;
+  for (let i = 0; i < 2 + (v & 1); i++) crack(X, r.int(8), r.int(14), 5 + r.int(5), i ? EMBER[0] : EMBER[1], 1, r() < 0.5 ? 1 : -1);
+  const top = (gx, gy) => { const w = Math.sin((gx + gy * 0.6) * 0.9 + n(gx >> 2, gy >> 2, 2) * 5); return w > 0.75 ? s[3] : w < -0.7 ? s[1] : s[2]; };
+  return spec(X, top, (dx, dep) => (dep === 0 ? s[3] : n(dx, dep >> 1, 5) < 0.2 ? s[1] : s[2]));
+}
+/** Burnt rock in columns: rounded shafts side by side, lit down their left edge, embers in the joints at the foot. */
+function basalt(v, X) {
+  const base = mix(col('basalt'), '#5A4A50', 0.3), s = ramp(base), S = rockLike(v, X, base), { n } = X;
+  const side = (dx, dep) => { const x = (dx + v) & 7, t = n((dx + v) >> 3, 0, 5) * 3 | 0; if (x === 7) return dep > 12 && n(dx, dep >> 1, 6) < 0.3 ? EMBER[1] : s[0]; return dep < t ? null : x < 2 ? s[3] : x < 5 ? s[2] : s[1]; };
+  S.left = (dx, dep) => { const c = side(dx, dep) || s[2]; return EMBER.includes(c) ? c : sh(c, -1); };
+  S.right = (dx, dep) => { const c = side(dx, dep) || s[2]; return EMBER.includes(c) ? c : sh(c, -2); };
+  return S;
+}
+function crag(v, X) { return rockLike(v, X, col('crag')); }
+function hwall(v, X) { return rockLike(v, X, mix(col('hwall'), '#6A4A48', 0.35)); }
+function hfloor(v, X) { return slabFloor(v, X, col('hfloor')); }
+
+// ---------------------------------------------------------------------------------------------------------------
+const BUILDERS = { lava, ash, crust, basalt, crag, hwall, hfloor, jwall, jfloor, swall, sfloor, cwall, cfloor, mwall, mfloor, grass, mud, stone, rubble, snow, ice, scree, sand, dune, pfloor, wall, rock, srock, pyr, pwall, water, bogw, deep };
+const LIQUID = { water: 1, bogw: 1, deep: 1, lava: 1 };
 
 /** Build the block sprite for a terrain key. variant 0..3.
  *  Returns a Sprite: 32 px wide frames, TILE_SPRITE_H tall, anchor (16, 8), frames = 1 (LIQUID_FRAMES for liquids).

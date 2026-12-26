@@ -188,7 +188,7 @@ export function drawLighting(ctx, view) {
           if (!dg) { const c = nz(x / 6 + now / 9000, y / 6 + now / 14000); f *= 1 - .3 * inf.light * smooth((c - .52) / .2); }   // cloud shadows
           field[o] = tr * f; field[o + 1] = tg * f; field[o + 2] = tb * f; field[o + 3] = 1; known[o >> 2] = 1;
           const t = terr(x, y);
-          if (t && t.glow > 0) addLight(x + 0.5, y + 0.5, t.glow, 0.8 * dayK, GLOW_COL, 4);
+          if (t && t.glow > 0 && !(t.hot && (x + 2 * y) % 5)) addLight(x + 0.5, y + 0.5, t.glow, 0.8 * dayK, GLOW_COL, 4);
         } else if (isSeen(x, y)) {
           field[o] = REMEMBER[0] * remK; field[o + 1] = REMEMBER[1] * remK; field[o + 2] = REMEMBER[2] * remK; field[o + 3] = 0; known[o >> 2] = 1;
         } else {

@@ -20,8 +20,8 @@ const KIND = {
   wolf: S({ sz: 1, col: '#7a8294', belly: '#d8dce8', hunt: 1, night: 1, ear: 1, tail: 1, herd: 2, spd: 4.9 }), lizard: S({ sz: .42, col: '#c98a3a', belly: '#e8c880', tail: 1.6, flat: 1, spd: 3.6 }),
   gazelle: S({ sz: 1.05, col: '#d9a45a', belly: '#fff', herd: 5, horn: '#3a2a22', spd: 5 }), jackal: S({ sz: .8, col: '#b8863c', belly: '#ecd9a8', hunt: 1, night: 1, ear: 1, tail: 1, spd: 4.8 }),
 };
-const HOME = [['deer', 'deer', 'rabbit', 'rabbit', 'jaguar'], ['frog', 'frog', 'boar', 'croc', 'rabbit'], ['rabbit', 'rabbit', 'rat', 'deer', 'fox'], ['goat', 'goat', 'hare', 'hare', 'wolf'], ['gazelle', 'gazelle', 'lizard', 'lizard', 'jackal']];
-const BIRD = ['#ff5a3c', '#2b2440', '#8c8c9c', '#ffffff', '#c98a3a'];
+const HOME = [['deer', 'deer', 'rabbit', 'rabbit', 'jaguar'], ['frog', 'frog', 'boar', 'croc', 'rabbit'], ['rabbit', 'rabbit', 'rat', 'deer', 'fox'], ['goat', 'goat', 'hare', 'hare', 'wolf'], ['gazelle', 'gazelle', 'lizard', 'lizard', 'jackal'], ['lizard']];
+const BIRD = ['#ff5a3c', '#2b2440', '#8c8c9c', '#ffffff', '#c98a3a', '#2a2024'];
 const TARGET = 16, FAR = 27, CAP = 900;
 const rnd = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 let mesh = null, n = 0, zoo = [], birds = [], flies = [], fish = null, layer = '', nextSpawn = 0, alarm = 0, amount = 1;
@@ -154,7 +154,7 @@ function flock(dt, night, now) {
 }
 const WING = ['#ff7ac8', '#ffd23f', '#8fd3ff', '#ffffff', '#ff9a3c'];
 function flutter(dt, night, now) {                                 // butterflies by day, bats and moths by night or underground
-  const want = Math.round((G.dg ? 5 : night ? 4 : 9) * amount);
+  const want = Math.round((G.dg ? 5 : night ? 4 : biome(Math.round(hero.x), Math.round(hero.y)) === 5 ? 0 : 9) * amount);
   while (flies.length < want) flies.push({ x: hero.x + rnd(-8, 8), y: hero.y + rnd(-8, 8), ph: rnd(0, 99), col: WING[Math.floor(rnd(0, 5))] });
   flies.length = Math.min(flies.length, want);
   for (const f of flies) {
@@ -166,7 +166,7 @@ function flutter(dt, night, now) {                                 // butterflie
   }
 }
 function leap(dt) {
-  if (!fish) { if (Math.random() < dt * .6) { const x = Math.round(hero.x + rnd(-10, 10)), y = Math.round(hero.y + rnd(-10, 10)); if (terr(x, y).kind === 'liquid') fish = { x, y, a: rnd(0, 6.28), t: 0 }; } return; }
+  if (!fish) { if (Math.random() < dt * .6) { const x = Math.round(hero.x + rnd(-10, 10)), y = Math.round(hero.y + rnd(-10, 10)); if (terr(x, y).kind === 'liquid' && !terr(x, y).hot) fish = { x, y, a: rnd(0, 6.28), t: 0 }; } return; }
   fish.t += dt * 1.5; if (fish.t > 1) { fish = null; return; }
   at(fish.x - Math.sin(fish.a) * fish.t, fish.y - Math.cos(fish.a) * fish.t, -.3 + 3.2 * fish.t * (1 - fish.t), fish.a, 1 - 2 * fish.t, .8); part(0, 0, 0, .1, .16, .4, '#9fd0e8'); part(0, 0, .26, .04, .2, .12, '#ffffff');
 }

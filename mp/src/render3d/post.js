@@ -11,14 +11,15 @@ const bright = mk('void main(){ vec3 c = texture2D(t, v).rgb; float l = max(c.r,
 const blur = mk('uniform vec2 d; void main(){ vec3 c = texture2D(t, v).rgb * .227; c += (texture2D(t, v + d * 1.385).rgb + texture2D(t, v - d * 1.385).rgb) * .316; c += (texture2D(t, v + d * 3.231).rgb + texture2D(t, v - d * 3.231).rgb) * .0703; gl_FragColor = vec4(c, 1.); }', { d: { value: new THREE.Vector2() } });
 const copy = mk('uniform highp sampler2D dep; uniform vec2 nf; void main(){ float z = texture2D(dep, v).r * 2. - 1.; gl_FragColor = vec4(texture2D(t, v).rgb, 2. * nf.x * nf.y / (nf.y + nf.x - z * (nf.y - nf.x))); }', { dep: { value: null }, nf: { value: new THREE.Vector2(.08, 140) } });
 const shaft = mk('uniform vec2 sun; void main(){ vec2 d = (sun - v) / 18., p = v; float s = 0., w = 1.; for (int i = 0; i < 18; i++) { p += d; vec4 q = texture2D(t, p); s += step(100., q.a) * w * step(0., p.y) * step(p.y, 1.) * step(0., p.x) * step(p.x, 1.); w *= .93; } gl_FragColor = vec4(vec3(s / 10.4), 1.); }', { sun: { value: new THREE.Vector2() } });
-const grade = mk(`uniform sampler2D b1, b2, ray; uniform vec3 shadow, light, rayCol; uniform vec2 px; uniform float hurt;
+const grade = mk(`uniform sampler2D b1, b2, ray; uniform vec3 shadow, light, rayCol; uniform vec2 px; uniform float hurt, haze, time;
 float lum(vec3 c){ return dot(c, vec3(.3, .59, .11)); }
 vec3 smooth_(vec2 u){                                                                                 // soften stair-steps along edges (FXAA)
   vec3 m = texture2D(t, u).rgb, a = texture2D(t, u + px * vec2(-.7, -.7)).rgb, b = texture2D(t, u + px * vec2(.7, -.7)).rgb, c = texture2D(t, u + px * vec2(-.7, .7)).rgb, d = texture2D(t, u + px * vec2(.7, .7)).rgb;
   float la = lum(a), lb = lum(b), lc = lum(c), ld = lum(d), lo = min(min(la, lb), min(lc, ld)), hi = max(max(la, lb), max(lc, ld)); if (hi - lo < .06 * (hi + .15)) return m;
   vec2 g = vec2(-((la + lb) - (lc + ld)), (la + lc) - (lb + ld)); g = clamp(g / (min(abs(g.x), abs(g.y)) + .1 * (hi + .05)), -4., 4.) * px;
   return mix(m, .5 * (texture2D(t, u - g * .17).rgb + texture2D(t, u + g * .17).rgb), .85); }
-void main(){ vec3 c = smooth_(v) + rayCol * texture2D(ray, v).r + texture2D(b1, v).rgb * .55 + texture2D(b2, v).rgb * .6;
+void main(){ vec2 s = v + haze * vec2(.0017 * sin(v.y * 95. + time * 3.1 + sin(v.x * 23.)), .0011 * sin(v.x * 60. + time * 2.3));   // hot air
+  vec3 c = smooth_(s) + rayCol * texture2D(ray, s).r + texture2D(b1, s).rgb * .55 + texture2D(b2, s).rgb * .6;
   c = (c * (2.51 * c * .8 + .03)) / (c * (2.43 * c * .8 + .59) + .14) * 1.12;                       // filmic curve: bright things roll off instead of clipping
   float l = dot(c, vec3(.3, .59, .11));
   c = mix(vec3(l), c, 1.18); c *= mix(shadow, light, smoothstep(.0, .6, l));                          // split toning: cool shadows, warm lights
@@ -26,8 +27,9 @@ void main(){ vec3 c = smooth_(v) + rayCol * texture2D(ray, v).r + texture2D(b1, 
   c *= mix(.62, 1., vg); c = mix(c, vec3(.55, .02, .08), hurt * (1. - vg));
   gl_FragColor = vec4(c, 1.);
   #include <colorspace_fragment>
-}`, { b1: { value: null }, b2: { value: null }, shadow: { value: new THREE.Color() }, light: { value: new THREE.Color() }, hurt: { value: 0 }, ray: { value: null }, rayCol: { value: new THREE.Color() }, px: { value: new THREE.Vector2() } });
+}`, { b1: { value: null }, b2: { value: null }, shadow: { value: new THREE.Color() }, light: { value: new THREE.Color() }, hurt: { value: 0 }, haze: { value: 0 }, time: U.uTime, ray: { value: null }, rayCol: { value: new THREE.Color() }, px: { value: new THREE.Vector2() } });
 let main = null, back = null, rays = null, a = [], b = [], w = 0, h = 0;
+const EMBER = new THREE.Color(1.06, .9, .88), STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SUN = new THREE.Vector3(), LOOK = new THREE.Vector3();
 const rt = (x, y, depth) => new THREE.WebGLRenderTarget(Math.max(1, x | 0), Math.max(1, y | 0), { type: THREE.HalfFloatType, depthBuffer: depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 export function sizePost(gl) {
@@ -36,7 +38,7 @@ export function sizePost(gl) {
   main = rt(w, h, true); main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); back = rt(w / 2, h / 2); rays = rt(w / 6, h / 6); a = [rt(w / 4, h / 4), rt(w / 4, h / 4)]; b = [rt(w / 12, h / 12), rt(w / 12, h / 12)];
 }
 function pass(gl, mat, from, to) { mat.uniforms.t.value = from; quad.material = mat; gl.setRenderTarget(to); gl.render(sc, cam); }
-export function renderPost(gl, scene, camera, night, hurt) {
+export function renderPost(gl, scene, camera, night, hurt, haze, hell) {
   sizePost(gl);
   const g = grade.uniforms;
   camera.layers.set(0); gl.setRenderTarget(main); gl.render(scene, camera);
@@ -51,7 +53,7 @@ export function renderPost(gl, scene, camera, night, hurt) {
   pass(gl, bright, main.texture, a[0]);
   let src = a[0];
   for (const r of [a, b]) { const tw = r[0].width, th = r[0].height; blur.uniforms.d.value.set(1 / tw, 0); pass(gl, blur, src.texture, r[1]); blur.uniforms.d.value.set(0, 1 / th); pass(gl, blur, r[1].texture, r[0]); src = r[0]; }
-  const u = grade.uniforms; u.b1.value = a[0].texture; u.b2.value = b[0].texture; u.hurt.value = hurt;
-  u.shadow.value.setRGB(.9 - .1 * night, .95, 1.1 + .1 * night); u.light.value.setRGB(1.05, 1.01, .94);
+  const u = grade.uniforms; u.b1.value = a[0].texture; u.b2.value = b[0].texture; u.hurt.value = hurt; u.haze.value = STILL ? 0 : haze;
+  u.shadow.value.setRGB(.9 - .1 * night, .95, 1.1 + .1 * night); u.light.value.setRGB(1.05, 1.01, .94); u.shadow.value.lerp(EMBER, hell);
   pass(gl, grade, main.texture, null);
 }
