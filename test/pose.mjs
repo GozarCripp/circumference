@@ -11,6 +11,7 @@ for (const pot of POTS) { mark('potion', { pot, by: 'drink' }); assert.deepEqual
 mark('potion', { pot: 'poison', by: 'throw', to: { x: 5, y: 9 } }); assert.equal(said().k, 'throw'); assert.ok(Math.abs(Math.cos(t.pose.a) + 1) < 1e-9, 'facing the one it is for');
 const { SPELLS } = await import('../mp/src/game/spells.js'), { CASTS } = await import('../mp/src/render3d/blows.js');
 for (const id in SPELLS) if (id !== 'feign') { mark('spell', { id }); assert.equal(CAST[said().arg], id, 'friends see which spell'); assert.ok(CASTS[id], id); }
+mark('spell', { id: 'bolt', to: { x: 9, y: 5 } }); assert.ok(Math.abs(Math.sin(t.pose.a) + 1) < 1e-9, 'facing the one it is cast at');
 const d = t.pose.d; mark('spell', { id: 'feign' }); mark('camp', null); mark('potion', { pot: 'heal', by: 'appraise' }); assert.equal(t.pose.d, d);
 for (let i = 0, was = -1; i < 600; i++) { deed(t, 'work', 1); assert.ok(t.pose.d !== was && t.pose.d < 65536 && said().k === 'work' && said().arg === 1); was = t.pose.d; }
 assert.equal(packPose(t).q, undefined); t.auto = { kind: 'rest' }; assert.equal(packPose(t).q, 1); assert.equal(t.pose.q, undefined); t.auto = null;

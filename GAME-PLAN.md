@@ -197,6 +197,8 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `main` · **Published: the known gaps closed** (owner: "of course send it").
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The known gaps closed** (owner: "Fix up those other unknown gaps"): friends' spells and bottles are seen in the air; a friend walks into and out of dungeons and stairs, or goes in a flash by magic (`view3d.js`: `portal`, `goOut`, `theirMagic`); rain and snow stay out from under treetops but for drips (`weather3d.js`: `leaves`); bosses roar aloud (`audio/ambient.js`: `roar`).
 - 2026-12-26 · `main` · **Published: all 61 animation upgrades** (owner: "Yes publish"). Undo: revert the merge commit on `main`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Co-op friends and doorways** (audit 57, rest of 25): friends now show backstep, drink, throw, each spell's gesture, chop, charge, camp, sit and flinches (`game/pose.js`: a few optional numbers, checked on arrival, old versions still work together); chests open for the whole floor; the hero walks in and out of doorways and stairs (`render3d/passage.js`) without holding the controls. New `test/pose.mjs`. All 61 audit items done.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **People and plants** (audit 10, 27): people turn to you like paper, greet, nod and gesture while you talk, look about when alone, shy from monsters (`render3d/people3d.js`, `test/people.mjs`; the art is unchanged); trees and bushes dissolve in and out instead of popping; grass tapers away at its edge, planted 3 tiles further out so there is no less of it.

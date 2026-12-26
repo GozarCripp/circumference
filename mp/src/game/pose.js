@@ -24,7 +24,7 @@ export function mark(ev, e) {
   if (ev === 'hurt') { const by = e.by; if (by && Number.isFinite(by.x) && (by.x !== P.x || by.y !== P.y)) { const p = poseOf(t); p.h = next(p.h, 6) | Math.round(Math.atan2(P.x - by.x, P.y - by.y) / TAU * 64) & 63; } }
   else if (ev === 'potion' && e.by === 'drink') deed(t, 'drink', POTS.indexOf(e.pot));
   else if (ev === 'potion' && e.by === 'throw') { turn(e.to); deed(t, 'throw', POTS.indexOf(e.pot)); }
-  else if (ev === 'spell' && e.id !== 'feign') deed(t, 'cast', Math.max(0, CAST.indexOf(e.id)));
+  else if (ev === 'spell' && e.id !== 'feign') { turn(e.to); deed(t, 'cast', Math.max(0, CAST.indexOf(e.id))); }
   else if (ev === 'work') { turn(e); deed(t, 'work', e.left ? 1 : 0); }
   else if (ev === 'camp') { turn(e); deed(t, 'camp'); }
   else if (ev === 'auto' && e.auto && e.auto.kind === 'rest') turn(P.camp);

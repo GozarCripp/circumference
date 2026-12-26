@@ -4,7 +4,7 @@
 // Fairness: the haze never starts nearer than it does on a fair day, so whatever is close enough to hurt you stays clear.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { G } from '../core/state.js';
-import { biome, h2 } from '../world/world.js';
+import { biome, h2, terr } from '../world/world.js';
 import { STILL } from '../render/fx.js';
 import { thunder } from '../audio/ambient.js';
 import { U } from './mats.js';
@@ -39,7 +39,7 @@ export const W = { kind: 'rain', k: 0, flash: 0, wet: 0, hiss: 0, howl: 0, dim: 
 // ---- the one draw call -------------------------------------------------------------------------------------------------------
 const SPLASH = 140, LIFE = .38, COUNT = { high: 2600, medium: 1600, low: 1200 };       // splashes come first in the buffer, then what flies
 const VERT = `attribute float part; attribute vec4 spot;
-uniform vec3 cam, run, vel, big; uniform vec2 uHero, size; uniform float uTime, uCurve, swirl, rnd, low, ground, k; varying vec2 v; varying float a, vPart, vS, vZ;
+uniform vec3 cam, run, vel, big; uniform vec2 uHero, size; uniform sampler2D roof; uniform float uTime, uCurve, swirl, rnd, low, ground, k; varying vec2 v; varying float a, vPart, vS, vZ;
 void main(){ v = position.xy; vPart = part; vS = spot.w; vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]), p; a = 0.; vZ = 1.;
   if (part < 1.5) {
     float l = (uTime - spot.w) / ${LIFE}; p = spot.xyz; vec2 d = p.xz - uHero; p.y += .025 - uCurve * dot(d, d); vS = l;
@@ -50,7 +50,8 @@ void main(){ v = position.xy; vPart = part; vS = spot.w; vec3 right = vec3(viewM
     q = mod(q - cam + B * .5, B) - B * .5 + cam;
     if (low > 0.) q.y = ground - .1 + spot.y * spot.y * low;
     float d = distance(q, cam), on = smoothstep(0., .12, k * 1.12 - fract(spot.w * 37.)); a = on * (1. - smoothstep(4.5, 7.5, d));
-    if (part < 2.5) { a *= smoothstep(.9, 2.6, d); vec2 s = vec2(size.x, max(size.y, d * .0013)); vec3 w = normalize(vel);
+    if (part < 2.5) { a *= smoothstep(.9, 2.6, d); if (low == 0. && q.y < ground + 2.4) a *= 1. - .92 * smoothstep(.3, .6, texture2D(roof, (q.xz + .5) / 32.).r);      // dry under the trees, but for what drips through
+       vec2 s = vec2(size.x, max(size.y, d * .0013)); vec3 w = normalize(vel);
       p = q + (rnd > .5 ? right * v.x * s.y + up * v.y * s.x * (.5 + .5 * cos(uTime * 3. + spot.w * 90.) * step(size.y, size.x - .001)) : normalize(cross(w, q - cam) + 1e-4) * v.x * s.y + w * v.y * s.x); }
     else { a *= smoothstep(2.6, 4.6, d) * big.z; p = q + right * v.x * big.x * .5 + vec3(0., 1., 0.) * v.y * big.y * .5; } }                              // a bank of it never hangs between you and the hero
   vec4 m = viewMatrix * vec4(p, 1.); vZ = -m.z; gl_Position = a > .003 ? projectionMatrix * m : vec4(0., 0., 2., 1.); }`;
@@ -67,6 +68,14 @@ void main(){ float o = a, r = length(v);
   #include <colorspace_fragment>
 }`;
 let mesh = null, u = null, next = 0, due = 0, was = 0, turnWas = -1, struck = -1e9, far = 0, boom = 0, warm = 3;
+// leaves overhead: a square of tiles that wraps round, 1 under a crown and less beside it
+const ROOF = new THREE.DataTexture(new Uint8Array(1024), 32, 32, THREE.RedFormat), cell = (x, y) => (y & 31) * 32 + (x & 31); let roofAt = '';
+ROOF.wrapS = ROOF.wrapT = THREE.RepeatWrapping; ROOF.magFilter = ROOF.minFilter = THREE.LinearFilter;
+export function leaves(cx, cy, roof = ROOF.image.data) {
+  roof.fill(0);
+  for (let y = -11; y <= 11; y++) for (let x = -11; x <= 11; x++) if (terr(cx + x, cy + y).key === 'tree') for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = cell(cx + x + i, cy + y + j); roof[c] = Math.max(roof[c], [255, 170, 80][Math.abs(i) + Math.abs(j)]); }
+  return roof;
+}
 const RANGE = { start: 0, count: SPLASH * 4 }, TINT = new THREE.Color(), HERE = {};
 export function initWeather(scene) {
   const N = SPLASH + COUNT.high, spot = Float32Array.from({ length: N * 4 }, Math.random), part = Float32Array.from({ length: N }, (_, i) => (i < SPLASH ? i % 2 : (i - SPLASH) % 24 ? 2 : 3));
@@ -74,7 +83,7 @@ export function initWeather(scene) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   g.setAttribute('part', new THREE.InstancedBufferAttribute(part, 1)); g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4).setUsage(THREE.DynamicDrawUsage));
   const f = value => ({ value }), v3 = () => f(new THREE.Vector3());
-  u = { cam: v3(), run: v3(), vel: v3(), big: v3(), size: f(new THREE.Vector2()), col: f(new THREE.Color()), swirl: f(0), rnd: f(0), low: f(0), ground: f(0), k: f(0), op: f(0), uTime: U.uTime, uHero: U.uHero, uCurve: U.uCurve, uBack: U.uBack, uRes: U.uRes, uRefr: U.uRefr };
+  u = { roof: f(ROOF), cam: v3(), run: v3(), vel: v3(), big: v3(), size: f(new THREE.Vector2()), col: f(new THREE.Color()), swirl: f(0), rnd: f(0), low: f(0), ground: f(0), k: f(0), op: f(0), uTime: U.uTime, uHero: U.uHero, uCurve: U.uCurve, uBack: U.uBack, uRes: U.uRes, uRefr: U.uRefr };
   mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   mesh.frustumCulled = false; mesh.renderOrder = 4; mesh.layers.set(WATER_LAYER); mesh.visible = false; scene.add(mesh);          // with the water, or the water would paint over it
 }
@@ -99,10 +108,11 @@ export function updateWeather(now, camera, z, yaw, night, tier) {
   u.vel.value.set(wind, -K.fall, .15 * wind); u.run.value.addScaledVector(u.vel.value, dt); u.cam.value.copy(C); u.big.value.set(...K.big); u.size.value.set(...K.size);
   u.col.value.set(K.col).multiplyScalar(.95 - .72 * night + .5 * W.flash); u.swirl.value = K.swirl; u.rnd.value = K.round; u.low.value = K.low; u.ground.value = z; u.k.value = k; u.op.value = K.a;
   mesh.geometry.instanceCount = SPLASH + COUNT[tier];
+  const X0 = Math.round(C.x), Y0 = Math.round(C.z), here = X0 + ',' + Y0 + ',' + (T >> 2); if (here !== roofAt) { roofAt = here; leaves(X0, Y0); ROOF.needsUpdate = true; }
   // a few drops that land where you look, on the real height of the ground
   due = Math.min(12, due + SPLASH * (tier === 'low' ? .4 : 1) / LIFE * K.splash * k * dt); if (due < 1) return;
   const at = mesh.geometry.attributes.spot;
-  for (; due >= 1; due--) { const a = yaw + (Math.random() - .5) * 1.9, d = 1.2 + 8 * Math.sqrt(Math.random()), X = C.x - Math.sin(a) * d, Y = C.z - Math.cos(a) * d; at.setXYZW(next, X, Math.max(-.05, standY(Math.round(X), Math.round(Y))), Y, t); next = (next + 1) % SPLASH; }
+  for (; due >= 1; due--) { const a = yaw + (Math.random() - .5) * 1.9, d = 1.2 + 8 * Math.sqrt(Math.random()), X = C.x - Math.sin(a) * d, Y = C.z - Math.cos(a) * d; if (ROOF.image.data[cell(Math.round(X), Math.round(Y))] > 128 && Math.random() < .9) continue; at.setXYZW(next, X, Math.max(-.05, standY(Math.round(X), Math.round(Y))), Y, t); next = (next + 1) % SPLASH; }
   at.updateRanges.push(RANGE); at.needsUpdate = true;
 }
 /** The day under this weather: greyer, dimmer, closer; and lit for a moment by lightning. */

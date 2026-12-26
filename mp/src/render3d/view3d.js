@@ -13,7 +13,7 @@ import { shown, leapTo } from '../game/monsters.js';
 import { enemyById } from '../data/bestiary.js';
 import { con, theName } from '../game/combat.js';
 import { isVis, isDeep, biome, climbable, los } from '../world/world.js';
-import { WS, dayInfo } from '../core/config.js';
+import { WS, NUKE_R, dayInfo } from '../core/config.js';
 import { WK } from '../core/util.js';
 import { panelOpen, veil } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
@@ -44,7 +44,7 @@ import { initSparks, updateSparks, clearSparks, spells } from './sparks3d.js';
 import { initWeather, updateWeather, weatherLight, W } from './weather3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
 export { touchStick, padsDim } from './hud3.js';
-import { initAmbient, updateAmbient } from '../audio/ambient.js';
+import { initAmbient, updateAmbient, roar } from '../audio/ambient.js';
 import { climbMove, climbAt } from './climb3d.js';
 import * as control from './control.js';
 import { floatAt } from './rod3d.js';
@@ -125,6 +125,7 @@ export function init(canvas2d) {
 /** Where whoever stands on (x, y) is drawn, for the spells: [x, y, ground, facing]. No tile: the hero. */
 function whereAt(x, y) {
   if (x === undefined || (x === G.P.x && y === G.P.y && Math.hypot(c.x - x, c.y - y) < 1.5)) return [c.x, c.y, camZ, c.face];
+  for (const [h, o] of others) if (h.x === x && h.y === y) return [o.x, o.y, o.z, o.face];
   const m = G.mons.find(q => q.x === x && q.y === y), r = m && disp.get(m); return [r ? r.x : x, r ? r.y : y, (r && r.zz) || standY(Math.round(x), Math.round(y)), 0];
 }
 function dot() { const k = document.createElement('canvas'); k.width = k.height = 9; const g = k.getContext('2d'); g.fillStyle = '#2a0a3a'; g.fillRect(2, 2, 5, 5); g.fillRect(3, 1, 3, 7); g.fillRect(1, 3, 7, 3); g.fillStyle = '#fff'; g.fillRect(3, 3, 3, 3); return k; }
@@ -340,7 +341,7 @@ function creatures(now, dt) {
     r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * (1 - Math.exp(-dt / 70));
     r.stag = down ? r.stag || T : 0; r.stun += ((q.stun > 0 || down ? 1 : 0) - r.stun) * fade; r.mez += ((q.mez === true || q.mez > 0 ? 1 : 0) - r.mez) * fade; r.root += ((q.root > 0 ? 1 : 0) - r.root) * fade;
     if (q.awake && !r.wake && !r.note) r.note = T + 120; r.wake = !!q.awake;
-    if (q.boss && q.awake && !r.roared && r.a > .5 && near(q, 12)) { r.roared = true; r.note = T; }
+    if (q.boss && q.awake && !r.roared && r.a > .5 && near(q, 12)) { r.roared = true; r.note = T; roar(q.x, q.y, sc, .35); }
 
     // the pose: what it is doing, eased, so nothing starts or ends in one frame
     const p = rest(NEW); let glow = flashOf(q) * 1.4, k = 0;
@@ -441,8 +442,11 @@ function myShot() {
 }
 /** Another hero's: at whoever stands nearest the way they face. */
 function theirShot(h, o, face, ms) {
+  loose(h.wep, o.x, o.y, o.z, face, Math.max(90, ms), null, aimed(h, face));
+}
+function aimed(h, face) {
   let best = null, b = 6.5; for (const m of G.mons) { const d = Math.hypot(m.x - h.x, m.y - h.y), a = Math.atan2(h.x - m.x, h.y - m.y) - face; if (d < b && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < .4) { b = d; best = m; } }
-  loose(h.wep, o.x, o.y, o.z, face, Math.max(90, ms), null, best);
+  return best;
 }
 
 // ---- heroes ---------------------------------------------------------------------------------------------------------
@@ -460,13 +464,15 @@ function heroes(now, dt) {
     if (h === G.P || !h.seat || layer(h) !== key || !near(h, 32)) continue;
     seen.add(h);
     const p = h.seat.pose || NO_POSE;
-    let o = others.get(h); if (!o) others.set(h, o = { fig: makeHero(scene), x: h.x, y: h.y, z: standY(h.x, h.y), face: p.a, r: p.r, s: p.s, d: p.d | 0, h: p.h | 0, act: null });          // what they did before you saw them is over
+    let o = others.get(h); const from = !o && key === placeWas && portal(h.x, h.y, 0);
+    if (!o) others.set(h, o = { fig: makeHero(scene), x: h.x, y: h.y, z: standY(h.x, h.y), face: p.a, r: p.r, s: p.s, d: p.d | 0, h: p.h | 0, act: null });          // what they did before you saw them is over
+    if (from) { o.x += from.s[0] * .9; o.y += from.s[1] * .9; }                      // they step out of the door they came by
     const blow = p.h | 0, dd = p.d | 0; if (h.hp < o.hp || blow !== o.h) o.hit = { a: blow !== o.h ? readHit(blow) : o.face, n: Math.max(.05, (o.hp - h.hp) / h.max || 0), t: 0 }; else if (o.hit) o.hit.t += dt; o.hp = h.hp; o.h = blow;
     if (climber(h, o, dt)) { o.d = dd; o.r = p.r; o.s = p.s; continue; }
     const d = Math.hypot(h.x - o.x, h.y - o.y);
-    if (d > 4) { o.x = h.x; o.y = h.y; }
+    const was = { x: o.x, y: o.y }; if (d > 4) { o.x = h.x; o.y = h.y; }
     const k = Math.min(1, Math.max(3.5, d * 4.5) * dt / 1000 / (d || 1)), mx = (h.x - o.x) * k, my = (h.y - o.y) * k; o.x += mx; o.y += my;
-    const did = dd !== o.d ? theirDeed(h, o, dd) : ''; o.d = dd;
+    const did = dd !== o.d ? theirDeed(h, o, dd, was) : ''; o.d = dd;
     if (p.r !== o.r) { o.r = p.r; if (did !== 'back') o.act = { k: 'roll', t: 0, dur: rollMs(ROLLS[loadTier(h)]) }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, code: p.m || 0, big: mv.big, full: p.m === 11 }; if (mv.style === 'shot') theirShot(h, o, p.a, mv.ms * mv.hit * .28); }
     if (o.act && (o.act.held ? (o.act.ch += dt) > CHARGE.max + 900 : (o.act.t += dt) > o.act.dur || (o.act.k === 'camp' && d > .3))) o.act = null;
     const u = h.seat.auto, line = u && u.kind === 'fish' ? u : null; if (!line) o.fish = null; else if (!o.fish || o.fish.x !== line.x || o.fish.y !== line.y) o.fish = { k: 'fish', t: 0, bite: 0, x: line.x, y: line.y, to: floatAt(h.x, h.y, line.x, line.y), sink: 0 };
@@ -475,17 +481,47 @@ function heroes(now, dt) {
     const wet = isDeep(h.x, h.y); o.z += ((wet ? -.45 : standY(h.x, h.y)) - o.z) * (1 - Math.exp(-dt / 80));
     o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: Math.hypot(mx, my) / (dt / 1000), act: o.act || o.fish, swim: wet, wade: wades(o.x, o.y), sit: p.q || (!!h.seat.auto && h.seat.auto.kind === 'rest'), dead: h.seat.over || h.seat.collapsed, hit: o.hit }, dt);
   }
-  for (const [h, o] of others) if (!seen.has(h)) { o.fig.dispose(); others.delete(h); }
+  for (const [h, o] of others) if (!seen.has(h)) {
+    others.delete(h); const here = key === placeWas && [...G.players.values()].includes(h), away = layer(h) !== key || Math.hypot(h.x - o.x, h.y - o.y) > 40, to = here && away && portal(o.x, o.y, 2);
+    if (to) leaving.push(Object.assign(o, { h, to, t: 0 })); else { if (here && away) spells.tele({ x: o.x, y: o.y }); o.fig.dispose(); }
+  }
+  for (let i = leaving.length; i--;) { const o = leaving[i]; if (key !== placeWas || !goOut(o, dt)) { o.fig.dispose(); leaving.splice(i, 1); } }
+  placeWas = key;
 }
 
+// ---- friends who come and go: through a door or on the stairs they walk, by magic they are gone in a flash
+const leaving = []; let placeWas = '';
+/** The doorway or stairs on the tile at (x, y), or up to `r` beside it: { x, y, s: the way in }. */
+function portal(x, y, r) {
+  let best = null, b = 9; x = Math.round(x); y = Math.round(y);
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const X = x + i, Y = y + j, s = G.dg ? stairSide(G.dg.floors[G.dg.i].map, X, Y) : /door/.test(terr(X, Y).key) ? [0, -1, 0] : null, d = Math.abs(i) + Math.abs(j); if (s && d < b) { b = d; best = { x: X, y: Y, s }; } }
+  return best;
+}
+/** One frame of walking to the door and on into it. False: they are through. */
+function goOut(o, dt) {
+  const { x, y, s } = o.to, at = Math.hypot(x - o.x, y - o.y) > .15 && !o.on, tx = at ? x : x + s[0] * 1.1, ty = at ? y : y + s[1] * 1.1, dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy), k = Math.min(1, 4 * dt / 1000 / (d || 1));
+  if (!at) o.on = true; o.t += dt; if ((o.on && d < .1) || o.t > 1200) return false;
+  o.x += dx * k; o.y += dy * k; const face = Math.atan2(-dx, -dy); o.face += Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face)) * (1 - Math.exp(-dt / 90));
+  const z = standY(x, y) + (G.dg && o.on ? onStairs(1.1 - d, s[2]) : 0); o.z += (z - o.z) * (1 - Math.exp(-dt / 80));
+  o.fig.update(o.h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: 4, act: null, swim: false }, dt); return true;
+}
+/** What a friend's spell or bottle looks like from here. At a monster: at the one they face. was: where they stood. */
+function theirMagic(h, what, was) {
+  const face = (h.seat.pose || NO_POSE).a, me = { x: h.x, y: h.y }, m = aimed(h, face), at = m ? { x: m.x, y: m.y } : { x: h.x - Math.sin(face) * 3, y: h.y - Math.cos(face) * 3 };
+  if (what === 'heal' || what === 'drinkheal') spells.heal(me); else if (what === 'sow') spells.sow(me);
+  else if (what === 'bolt') spells.bolt(me, at); else if (what === 'throwpoison') spells.venom(me, at); else if ((what === 'root' || what === 'mez') && m) spells[what](at);
+  else if (what === 'paper') { for (const q of G.mons) if (Math.max(Math.abs(q.x - h.x), Math.abs(q.y - h.y)) === 1) spells.stun(q); }
+  else if (what === 'gate' || what === 'drinktele') spells.tele(was, me); else if (what === 'drinkpoison') spells.poison(me); else if (what === 'drinknuke') spells.nuke(me, NUKE_R);
+}
 const NO_POSE = { a: 0, r: 0, s: 0 }, THEIRS = { drink: 900, throw: 420, cast: 380, camp: 1900 };
 /** The last thing another hero did besides rolling and striking (game/pose.js), as the move that shows it. Returns what it was. */
-function theirDeed(h, o, d) {
+function theirDeed(h, o, d, was) {
   const { k, arg } = readDeed(d);
   if (k === 'back') o.act = { k, t: 0, dur: rollMs(ROLLS.back) };
   else if (k === 'work') o.act = { k, t: 0, dur: arg ? 340 : 300, left: arg };
   else if (k === 'charge') { const mv = moveFor(h.wep, arg), at = mv.ms * mv.hit; o.act = { k: 'swing', t: at * control.TOP, dur: mv.ms, at, style: mv.style, big: mv.big, ch: 90, held: true }; }     // until the blow, or a roll
   else if (THEIRS[k]) o.act = { k, t: 0, dur: THEIRS[k], col: potColor(POTS[arg]), id: k === 'cast' ? CAST[arg] || CAST[0] : undefined };
+  if (k === 'cast' || k === 'throw' || k === 'drink') theirMagic(h, k === 'cast' ? CAST[arg] || CAST[0] : k + POTS[arg], was);
   return k;
 }
 
