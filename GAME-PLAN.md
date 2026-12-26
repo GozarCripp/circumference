@@ -183,6 +183,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **A proper evil scythe, and a pool of real lights** (owner: "right angle, psycho skeleton scythe"). Black barbed crescent at 90 degrees, coming out of a horned skull with ember eyes, spine down the shaft; at rest it arches over the hero's head. `render3d/lights3d.js`: four moving lights for torches, braziers and lava, off on low graphics; used by the hell and dungeon work. Test: `node test/lights.mjs`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Build plan for the "battle world" update** saved in `docs/plans/battle-world.md` (balance table, hell biome, climbing, planet 768 to 960, scythe, dungeons, work packages).
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeon interview answered** (see §3 and `TODO.md`); the owner approved publishing the update once every test passes.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Enemies have body, and 30% more of them** (owner's request). In 3D each monster is two crossed pictures in one mesh that turn with its heading, so it shows from every side; NPCs and items still face the camera. Random spawns ×1.3 (`SPAWN` in `game/formers.js`), dungeon floors, sharks and swarm dungeons included; random boss odds thinned to match, rushes unchanged. Test: `node test/mobs.mjs`. Known: from some diagonals two heads show.

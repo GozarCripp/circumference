@@ -158,6 +158,7 @@ export function makeHero(scene) {
     mid.position.y += (T.midY / .7 - mid.position.y) * k;                              // poses are written for a .56 hip; the sculpt's is .8
     ease(chest, 'x', T.chX, k); ease(chest, 'y', T.chY, k); ease(neck, 'x', T.neX, k); ease(lL, 'x', T.lLx, k); ease(lR, 'x', T.lRx, k);
     ease(aL, 'x', T.aLx, k); ease(aL, 'z', T.aLz, k); ease(aR, 'x', T.aRx, k); ease(aR, 'z', T.aRz, k); ease(fL, 'x', T.fLx, k); ease(fR, 'x', T.fRx, k); ease(kL, 'x', T.kLx, k); ease(kR, 'x', T.kRx, k); ease(lL, 'z', T.lLz, k); ease(lR, 'z', T.lRz, k); ease(hand, 'x', held === 'worn' ? 0 : T.haX - T.fRx, k); ease(grip, 'y', T.roll, 1 - Math.exp(-dt / 40)); ease(hand, 'z', T.haZ, k);
+    ease(wep, 'y', P.wep && P.wep.type === 'Scythe' && !a ? Math.PI / 2 : 0, k);          // at rest its blade arches over the head: from behind it would be edge on
     // the cape: hangs, streams out with speed, and its lower half lags behind (jiggle)
     const fly = -.05 - .6 * run - .08 * Math.sin(now / 340) * (1 + run) - chest.rotation.x * (1 - run * .5);
     ease(c1, 'x', Math.min(.05, fly), 1 - Math.exp(-dt / 110)); ease(c2, 'x', -.06 - .35 * run + .16 * Math.sin(now / 210 - .9) * (.4 + run), 1 - Math.exp(-dt / 190)); ease(c1, 'z', sw * .1, 1 - Math.exp(-dt / 160));
