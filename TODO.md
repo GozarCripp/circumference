@@ -35,6 +35,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N5. Dungeon entrances outside a little grander (small, "I like it just fine")
 - [x] N6. Touch buttons covered the Gear panel: hidden while a panel is open
 - [x] N7. Ordinary monsters hit about a quarter softer
+- [ ] N8. Coloured-pencil sky for 3D: hatched dawn, day, dusk and night over paper, clouds drifting on their own, same day/night timing. Mock-up: `docs/plans/pencil-sky.html` (waits for the owner's go-ahead). It replaces the dome, sun, moon, star and cloud sprites in `render3d/view3d.js` (`initSky`, `updateSky`, `initDome`)
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
 - [x] All 18 ponytail audit findings (`docs/audits/2026-12-26-ponytail.md`)
