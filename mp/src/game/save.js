@@ -1,4 +1,6 @@
 // game/save.js — autosave / resume for one life. One slot in localStorage under config.SAVE_KEY (format v1).
+// An empty string in the slot means the last life here ended; no slot at all means this device never had one, and only
+// then is the hero of the old shared slot (config.OLD_SAVE_KEY) brought over. That slot is read, never written.
 // Everything here is wrapped so that a full, forbidden or corrupt localStorage can never break the game:
 // saveGame()/loadGame() never throw.
 //
@@ -6,9 +8,9 @@
 // G.mons/G.npcs/G.items/G.seen; inside one they come from the P.ow stash, and the live lists belong to the
 // current floor and are written into that floor. P.ow itself is never saved raw. While inside a pyramid, `ow`
 // also carries `x`,`y` (the hero's overworld position) so that leaving after a reload puts them back at the door.
-import { G, resetState } from '../core/state.js';
+import { G, resetState, say } from '../core/state.js';
 import { onSim as on, emit } from '../core/bus.js';
-import { SAVE_KEY, VERSION, WS } from '../core/config.js';
+import { SAVE_KEY, OLD_SAVE_KEY, VERSION, WS } from '../core/config.js';
 import { rleBits, unrleBits } from '../core/util.js';
 import * as world from '../world/world.js';
 
@@ -106,7 +108,7 @@ function snapshot(lean) {
   const pyr = [];
   for (const D of G.pyr.values()) pyr.push(packPyr(D, inside && D === G.dg, !lean));
   return {
-    v: SAVE_V, ver: VERSION, t: Date.now(), seed: G.seed, turn: G.turn, home: G.home, zone: G.zone,
+    v: SAVE_V, ver: VERSION, ws: WS, t: Date.now(), seed: G.seed, turn: G.turn, home: G.home, zone: G.zone,
     P: p, inDg: inside ? G.dg.k : null, ow,
     spawned: [...G.spawned], mods: mapToPairs(G.mods), dex: [...G.dex], quests: G.quests,
     log: lean ? [] : G.log.slice(0, LOG_KEEP), pyr,
@@ -151,16 +153,22 @@ export function saveGame() {
   } catch (e) { return false; }
 }
 
-/** Restore a saved life into G. Returns false (and wipes the slot) if there is none, or it is corrupt/old. Never throws. */
+/** Restore a saved life into G. Returns false if there is none, or it is corrupt (this game's own slot is then wiped;
+ *  the old shared slot is left as it is). Never throws. */
 export function loadGame() {
-  let raw = null;
-  try { raw = storageOk() ? localStorage.getItem(SAVE_KEY) : null; } catch (e) { return false; }
+  let raw = null, old = false;
+  try {
+    if (!storageOk()) return false;
+    raw = localStorage.getItem(SAVE_KEY);
+    if (raw === null) { raw = localStorage.getItem(OLD_SAVE_KEY); old = true; }
+  } catch (e) { return false; }
   if (!raw) return false;
   try {
     restoreSnapshot(JSON.parse(raw));
+    if (old) saveGame();
     return true;
   } catch (e) {
-    wipeSave();
+    if (!old) wipeSave();
     return false;
   }
 }
@@ -172,20 +180,38 @@ export function packDungeon(D) { return packPyr(D, false, true); }
 /** MULTIPLAYER: rebuild one packed dungeon (the inverse of packDungeon). */
 export function unpackDungeon(pd) { return unpackPyr(pd); }
 
-/** Rebuild G from a snapshot object (save slot or host). Throws on anything malformed. Emits 'loaded'. */
+/** A snapshot from a planet of another size: the heroes keep what they are and carry; everything with a place on the old
+ *  planet goes (map, monsters, items, camp, changed terrain, dungeons, quests under way). Heroes stand at 0,0 for now. */
+function migrate(d) {
+  const hero = P => ({ ...P, x: 0, y: 0, work: [], camp: null, far: 0 });
+  const q = d.quests || {}, npcs = {};
+  for (const k of Object.keys(q.npcs || {})) npcs[k] = q.npcs[k] === 'active' ? 'new' : q.npcs[k];
+  return {
+    ...d, ws: WS, home: { x: 0, y: 0 }, P: hero(d.P), inDg: null,
+    ow: { mons: [], npcs: [], items: [], seen: rleBits(new Uint8Array(WS * WS)) },
+    spawned: [], mods: [], pyr: [], quests: { active: [], done: isArr(q.done) ? q.done : [], npcs },
+    log: isArr(d.log) ? d.log : [], dex: isArr(d.dex) ? d.dex : [],
+    heroes: isArr(d.heroes) ? d.heroes.map(h => ({ ...h, dk: null, fi: 0, ow: null, P: hero(h.P) })) : undefined,
+  };
+}
+
+/** Rebuild G from a snapshot object (save slot or host). Throws on anything malformed. Emits 'loaded'.
+ *  Returns the snapshot it used, which is a new one if the planet has changed size since. */
 export function restoreSnapshot(d) {
   {
     need(d && typeof d === 'object' && d.v === SAVE_V, 'version');
     need(isNum(d.seed) && isNum(d.turn) && d.home && isNum(d.home.x) && isNum(d.home.y), 'header');
     const sp = d.P;
     need(sp && isNum(sp.x) && isNum(sp.y) && isNum(sp.hp) && isNum(sp.max) && isArr(sp.inv) && sp.arm && sp.wep && isArr(sp.spells) && sp.buffs, 'player');
+    const moved = d.ws !== WS;
+    if (moved) d = migrate(d);
     need(d.ow && isArr(d.ow.mons) && isArr(d.ow.npcs) && isArr(d.pyr) && isArr(d.log) && d.quests, 'sections');
 
     resetState(d.seed);
     G.turn = d.turn; G.home = d.home; G.over = false;
     const P = G.P;
-    for (const k of Object.keys(sp)) if (k !== 'work' && k !== 'ow') P[k] = sp[k];
-    P.work = pairsToMap(sp.work); P.ow = null;
+    for (const k of Object.keys(d.P)) if (k !== 'work' && k !== 'ow') P[k] = d.P[k];
+    P.work = pairsToMap(d.P.work); P.ow = null;
     G.spawned = new Set(d.spawned); G.dex = new Set(d.dex);
     G.mods = pairsToMap(d.mods);
     G.quests = d.quests; G.log = d.log.slice(0, LOG_KEEP);
@@ -212,13 +238,19 @@ export function restoreSnapshot(d) {
 
     world.initWorld();
     if (!G.dg && !world.escapes(P.x, P.y)) {        // a dungeon site now stands where the hero was, or trees sealed them in
-      for (let r = 1, done = false; r <= 12 && !done; r++) for (let dy = -r; dy <= r && !done; dy++) for (let dx = -r; dx <= r && !done; dx++)
+      for (let r = 1, done = false; r <= 40 && !done; r++) for (let dy = -r; dy <= r && !done; dy++) for (let dx = -r; dx <= r && !done; dx++)
         if (Math.max(Math.abs(dx), Math.abs(dy)) === r && world.free(P.x + dx, P.y + dy) && !world.isDeep(P.x + dx, P.y + dy) && world.escapes(P.x + dx, P.y + dy)) { P.x += dx; P.y += dy; done = true; }
+    }
+    if (moved) {
+      G.home = { x: P.x, y: P.y };
+      for (const h of d.heroes || []) Object.assign(h.P, G.home);
+      say('The planet has grown. You wake up at home with your belongings and no idea where anything is.', 'sys');
     }
     world.calcVis();
     G.zone = world.zoneAt(P.x, P.y).id;
     sinceTurns = 0; lastAt = Date.now();
     emit('loaded', {});
+    return d;
   }
 }
 
@@ -257,5 +289,6 @@ function unpackPyr(pd) {
 
 export function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
 
-/** Delete the save (death is permanent; also used by "Give up" in the menu). */
-export function wipeSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } }
+/** End the saved life (death is permanent; also used by "Give up" in the menu). Emptied rather than removed, or the old
+ *  slot's hero would come back after every death. */
+export function wipeSave() { try { localStorage.setItem(SAVE_KEY, ''); } catch (e) { /* ignore */ } }

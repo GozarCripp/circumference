@@ -5,7 +5,7 @@
 // ones on the ground are handed to the renderer (groundCritters) so trees and walls hide them properly.
 // Weather is stateless: each mote's place is a pure function of its index, the clock and the camera.
 import { G } from '../core/state.js';
-import { dayInfo, HW, HH, PAL } from '../core/config.js';
+import { WS, dayInfo, HW, HH, PAL } from '../core/config.js';
 import { terr, isVis, heightAt, biome, blocks, h2 } from '../world/world.js';
 import { screenToTile } from './iso.js';
 
@@ -62,7 +62,7 @@ function bakeCaustics() {
 }
 /** Light net over one liquid tile whose top centre is at device px (cx, cy). Called from the renderer's tile loop. */
 export function drawCaustics(ctx, x, y, cx, cy, S, now, def) {
-  if (!quality || !isVis(x, y)) return;
+  if (!quality || def.hot || !isVis(x, y)) return;
   if (!atlas) atlas = bakeCaustics();
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = def.key === 'bogw' ? .16 : def.deep ? .24 : .42;
@@ -96,12 +96,12 @@ const SPECIES = {
 };
 const WILD = {                       // biome -> who is about, by day and by night (dungeons use the last row)
   day: [['finch', 'finch', 'butterfly', 'butterfly', 'butterfly', 'dragonfly'], ['frog', 'frog', 'dragonfly', 'gnat', 'gnat'],
-    ['crow', 'crow', 'rat', 'butterfly', 'moth'], ['snowbird', 'snowbird', 'hare'], ['lizard', 'lizard', 'scarab', 'butterfly']],
+    ['crow', 'crow', 'rat', 'butterfly', 'moth'], ['snowbird', 'snowbird', 'hare'], ['lizard', 'lizard', 'scarab', 'butterfly'], ['lizard', 'scarab', 'crow']],
   night: [['firefly', 'firefly', 'firefly', 'moth', 'frog'], ['firefly', 'firefly', 'wisp', 'frog', 'moth'],
-    ['bat', 'rat', 'rat', 'firefly', 'wisp'], ['hare', 'bat', 'firefly'], ['scarab', 'scarab', 'moth', 'firefly', 'bat']],
+    ['bat', 'rat', 'rat', 'firefly', 'wisp'], ['hare', 'bat', 'firefly'], ['scarab', 'scarab', 'moth', 'firefly', 'bat'], ['scarab', 'bat', 'bat']],
   dungeon: ['rat', 'bat', 'scarab', 'moth', 'wisp'],
 };
-const FLOCK = ['#ffffff', '#2b2440', '#d6dcf0', '#e8f2ff', '#5a3a2a'];   // colour of the birds crossing each biome's sky
+const FLOCK = ['#ffffff', '#2b2440', '#d6dcf0', '#e8f2ff', '#5a3a2a', '#1c1618'];   // colour of the birds crossing each biome's sky
 
 let zoo = [], flock = null, nextFlock = 6000, lastNow = 0, wasIn = '';
 let beams = [], beamKey = '';
@@ -111,7 +111,7 @@ function spawnOne(night) {
   const P = G.P;
   for (let i = 0; i < 10; i++) {
     const a = rnd(0, 6.283), r = rnd(3.5, 9), x = Math.round(P.x + Math.cos(a) * r), y = Math.round(P.y + Math.sin(a) * r);
-    if (!isVis(x, y)) continue;
+    if (!isVis(x, y) || terr(x, y).hot) continue;
     const t = terr(x, y), wet = t.kind === 'liquid', kind = wet ? 'fish' : pick(G.dg ? WILD.dungeon : (night ? WILD.night : WILD.day)[biome(x, y)] || WILD.dungeon);
     const sp = SPECIES[kind];
     if (blocks(x, y) || (wet && G.dg) || (!wet && sp.move !== 'flutter' && t.kind !== 'ground')) continue;
@@ -207,11 +207,12 @@ const WEATHER = [
   { n: 24, vx: 9, vy: 5, sway: 6, cols: ['#d8d0c8', '#a89c94', '#ff9a4a'], w: 1, h: 1, a: .65 },                // castle: ash and stray embers
   { n: 90, vx: -14, vy: 26, sway: 7, cols: ['#ffffff', '#dfeeff'], w: 1, h: 1, a: .95 },                        // mountains: snow
   { n: 40, vx: 95, vy: 7, sway: 3, cols: ['#fff0c0', '#e8cc88'], w: 5, h: 1, a: .45 },                          // desert: blown sand
+  { n: 46, vx: 5, vy: -17, sway: 9, cols: ['#ffd23f', '#ff8a2a', '#ff5a1a', '#7a6a68'], w: 1, h: 1, a: .9 },         // hell: embers going up
   { n: 22, vx: 2, vy: 3, sway: 9, cols: ['#ffe2a8', '#c8b088'], w: 1, h: 1, a: .55 },                           // dungeons: dust in the torchlight
 ];
 const fr = v => v - Math.floor(v);
 function drawWeather(ctx, view, now) {
-  const S = view.S, w = WEATHER[G.dg ? 5 : biome(G.P.x, G.P.y)] || WEATHER[5], W = view.w / S + 20, H = view.h / S + 20, t = now / 1000;
+  const S = view.S, w = WEATHER[G.dg ? 6 : biome(G.P.x, G.P.y)] || WEATHER[6], W = view.w / S + 20, H = view.h / S + 20, t = now / 1000;
   for (let i = 0, n = Math.round(w.n * quality); i < n; i++) {
     const a = fr(i * .61803), b = fr(i * .75487), k = .6 + .8 * fr(i * .5698);
     const x = (mod(a * W + view.ox / S + w.vx * k * t + Math.sin(t * k + i) * w.sway, W) - 10) * S, y = (mod(b * H + view.oy / S + w.vy * k * t, H) - 10) * S;
@@ -252,7 +253,7 @@ export function drawAmbience(ctx, view, layer, now) {
     if (key !== beamKey) {
       beamKey = key; beams = [];
       if (!G.dg) for (let y = P.y - 9; y <= P.y + 9; y++) for (let x = P.x - 9; x <= P.x + 9; x++)
-        if (h2(mod(x, 768), mod(y, 768), 733) > .972 && isVis(x, y) && (biome(x, y) === 0 || biome(x, y) === 2)) beams.push({ x, y });
+        if (h2(mod(x, WS), mod(y, WS), 733) > .972 && isVis(x, y) && (biome(x, y) === 0 || biome(x, y) === 2)) beams.push({ x, y });
     }
     if (inf.light >= .75) for (const b of beams) {
       const p = at(view, b.x, b.y), g = ctx.createLinearGradient(0, p.y - 92 * S, 0, p.y + 4 * S), k = .17 * (1 + .35 * Math.sin(now / 1700 + b.x * 3 + b.y)) * (inf.phase === 'day' ? 1 : 1.5);

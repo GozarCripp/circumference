@@ -4,10 +4,11 @@
 // Layering: game/ never imports render/, ui/, audio/ — everything visible goes out through the event bus.
 import { G, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
-import { SOULS } from './turn.js';
+import { SOULS, bossy, capOf, taken } from './souls.js';
 import { poiseMax, STAGGER, POISE_RESET, EXECUTE, FLINCH } from './moves.js';
 import { seatOf, layerOf, heroesOn, withPlayer } from './players.js';
 import { dropFormerLoot } from './formers.js';
+import { handsFull, shaken } from './climb.js';
 import { CON } from '../core/config.js';
 import { R, pick } from '../core/util.js';
 import { HITS, DEATHS, CON_TEXT } from '../data/flavor.js';
@@ -41,7 +42,7 @@ export function inRange(m) {
 /** Player attacks m with the equipped weapon (cleave / multi / slow tags as classic). Does not end the turn. */
 export function attack(m) {
   try {
-    if (!alive(m) || m.hp <= 0) return;
+    if (!alive(m) || m.hp <= 0 || handsFull()) return;
     const P = G.P, w = P.wep, tags = tagsOf(w);
     if (P.buffs && P.buffs.feign) P.buffs.feign = 0;              // swinging a weapon ends feign death
     const targets = tags.includes('cleave') ? G.mons.filter(touching) : [];
@@ -59,7 +60,7 @@ function hitOne(m, w) {
   const crit = Math.random() < (tags.includes('crit') ? .25 : .07);
   if (crit) d = Math.round(d * 1.8);
   const mv = seatOf(P).souls && seatOf(P).mv, exec = !!mv && m.stag >= G.turn && G.turn > m.stagAt;
-  if (seatOf(P).souls) d *= SOULS.strike * (mv ? mv.power : 1) * (exec ? EXECUTE : 1);
+  if (seatOf(P).souls) d *= SOULS.strike * (mv ? mv.power : 1) * (m.boss ? SOULS.vsBoss : 1) * (!exec ? 1 : m.boss ? SOULS.execBoss : EXECUTE);
   if (exec) m.stag = 0;
   m.awake = m.seen = true;
   if (tags.includes('bleed') && R(3) === 0) { m.bleed = 3; emit('status', { mon: m, kind: 'bleed' }); }
@@ -141,8 +142,7 @@ export function hurt(m, d, msg, kind) {
     if (m && G.mons && G.mons.includes(m)) seatOf(P).lastHit = m;     // idle heroes swing back (game/turn.js retaliate)
     const name = (m && m.name) || 'something';
     const physical = kind !== 'burn' && kind !== 'poison' && kind !== 'drown';
-    if (physical && seatOf(P).iUntil > performance.now()) { emit('miss', { x: P.x, y: P.y, why: 'dodged' }); return; }   // rolled through it
-    if (seatOf(P).souls && kind === 'melee' && m && !m.former) d *= SOULS.blow;   // the telegraphed kind
+    if (physical && seatOf(P).iUntil > performance.now()) { emit('miss', { x: P.x, y: P.y, why: 'dodged', by: m }); return; }   // rolled through it
     if (physical && Math.random() < (pc.ghost || 0) * .08) {
       say(`${theName(name,1)}'s attack passes through your ghostly armor. It seems offended.`);
       emit('miss', { x: P.x, y: P.y, why: 'ghost' });
@@ -154,11 +154,17 @@ export function hurt(m, d, msg, kind) {
       return;
     }
     const df = m && m.flat ? 0 : defense();                        // a campfire does not care what you are wearing
-    d = Math.max(1, Math.round((Number.isFinite(d) ? d : 1) * (1 - df / (df + 15))));
+    d = Number.isFinite(d) ? d : 1;
+    if (seatOf(P).souls && m && m.atk) d = taken(m, d, df, P.max);
+    else {
+      d = Math.max(1, Math.round(d * (1 - df / (df + 15))));
+      if (bossy(m)) d = Math.min(d, capOf(m, P.max));             // no boss kills in fewer than four hits, in either view
+    }
     P.hp -= d;
     say(`${msg} -${d}`, 'bad');
     emit('hurt', { by: m, dmg: d, kind: kind || 'melee', x: P.x, y: P.y });
     if (P.hp <= 0) { die(m); return; }
+    if (physical) shaken();
     if (kind === 'melee' && alive(m)) {
       if (Math.random() < (pc.dog || 0) * .12) {
         const b = 2 + R(3 + P.lvl);

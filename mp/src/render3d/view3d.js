@@ -11,22 +11,27 @@ import { drawFx, shake, flashOf, setFx3d } from '../render/fx.js';
 import { itemShine } from '../render/ambience.js';
 import { shown } from '../game/monsters.js';
 import { con, theName } from '../game/combat.js';
-import { isVis, isDeep, biome } from '../world/world.js';
+import { isVis, isDeep, biome, climbable } from '../world/world.js';
 import { WS } from '../core/config.js';
 import { panelOpen } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
-import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
+import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
 import { moveFor } from '../game/moves.js';
+import { tell } from '../game/souls.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
+import { heatAt } from './land.js';
+import { roofAt } from './dungeon3d.js';
 import { renderPost } from './post.js';
+import { initLights, updateLights } from './lights3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
 export { touchStick, padsAt, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
+import { climbMove, climbAt } from './climb3d.js';
 import * as control from './control.js';
 
 const { c } = control;
@@ -58,7 +63,7 @@ export function init(canvas2d) {
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 90 });
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
   scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
-  initWorld3d(scene); initLife3d(scene); initDust(); initDome();
+  initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initDome();
   me = makeHero(scene); initGore(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); setFx3d(true);
@@ -70,7 +75,7 @@ export function init(canvas2d) {
     if (!e || !e.mon) return;
     if (e.kind === 'bleed') { spill(e.mon, 5, .4); return; }
     if (e.kind === 'burn') return;
-    react.set(e.mon, { k: 'knock', t0: t(), big: e.exec || e.big });
+    if (!(e.mon.wu > 0 && react.has(e.mon))) react.set(e.mon, { k: 'knock', t0: t(), big: e.exec || e.big });   // hitting it must not hide its wind-up
     if (e.kind !== 'melee' && e.kind !== 'ranged') { hold(40); return; }
     spill(e.mon, e.exec ? 90 : e.big ? 38 : e.crit ? 28 : 14, e.exec ? 1.9 : e.big ? 1.4 : 1);
     if (e.kind === 'melee') me.blood(e.exec ? .6 : e.big ? .25 : .1);
@@ -78,15 +83,15 @@ export function init(canvas2d) {
   });
   on('stagger', e => { if (e && e.mon) { react.set(e.mon, { k: 'stag', t0: t() }); hold(110); kickT = t(); } });
   on('hurt', e => { hurtT = t(); if (e && e.by && Number.isFinite(e.by.x) && e.kind !== 'poison') react.set(e.by, { k: 'lunge', t0: t() }); });
-  on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t() }); });
+  on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t(), ticks: e.ticks, big: e.big }); });
   on('whiff', e => { if (e && e.mon) react.set(e.mon, { k: 'lunge', t0: t() }); });
-  on('miss', e => { const m = e && [...react].find(([, r]) => r.k === 'wind' && t() - r.t0 > 300); if (m && e.why === 'dodged') react.set(m[0], { k: 'lunge', t0: t() }); });
+  on('miss', e => { if (e && e.why === 'dodged' && e.by && react.has(e.by)) react.set(e.by, { k: 'lunge', t0: t() }); });
   on('kill', e => {
     const m = e && e.mon; if (!m || !Number.isFinite(m.x)) return;
     const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
     // how it dies depends on what killed it: blades cut it in two, heavy blunt blows flatten it, the rest topple
     const how = !bloody() || !a ? 'fall' : blunt ? (a.big ? 'crush' : 'fall') : /thrust|shot|punch/.test(a.style) ? 'fall' : 'cut';
-    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
+    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, h: r?.h ?? c.yaw, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
     if (a) spill(m, how === 'fall' ? 26 : 70, how === 'crush' ? 1.8 : 1.4);
     react.delete(m); hold(how === 'fall' ? 90 : 140);
   });
@@ -202,7 +207,7 @@ function updateSky() {
   // clouds drift west on the wind (moved whenever a frame is drawn; no extra frames just for them) and take the
   // light's tint: white by day, peach at dawn/dusk, dim indigo at night
   const sec = performance.now() / 1000;
-  COL.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255).multiplyScalar(0.35 + 0.65 * L);
+  COL.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255).multiplyScalar(0.35 + 0.65 * L).lerp(COL2.set(0x2a1214), .97 * hell);          // smoke over hell
   for (const c of sky3.clouds) {
     const az = c.az + sec * c.drift;
     placeSky(c.s, -Math.cos(az), c.el, Math.sin(az));
@@ -225,19 +230,23 @@ function initDome() {
       }` }));
   dome.renderOrder = -3; dome.frustumCulled = false; scene.add(dome);
 }
-const SKY_DAY = new THREE.Color(0xa9cdee), ZEN_DAY = new THREE.Color(0x3f7fd0), SKY_NIGHT = new THREE.Color(0x1a1a44), ZEN_NIGHT = new THREE.Color(0x070618), TOMB = new THREE.Color(0x0a0710), tint = new THREE.Color(), sky = new THREE.Color(), zen = new THREE.Color();
-let night = 0;
+const SKY_DAY = new THREE.Color(0xa9cdee), ZEN_DAY = new THREE.Color(0x3f7fd0), SKY_NIGHT = new THREE.Color(0x1a1a44), ZEN_NIGHT = new THREE.Color(0x070618), TOMB = new THREE.Color(0x0a0710), HELL = [new THREE.Color(0xa8583a), new THREE.Color(0x33222a)], HELL_N = [new THREE.Color(0x46160f), new THREE.Color(0x0e0508)], tint = new THREE.Color(), sky = new THREE.Color(), zen = new THREE.Color();
+let night = 0, hell = 0, haze = 0, lastLight = 0;                              // hell, haze: 0..1, eased, so the sky turns as you cross the ridge
 function updateLight(now) {
   const a = ambient(), L = a.light ?? 1, bio = biome(Math.round(c.x), Math.round(c.y)), flick = 1 + .07 * Math.sin(now / 90) + .05 * Math.sin(now / 37);
+  gl.shadowMap.autoUpdate = !G.dg;                       // no sun underground, so nothing to draw shadows for
   night = G.dg ? 1 : Math.max(0, Math.min(1, (1 - L) / .5));
   dome.visible = !G.dg;
+  const dt = Math.min(1000, now - lastLight); lastLight = now;
+  hell += ((!G.dg && bio === 5 ? 1 : 0) - hell) * (1 - Math.exp(-dt / 900)); haze += (Math.max(hell * .3, G.dg ? 0 : heatAt(Math.round(c.x), Math.round(c.y))) - haze) * (1 - Math.exp(-dt / 400));
   if (G.dg) {
-    sky.copy(TOMB); hemi.color.set(0x8a7ab0); hemi.groundColor.set(0x30243c); hemi.intensity = 1.7; sun.intensity = 0;
-    torch.intensity = 4.6 * flick; torch.distance = (a.radius || 9) + 7; U.uMist.value = .25;
+    sky.copy(TOMB); hemi.color.set(0xa294c8); hemi.groundColor.set(0x4a3a56); hemi.intensity = 1.7; sun.intensity = 0;
+    torch.intensity = 3.2 * flick; torch.distance = (a.radius || 9) + 7; U.uMist.value = .25;
     scene.fog.near = 3; scene.fog.far = (a.radius || 9) + 8;
   } else {
     tint.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255);
     sky.copy(SKY_DAY).lerp(SKY_NIGHT, night).multiply(COL.copy(tint).lerp(COL2.set(1, 1, 1), .25)); zen.copy(ZEN_DAY).lerp(ZEN_NIGHT, night);
+    if (hell > .004) { sky.lerp(COL.copy(HELL[0]).lerp(HELL_N[0], night), hell); zen.lerp(COL.copy(HELL[1]).lerp(HELL_N[1], night), hell); }
     const up = sunDir.y > .02, dir = up ? sunDir : moonDir, low = up ? Math.min(1, sunDir.y * 2.6) : 1;
     sun.color.set(up ? 0xfff0d0 : 0x8fa8ff); if (up) sun.color.lerp(COL.set(0xff8a3a), 1 - low);
     sun.intensity = up ? .5 + 2.3 * Math.min(1, sunDir.y * 3) : .75;
@@ -247,11 +256,12 @@ function updateLight(now) {
     sun.target.position.set(gx, 0, gy); sun.position.add(sun.target.position);
     hemi.color.copy(sky).lerp(COL.set(0xffffff), .35); hemi.groundColor.set(0x6a5a48).lerp(COL.set(0x1c1a34), night); hemi.intensity = 1.35 - .55 * night;
     torch.intensity = 2.8 * night * flick; torch.distance = 9;
+    if (hell > .004) { sun.color.lerp(COL.set(0xff9a5a), .7 * hell); sun.intensity *= 1 - .3 * hell; hemi.color.lerp(COL.set(0xd88a70), .6 * hell); hemi.groundColor.lerp(COL.set(0xd8401a), .75 * hell); hemi.intensity += .35 * hell; }   // smoke above, fire below
     const dawn = a.t < .36 ? 1 : 0; U.uMist.value = Math.max(bio === 1 ? .6 : 0, dawn * .55 * (1 - Math.abs((a.t || 0) - .28) * 9 > 0 ? 1 : .4), night * .35);
-    scene.fog.near = 9; scene.fog.far = VIEW_FAR - 1 - 16 * night;
+    scene.fog.near = 9; scene.fog.far = VIEW_FAR - 1 - (16 - 7 * hell) * night;
   }
   scene.fog.color.copy(sky); gl.setClearColor(sky);
-  const u = dome.material.uniforms; u.hor.value.copy(sky); u.zen.value.copy(zen); u.glow.value.copy(sun.color).multiplyScalar(sunDir.y > -.1 ? 1 : 0); u.night.value = night;
+  const u = dome.material.uniforms; u.hor.value.copy(sky); u.zen.value.copy(zen); u.glow.value.copy(sun.color).multiplyScalar(sunDir.y > -.1 ? 1 : 0); u.night.value = night * (1 - .85 * hell);
   torch.position.set(pivot.x + Math.cos(c.yaw) * .7 * c.side + Math.sin(c.yaw) * .7, camZ + 1.65, pivot.y - Math.sin(c.yaw) * .7 * c.side + Math.cos(c.yaw) * .7);   // over the shoulder, so it lights the hero's back too
   U.uSky.value.copy(sky).lerp(zen, .35); U.uZen.value.copy(G.dg ? sky : zen); U.uSun.value.copy(sunDir.y > .02 ? sunDir : moonDir).normalize(); U.uSunCol.value.copy(sun.color).multiplyScalar(G.dg ? .15 : sunDir.y > .02 ? 1 : .35);
   U.uSee.value = Math.max(1.6, camD + .1); U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); U.uWind.value = G.dg ? 0 : bio === 3 ? 1.6 : 1;
@@ -259,7 +269,7 @@ function updateLight(now) {
 const COL2 = new THREE.Color();
 
 // ---- drifting motes: pollen, fireflies, snow, ash, sand; a box of points that wraps round the camera ---------------------
-const MOTES = [[0xfff3b0, .25, .05, 5], [0xcfe8a8, .15, .06, 5], [0xcfc8d8, .3, -.06, 4], [0xffffff, .7, -.9, 7], [0xe8cf98, 1.6, .02, 4]];   // colour, drift, fall, size by biome
+const MOTES = [[0xfff3b0, .25, .05, 5], [0xcfe8a8, .15, .06, 5], [0xcfc8d8, .3, -.06, 4], [0xffffff, .7, -.9, 7], [0xe8cf98, 1.6, .02, 4], [0xff6a1a, .25, .55, 5]];   // colour, drift, fall, size by biome
 function initDust() {
   const N = 420, p = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) p[i] = Math.random() * 22;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -275,23 +285,28 @@ function initDust() {
 }
 function updateDust(now) {
   const b = biome(Math.round(c.x), Math.round(c.y)), m = MOTES[b] || MOTES[2], u = dust.material.uniforms, ff = !G.dg && night > .5 && b < 3;
-  u.cam.value.copy(camera.position); u.t.value = now / 1000; u.col.value.set(ff ? 0xc8ff5a : G.dg ? 0xffc890 : m[0]); u.vel.value.set(G.dg ? .05 : ff ? .1 : m[1], G.dg ? .03 : ff ? .02 : m[2]); u.size.value = ff ? 5 : m[3]; u.fly.value = ff ? 1 : 0; u.amt.value = ff ? 1 : .6;
+  u.cam.value.copy(camera.position); u.t.value = now / 1000; u.col.value.set(ff ? 0xc8ff5a : G.dg ? 0xffc890 : m[0]); u.vel.value.set(G.dg ? .05 : ff ? .1 : m[1], G.dg ? .03 : ff ? .02 : m[2]); u.size.value = ff ? 5 : m[3]; u.fly.value = ff ? 1 : b === 5 && !G.dg ? .75 : 0; u.amt.value = ff || b === 5 ? 1 : .6;
 }
 
 // =====================================================================================================================
-//  creatures: pixel cards that turn to face the camera, lit and shadowed like everything else
+//  creatures: pixel cards, lit and shadowed like everything else. Items and people turn to face the camera; monsters are
+//  two crossed cards in one mesh that turn with the monster's own heading, so they have a front, a side and some body
 // =====================================================================================================================
-const pool = [], geos = new WeakMap(), disp = new WeakMap(), react = new Map(), ghosts = [];
+const pool = [], geos = [new WeakMap(), new WeakMap()], disp = new WeakMap(), react = new Map(), ghosts = [];
 let used = 0;
 const size = m => (m.boss ? 1.5 : m.elite ? 1.15 : .95);
-const geoOf = s => { let g = geos.get(s); if (!g) geos.set(s, g = cardGeometry(s, 1)); return g; };
-function card(spr, x, y, z, sc, tag, shadow = true) {
+// monsters are drawn in profile looking right, and crossed cards are built half a radian off the axes: this turn lays the
+// first card along the heading, head first, and the second square across it
+const geoOf = (s, crossed) => { const by = geos[+crossed]; let g = by.get(s); if (!g) by.set(s, g = crossed ? cardGeometry(s, 2).rotateY(.5 - Math.PI / 2) : cardGeometry(s, 1)); return g; };
+/** One card facing the camera or, given a heading, a crossed pair facing that way. */
+function card(spr, x, y, z, sc, tag, shadow = true, yaw) {
+  const geo = geoOf(spr, yaw !== undefined);
   let m = pool[used];
-  if (!m) { m = pool[used] = new THREE.Mesh(geoOf(spr), new THREE.MeshLambertMaterial({ map: texOf(spr), emissiveMap: texOf(spr), emissive: 0xffffff, alphaTest: .5, transparent: true })); m.material.shadowSide = THREE.DoubleSide; scene.add(m); }
+  if (!m) { m = pool[used] = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texOf(spr), emissiveMap: texOf(spr), emissive: 0xffffff, alphaTest: .5, transparent: true })); m.material.shadowSide = THREE.DoubleSide; scene.add(m); }
   used++;
   if (m.material.map !== texOf(spr)) m.material.map = m.material.emissiveMap = texOf(spr);
-  m.geometry = geoOf(spr); m.visible = true; m.castShadow = shadow;
-  m.position.set(x, z - curve(x, y), y); m.scale.set(sc, sc, sc); m.rotation.set(0, c.yaw, 0);
+  m.geometry = geo; m.visible = true; m.castShadow = shadow;
+  m.position.set(x, z - curve(x, y), y); m.scale.set(sc, sc, sc); m.rotation.set(0, yaw ?? c.yaw, 0);
   m.material.emissive.setRGB(1, 1, 1); m.material.emissiveIntensity = 0; m.material.opacity = 1; m.userData.tile = tag;
   return m;
 }
@@ -306,8 +321,20 @@ function track(e, now) {
   const k = Math.min(1, (now - r.t0) / r.dur); r.x = r.sx + (r.tx - r.sx) * k; r.y = r.sy + (r.ty - r.sy) * k; r.go = k < 1;
   return r;
 }
+/** Which way a monster faces: at the nearest hero once awake, unless it is running from them; otherwise where it last went. */
+function heading(q, r, dt) {
+  let dx = r.tx - r.sx, dy = r.ty - r.sy;
+  if (q.awake) {
+    let hx = c.x - r.x, hy = c.y - r.y;
+    for (const [h, o] of others) if (!h.seat.over && !h.seat.collapsed && Math.hypot(o.x - r.x, o.y - r.y) < Math.hypot(hx, hy)) { hx = o.x - r.x; hy = o.y - r.y; }
+    if (!r.go || dx * hx + dy * hy >= 0) { dx = hx; dy = hy; }
+  }
+  if (r.h === undefined) r.h = (q.x * 7 + q.y * 3) % 6;
+  if (dx || dy) { const d = Math.atan2(dx, dy) - r.h; r.h += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt / 140)); }
+  return r.h;
+}
 const near = (e, r) => Math.abs(e.x - c.x) < r && Math.abs(e.y - c.y) < r;
-function creatures(now) {
+function creatures(now, dt) {
   used = 0;
   G.items.forEach((it, k) => {
     const i = k.indexOf(','); let x = +k.slice(0, i), y = +k.slice(i + 1);
@@ -327,7 +354,7 @@ function creatures(now) {
     const r = track(q, now); if (!shown(q)) { r.born = now; continue; }
     const sc = size(q), z = isDeep(q.x, q.y) ? -.35 : standY(q.x, q.y), ph = now / 480 + (q.x * 7 + q.y * 3) % 6;
     r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * .2;
-    const m = card(assets.sprite(assets.monSpriteId(q)), r.x, r.y, r.z + (r.go ? Math.abs(Math.sin(now / 95 + ph)) * .09 : 0), sc, { x: q.x, y: q.y });
+    const m = card(assets.sprite(assets.monSpriteId(q)), r.x, r.y, r.z + (r.go ? Math.abs(Math.sin(now / 95 + ph)) * .09 : 0), sc, { x: q.x, y: q.y }, true, heading(q, r, dt));
     m.material.opacity = Math.min(1, (now - r.born) / 260);
     const b = r.go ? .05 * Math.sin(now / 95 + ph) : .022 * Math.sin(ph); m.scale.y = sc * (1 + b); m.scale.x = sc * (1 - b);
     let glow = flashOf(q) * 1.4;
@@ -335,9 +362,13 @@ function creatures(now) {
     const a = react.get(q);
     if (a) {
       const el = performance.now() - a.t0, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1;
-      if (a.k === 'wind') {                                      // the telegraph: crouch, lean back, burn red
-        if (el > 1600) react.delete(q);
-        else { const k = Math.min(1, el / 480); m.scale.y *= 1 - .16 * k; m.scale.x *= 1 + .1 * k; m.position.x += dx / L * .2 * k + Math.sin(now / 22) * .02 * k; m.position.z += dy / L * .2 * k; if (glow < .9) { m.material.emissive.setRGB(1, .28, .08); glow = .35 + 1.3 * k + .3 * Math.sin(now / 45); } }
+      if (a.k === 'wind') {                                      // the telegraph: crouch, lean back, burn red, then flash: roll now
+        if (!(q.wu > 0)) react.delete(q);                        // landed, or was spoiled
+        else {
+          const k = tell(el, a.ticks), B = a.big ? 1.9 : 1;
+          m.scale.y *= 1 - .16 * k * B; m.scale.x *= 1 + .1 * k * B; m.position.x += dx / L * .2 * k * B + Math.sin(now / 22) * .02 * k * B; m.position.z += dy / L * .2 * k * B;
+          if (k >= 1) { m.material.emissive.setRGB(1, .8, .45); glow = a.big ? 3 : 2.2; } else if (glow < .9) { m.material.emissive.setRGB(1, .28 - .2 * (B - 1), .08); glow = .35 + 1.3 * k * B + .3 * Math.sin(now / (a.big ? 110 : 45)); }
+        }
       } else if (a.k === 'stag') {                               // balance broken: reeling, glowing gold, open to an execution
         if (el > 1900) react.delete(q);
         else { m.rotation.z = .3 * Math.sin(now / 150) * (1 - el / 2400); m.scale.y *= .86; if (glow < .9) { m.material.emissive.setRGB(1, .74, .12); glow = 1.25 + .5 * Math.sin(now / 70); } }
@@ -347,7 +378,7 @@ function creatures(now) {
         else { const e = Math.sin(k * Math.PI), amt = a.k === 'knock' ? (a.big ? .5 : .24) : -.7; m.position.x += dx / L * amt * e; m.position.z += dy / L * amt * e; m.scale.x *= 1 + .16 * e; m.scale.y *= a.k === 'knock' ? 1 - .16 * e : 1 + .1 * e; }
       }
     }
-    m.material.emissiveIntensity = glow;
+    m.scale.z = m.scale.x; m.material.emissiveIntensity = glow;
   }
   for (const m of react.keys()) if (!G.mons.includes(m)) react.delete(m);
   let parts = 0;
@@ -355,9 +386,9 @@ function creatures(now) {
     const g = ghosts[i], k = (performance.now() - g.t0) / (g.how === 'fall' ? 520 : 1100); if (k >= 1) { ghosts.splice(i, 1); continue; }
     const z = standY(Math.round(g.x), Math.round(g.y)), n = g.how === 'cut' ? 2 : 1; parts += n;
     for (let h = 0; h < n; h++) {
-      const m = card(g.spr, g.x, g.y, z, g.sc, null, k < .5);
+      const m = card(g.spr, g.x, g.y, z, g.sc, null, k < .5, g.how === 'cut' ? undefined : g.h);
       m.material.alphaTest = .5 * (1 - k * k); m.material.opacity = 1 - k ** 4;
-      if (g.how === 'fall') { m.rotation.z = g.side * 1.5 * Math.min(1, k * k * 2.4); m.material.emissive.setRGB(1, .75, .35); m.material.emissiveIntensity = 1.8 * k; } else if (g.how === 'crush') { const e = Math.min(1, k * 7); m.scale.y *= 1 - .9 * e; m.scale.x *= 1 + .8 * e; } else {
+      if (g.how === 'fall') { m.rotation.z = g.side * 1.5 * Math.min(1, k * k * 2.4); m.material.emissive.setRGB(1, .75, .35); m.material.emissiveIntensity = 1.8 * k; } else if (g.how === 'crush') { const e = Math.min(1, k * 7); m.scale.y *= 1 - .9 * e; m.scale.x *= 1 + .8 * e; m.scale.z = m.scale.x; } else {
         m.geometry = halves(g.spr)[h];                             // the top slides off along the cut, the legs give way after it
         const q = k * 1.5, s = g.side * q * .75 * (h ? -.15 : 1), H = halves(g.spr).drop / PX * g.sc;
         m.position.x += Math.cos(c.yaw) * s; m.position.z -= Math.sin(c.yaw) * s;
@@ -373,16 +404,18 @@ function creatures(now) {
 const layer = h => (h.seat && h.seat.dg ? h.seat.dg.k + '#' + h.seat.fi : 'ow');
 function heroes(now, dt) {
   const hz = standY(Math.round(c.x), Math.round(c.y)), swim = isDeep(Math.round(c.x), Math.round(c.y));
-  camZ += ((swim ? -.45 : hz) - camZ) * (1 - Math.exp(-dt / 65));
+  if (c.cl) camZ += (c.cl.z - camZ) * (1 - Math.exp(-dt / 25)); else camZ += ((swim ? -.45 : hz) - camZ) * (1 - Math.exp(-dt / 65));
   const frozen = performance.now() < c.stop ? 0 : dt;
   me.root.visible = camD > .75;
-  me.update(G.P, { x: c.x, y: c.y, z: camZ, face: c.face, speed: c.moving, act: c.act, swim, dead: !!G.over, hurt: Math.max(0, 1 - (performance.now() - hurtT) / 260) }, frozen);
+  me.update(G.P, { x: c.x, y: c.y, z: camZ, face: c.face, speed: c.moving, act: c.act, swim, cl: c.cl && c.cl.at, grab: c.grab, dead: !!G.over, hurt: Math.max(0, 1 - (performance.now() - hurtT) / 260) }, frozen);
   const seen = new Set(), key = G.dg ? G.dg.k + '#' + G.dg.i : 'ow';
   if (G.players && G.players.size > 1) for (const h of G.players.values()) {
     if (h === G.P || !h.seat || layer(h) !== key || !near(h, 32)) continue;
     seen.add(h);
     let o = others.get(h); if (!o) others.set(h, o = { fig: makeHero(scene), x: h.x, y: h.y, z: 0, face: 0, r: 0, s: 0, act: null });
-    const p = h.seat.pose || { a: 0, r: 0, s: 0 }, d = Math.hypot(h.x - o.x, h.y - o.y);
+    const p = h.seat.pose || { a: 0, r: 0, s: 0 };
+    if (climber(h, o, dt)) continue;
+    const d = Math.hypot(h.x - o.x, h.y - o.y);
     if (d > 4) { o.x = h.x; o.y = h.y; }
     const k = Math.min(1, Math.max(3.5, d * 4.5) * dt / 1000 / (d || 1)), mx = (h.x - o.x) * k, my = (h.y - o.y) * k; o.x += mx; o.y += my;
     if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, big: mv.big, full: p.m === 11 }; }
@@ -394,22 +427,44 @@ function heroes(now, dt) {
   for (const [h, o] of others) if (!seen.has(h)) { o.fig.dispose(); others.delete(h); }
 }
 
+/** Another hero on the rock: they climb the way you do. True while that is all there is to draw of them. */
+function climber(h, o, dt) {
+  const was = o.tx !== undefined && climbable(o.tx, o.ty), on = climbable(h.x, h.y), one = Math.max(Math.abs(h.x - o.tx), Math.abs(h.y - o.ty)) === 1;
+  if (h.x !== o.tx || h.y !== o.ty) { o.mv = (was || on) && one && Math.hypot(h.x - o.x, h.y - o.y) < 1.8 ? climbMove(o.x, o.y, o.z, h.x, h.y, standY, sideOf) : null; o.tx = h.x; o.ty = h.y; }
+  if (o.mv && (o.mv.t += dt) > o.mv.dur) o.mv = null;
+  if (!o.mv && !(on && Math.hypot(h.x - o.x, h.y - o.y) < .6)) return false;
+  const at = o.mv ? climbAt(o.mv) : { x: o.x, y: o.y, z: standY(h.x, h.y), k: 'rest', ph: 0, face: o.face };
+  o.x = at.x; o.y = at.y; o.z = at.z; o.face = at.face; o.act = null;
+  o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: 0, act: null, swim: false, cl: at, dead: h.seat.over || h.seat.collapsed, hurt: 0 }, dt);
+  return true;
+}
+
 // ---- camera: follows with a little lag, pulls in when something solid is in the way -------------------------------------
-let duel = 0;
+let duel = 0, tilt = 0, orbit = 0, squeeze = 1;
+const WALL_VIEW = 1.35;                                        // on a cliff: how far round the camera may go before the rock is in the way
 function cam(dt) {
+  // climbing it looks down over the hero's head; and facing out from a cliff it swings round to the side, not into the rock
+  const at = c.cl && c.cl.at, up = at && at.wall && c.cl.mv && Math.abs(c.cl.mv.bz - c.cl.mv.z) > 1.2, r = up ? Math.atan2(Math.sin(c.yaw - c.face), Math.cos(c.yaw - c.face)) : 0, sg = Math.abs(orbit) > .05 ? -Math.sign(orbit) : Math.sign(r) || 1;
+  tilt += ((up ? .3 : c.cl ? .15 : 0) - tilt) * (1 - Math.exp(-dt / 300));
+  orbit += ((Math.abs(r) > WALL_VIEW ? sg * WALL_VIEW - (r * sg < 0 ? r + sg * 2 * Math.PI : r) : 0) - orbit) * (1 - Math.exp(-dt / 240));
+  const yaw = c.yaw + orbit, pitch = Math.max(-1.25, c.pitch - tilt);
   const k = 1 - Math.exp(-dt / 70);
   if (Math.hypot(c.x - pivot.x, c.y - pivot.y) > 5) { pivot.x = c.x; pivot.y = c.y; }
   pivot.x += (c.x - pivot.x) * k; pivot.y += (c.y - pivot.y) * k;
   // close to a locked enemy the camera swings wider and higher, so the hero does not stand in front of it
   duel += ((c.lock && Math.hypot(c.lock.x - c.x, c.lock.y - c.y) < 4 ? 1 : 0) - duel) * (1 - Math.exp(-dt / 220));
-  const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), far = BACK * (1 - c.zoom * .13) + .35 * duel, side = (SHOULDER + .15 * duel) * c.side * Math.min(1, far / BACK);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), far = BACK * (1 - c.zoom * .13) + .35 * duel; let side = (SHOULDER + .15 * duel) * c.side * Math.min(1, far / BACK);
   const h = camZ + HEAD + .12 + .2 * duel, bx = sy * cp, by = cy * cp, bz = -sp;           // backwards from the view direction
+  if (G.dg) {                                                                    // in a narrow passage the camera comes in behind the hero's head
+    const tight = [-1, 1].some(e => [.6, camD].some(d => coverAt(pivot.x + cy * .75 * e + bx * d, pivot.y - sy * .75 * e + by * d) > h)); squeeze += ((tight ? .3 : 1) - squeeze) * (1 - Math.exp(-dt / 160)); side *= squeeze;
+  }
   let free = far;
-  for (let d = .2; d <= far; d += .12) { const f = d / far, x = pivot.x + bx * d + cy * side * f, y = pivot.y + by * d - sy * side * f; if (coverAt(x, y) > h + bz * d - .12) { free = Math.max(.35, d - .25); break; } }
+  for (let d = .2; d <= far; d += .12) { const f = d / far, x = pivot.x + bx * d + cy * side * f, y = pivot.y + by * d - sy * side * f; if ([0, G.dg ? .26 : 0].some(e => coverAt(x + cy * e * c.side, y - sy * e * c.side) > h + bz * d - .12)) { free = Math.max(.08, d - .25); break; } }
+  if (c.cl && free < camD) camD = free;                        // never inside the rock, not even for a frame
   camD += (free - camD) * (free < camD ? 1 - Math.exp(-dt / 35) : 1 - Math.exp(-dt / 260));
   const f = camD / far, s = shake() || {}, sx = (s.x || 0) * .004, kick = Math.max(0, 1 - (performance.now() - kickT) / 170) ** 2;
-  camera.position.set(pivot.x + bx * camD + cy * (side * f + sx), h + bz * camD + (s.y || 0) * .004, pivot.y + by * camD - sy * (side * f + sx));
-  camera.rotation.set(c.pitch + .02 * kick, c.yaw, .012 * kick * c.side);
+  camera.position.set(pivot.x + bx * camD + cy * (side * f + sx), Math.min(h + bz * camD, G.dg ? roofAt(pivot.x + bx * camD, pivot.y + by * camD) - .3 : 1e9) + (s.y || 0) * .004, pivot.y + by * camD - sy * (side * f + sx));
+  camera.rotation.set(pitch + .02 * kick, yaw, .012 * kick * c.side);
   const fov = FOV + (c.sprinting ? 6 : 0) - 3 * kick + (camera.aspect < 1 ? 12 : 0); if (Math.abs(fov - camera.fov) > .02) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt / 120)); camera.updateProjectionMatrix(); }
 }
 
@@ -421,13 +476,13 @@ export function render(now) {
   control.update(dt, t0);
   updateWorld(Math.round(c.x), Math.round(c.y), artVer);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
-  updateSky(); updateLight(now); updateDust(now); dome.position.copy(camera.position);
-  creatures(now); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
+  updateSky(); updateLight(now); updateLights(c.x, c.y, now); updateDust(now); dome.position.copy(camera.position);
+  creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
-  gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
+  gl.info.reset(); U.uPool.value = G.dg ? 1 : 0; U.uFine.value = tier === 'low' ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
-  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low)); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
+  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
   overlay();
   updateHud3(c, now);
   updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)));

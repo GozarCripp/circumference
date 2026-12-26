@@ -11,13 +11,13 @@ export const NUKE_R = 10;                    // nuke: Chebyshev radius 10 around
 export const NUKE_SELF_DMG = 10;
 
 // ---- World -----------------------------------------------------------------
-export const WS = 768;                 // world is a WS x WS torus
+export const WS = 960;                 // world is a WS x WS torus; must divide by 192 (chunks 32 and 16, dungeon sites 48, zones 64)
 export const VIS_R = 9;                // day vision radius (classic)
 export const BAG = 20;                 // bag slots (classic)
-export const BESTIARY_TOTAL = 130;     // 5 biomes x 25 + 5 sharks
-export const BIOMES = ['Jungle', 'Swamp', 'Castle Ruins', 'Mountains', 'Desert'];
-export const BIOME_KEYS = ['jungle', 'swamp', 'castle', 'mountain', 'desert'];
-export const ZONE = 64;                // zone cell size in tiles (12 x 12 zones on the planet)
+export const BESTIARY_TOTAL = 155;     // 5 biomes x 25 + 20 lava dwellers + 5 crest enemies + 5 sharks
+export const BIOMES = ['Jungle', 'Swamp', 'Castle Ruins', 'Mountains', 'Desert', 'Hellscape'];
+export const BIOME_KEYS = ['jungle', 'swamp', 'castle', 'mountain', 'desert', 'hell'];
+export const ZONE = 64;                // zone cell size in tiles (15 x 15 zones on the planet)
 
 // ---- Isometric projection (logical "art pixels"; see render/iso.js) --------
 export const TILE_W = 32;              // diamond width
@@ -75,5 +75,6 @@ export const UI = {
 export const CON = ['#7dff8a', '#8fd3ff', '#5b8cff', '#ffffff', '#ffd23f', '#ff5d6c'];
 
 // ---- Storage keys ----------------------------------------------------------------
-export const SAVE_KEY = 'circumference25.save.v1';
+export const SAVE_KEY = 'circumference.mp.save.v2';
+export const OLD_SAVE_KEY = 'circumference25.save.v1';   // the root game's slot, once shared with mp/: read once to bring the hero over, never written
 export const OPTS_KEY = 'circumference25.opts.v1';

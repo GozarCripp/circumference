@@ -7,7 +7,7 @@
 // closes in. Formers live in the ordinary monster lists (so they save, sync and fight like monsters), but they are
 // skipped by the normal monster phase, never forgotten for being far away, and never multiplied.
 //
-// Spawn scaling: spawnCount(n) multiplies ordinary spawns by 1x (1 hero) .. 3x (8 heroes); crowded() refuses a spawn
+// Spawn scaling: spawnCount(n) multiplies ordinary spawns by 1.3x (1 hero) .. 3.9x (8 heroes); crowded() refuses a spawn
 // that would fill more than half the walkable tiles of the area (32x32 outdoors, the room-sized window in dungeons).
 import { G, say } from '../core/state.js';
 import { WK } from '../core/util.js';
@@ -17,14 +17,15 @@ import { living, withPlayer, layerOf, seatOf } from './players.js';
 import { free, isDeep } from '../world/world.js';
 
 // ---- spawn scaling --------------------------------------------------------------------------------------------------
+const SPAWN = 1.3;                              // ordinary monsters everywhere, on top of the hero count
 /** 1 + 2(n-1)/7 for n living heroes: 1x alone, 3x at eight. */
 export function spawnMult() {
   const n = Math.max(1, Math.min(8, living().length));
   return 1 + 2 * (n - 1) / 7;
 }
-/** Scale an ordinary spawn count, rounding the fraction up or down at random. */
+/** Scale an ordinary spawn count by the company and by SPAWN, rounding the fraction up or down at random. */
 export function spawnCount(n) {
-  const v = n * spawnMult(), w = Math.floor(v);
+  const v = n * SPAWN * spawnMult(), w = Math.floor(v);
   return w + (Math.random() < v - w ? 1 : 0);
 }
 /** Chance that an ordinary spawn is an elite: none near home, then 3% rising to 12% with distance, +1% per extra hero. */

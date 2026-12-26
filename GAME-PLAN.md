@@ -2,7 +2,7 @@
 
 This is the single source of truth for where the project stands, so nothing is lost between sessions.
 
-> **HARD RULE:** every change to the project is logged in this file, in **§8 Change log** (newest first), in the same commit as the change. Decisions also go into §3, and new known issues into §5. When memory is compacted or anything about past work is unclear, read this file first.
+> **HARD RULE:** every change to the project is logged in this file, in **§8 Change log** (newest first), in the same commit as the change. Decisions also go into §3, and new known issues into §5. When memory is compacted, read `TODO.md` first (one page), then only the section needed here.
 
 Technical detail per chunk lives in `docs/plans/live-and-multiplayer.md`.
 
@@ -41,6 +41,17 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 
 ## 3. Design decisions (all agreed with the owner)
 
+### Dungeons and bosses (owner decision, 2026-12-26)
+- Fewer, bigger rooms with tight corridors between; torches everywhere; own style per type; stairs, ledges and pits; no climbing inside; the boss door doesn't seal.
+- A boss needs at least 4 hits to kill a full-health hero, and its big attacks wind up for 1 second. Dying is game over.
+- The hall is stored on the boss (`leash`). Vents hurt only in 3D. No deep water in boss halls.
+
+### Planet size (2026-12-26)
+- `WS` must be a multiple of 192 (chunks, dungeon sites, zones). 960 holds six biomes; 1152 holds 8 or 9; 1344 about 12. Changing it resets every map, so batch new biomes.
+
+### Climbing (2026-12-26)
+- Only between biomes. A fall lands on the nearest open ground, so nobody can be stuck.
+
 ### 3D look and touch (owner decision, 2026-12-25)
 - **Stylised and round:** scenery is real, plump 3D models; no black outlines, no crossed pictures.
 - **Touch controls float:** they come to wherever the thumbs land.
@@ -63,7 +74,7 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 - **Death ends your run.** You can start again ("Be born again" or rejoin with the code), but always as a new character, naked and uninsured.
 
 ### Enemy scaling
-- **Multiplier:** spawn counts are multiplied by `1 + 2·(n−1)/7`, where n is the number of living players. That's 1× alone and 3× with eight (two players gives about 1.3×). Fractions are rounded up or down at random.
+- **Multiplier:** spawn counts are multiplied by `1 + 2·(n−1)/7`, where n is the number of living players. That's 1× alone and 3× with eight (two players gives about 1.3×). On top of that, all random spawns are ×1.3 (`SPAWN`), so 1.3× alone and 3.9× with eight. Fractions are rounded up or down at random.
 - **Exempt from the multiplier:** bosses and NPCs (and also named rares and Formers).
 - **Crowding:** at most one monster per tile. No more than 50% of a room's walkable space may be filled with monsters. Outdoors, a "room" is the 32×32 area around a spot; in dungeons it's a room-sized 9×9 window.
 
@@ -141,9 +152,15 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 ## 5. Known limitations and to-dos
 
+**Open tasks live in `TODO.md`.** This section keeps known issues.
+
 - **3D view, not yet tried on:** a real graphics card, a real phone, a real gamepad or a real internet room. Combat balance is a first guess.
 - **3D wildlife is per screen**, like the 2.5D critters: two players see different animals, and a kill shows only on your own screen. No loot from it yet.
 - **3D monsters are still pictures with the black outline drawn in**, until the owner's drawings replace them.
+- **Balance leftovers:** a low-level boss's jab and heavy both hit the 30% cap, so they hurt the same; Firebolt isn't reduced against bosses; poison can finish a hero after three hits; on a laggy connection there is about 200 ms to react to the flash.
+- **Hell leftovers:** mountain and desert rock are still square blocks beside the round ridges; items and monsters can land in lava; frame rate beside big lava lakes is untested on an iPad (first cuts: haze, then the finer lava layer).
+- **Climbing leftovers:** a few ridges are wider than one stamina bar (find a pass); no tap-to-climb in 2.5D; no climbing sounds; hold time (`GRAB`) and stamina cost (`DRAIN`, both in `climb3d.js`) untested by hand.
+- **Dungeon leftovers:** pits and ledges are only for looks; the boss can probably be shot from outside its hall; the boss-hall line repeats after a reload; low graphics draws about 3x the old triangles in dungeons, untested on an iPad.
 - **3D ideas next:** monsters from the owner's drawings, bladed grass, jiggle physics or Jolt, parry, poise for the hero.
 - **Handover rolls back** up to 5 s, because the new host restores the last snapshot.
 - **Room memory** restores the first returning player's own copy, not the newest copy among all returners.
@@ -177,6 +194,25 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `main` · **Published the "battle world" update** with the owner's OK (undo: `git revert -m 1` of the merge commit). Browser-tested together: touch, keys, co-op, 2.5D, climbing, old save, boss fight, three dungeon types from door to boss loot. Medium graphics costs about 16% more per frame than before (measured without a graphics card).
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeons built up** (owner's interview): fewer, bigger rooms joined by low passages; a hall of at least 13x13 on every last floor that the boss keeps to, its door open; torches everywhere with dark between; fire vents that glow 1 s before they burn and can be rolled through; six 3D styles (temple, timber, castle, cave, tomb, hell) with ceilings, arches, columns and stairs; new floor and boss-hall lines. New: `render3d/dungeon3d.js`, `node test/dungeon.mjs`.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **No more black lines along small steps in the ground (3D):** a step's side now has the same ground as its top and takes light like a slope.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Climbing** (owner's request): push into the rock between biomes to climb it, hand over hand, on stamina. No attacking up there. Three hits knock you off; the fall costs 10 to 32% of health by depth; Roll lets go. Never in dungeons. Condors, pigeons, goats, a hermit and a skeleton live on the ridges. In 2.5D, walk into rock for three ticks. The scythe's slash trail follows its blade. New: `game/climb.js`, `render3d/climb3d.js`, `node test/climb.mjs`.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The Hellscape** (owner's request): glowing lava rivers with drifting crust, burnt rock in rounded columns, smoky red sky, embers, heat haze, a rumble. 20 lava dwellers (retired desert boomers) with a line each, five hell dungeons, the ember gate. Test: `node test/hell.mjs`.
+  - Lava burns 12% of max HP twice a second, armour or not; crust is safe; two obsidian pieces make you immune.
+  - Ridges are natural rounded rock with peaks and saddles (`render3d/rocks3d.js`), not brick. The 2.5D view has its own hell art.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **3D combat balance: a souls-like rhythm** (owner: "balls easy, then two shotted"). Monsters fight in readable patterns; every big attack winds up for 1 second and flashes 350 ms before it lands: roll on the flash, then punish the opening. All numbers in `game/souls.js`, checked by `node test/souls.mjs`.
+  - A boss blow never takes more than 30% of max health (at least 4 hits to kill, 2.5D too). Mobs die to 2 to 4 blows and kill in about 4 mistakes; at most 2 wind up on you at once; ranged ones aim first.
+  - No healing in a 3D fight, rolls cost more stamina, top dungeon floors are always +60 difficulty. Everyone near sees a wind-up in co-op.
+  - Simulated boss fights: standing still always loses, rolling on the flash always wins (58 to 86 s). Not yet felt on a real iPad.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Bigger planet, hell ground, ridges, new save slot.** 768 to 960 tiles across (1.56 times the area). Sixth biome, the Hellscape: ash, cooled crust, lava rivers and lakes, burnt rock; about a sixth of the planet (8 to 29% by seed), never within 140 tiles of home. Tall rock ridges between biome groups, cut by passes. Test: `node test/world.mjs`.
+  - `mp/` has its own save slot (`circumference.mp.save.v2`). An old save brings its hero home with level, gear, gold, bestiary and finished quests; the old map, camp, dungeons and active quests are gone. The old slot is only read, never written.
+  - Rooms kept from the old planet lose their Formers and their loot. Rooms refuse a player on a different version. A full room no longer erases your solo life.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **A proper evil scythe, and a pool of real lights** (owner: "right angle, psycho skeleton scythe"). Black barbed crescent at 90 degrees, coming out of a horned skull with ember eyes, spine down the shaft; at rest it arches over the hero's head. `render3d/lights3d.js`: four moving lights for torches, braziers and lava, off on low graphics; used by the hell and dungeon work. Test: `node test/lights.mjs`.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Build plan for the "battle world" update** saved in `docs/plans/battle-world.md` (balance table, hell biome, climbing, planet 768 to 960, scythe, dungeons, work packages).
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeon interview answered** (see §3 and `TODO.md`); the owner approved publishing the update once every test passes.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Enemies have body, and 30% more of them** (owner's request). In 3D each monster is two crossed pictures in one mesh that turn with its heading, so it shows from every side; NPCs and items still face the camera. Random spawns ×1.3 (`SPAWN` in `game/formers.js`), dungeon floors, sharks and swarm dungeons included; random boss odds thinned to match, rushes unchanged. Test: `node test/mobs.mjs`. Known: from some diagonals two heads show.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **`TODO.md`: a one-page running memory** (owner: "running memory that doesn't require tokens", "use the GitHub as a reference too"). Holds what's live, the "battle world" update list and the dungeon interview; `CLAUDE.md` now says to read it first and keep it pushed.
 - 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Round, stylised scenery, floating touch controls, huntable wildlife** (owner, from an iPad: "bizarre aberrations", "thin black outlines", "wildlife can't be attacked and is choppy", "cactus are still the intersected art style", "rounder... more stylized", "controls need to float and pop up wherever I click"). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
   - Removed: contact shadows (SSAO), which drew ghost boxes round things; the hero's and weapons' black outline shells. See-through dither now only affects what stands between the camera and the hero. Puddles are smaller and fainter.
   - `render3d/props3d.js` (new): real models for cactus, pillar, bush, reed, stump, chest, doors, key, traps, campfire. No scenery is made of crossed pictures now, except grass and flowers. Trees have smooth trunks and round puffs for crowns. Test: `node test/props.mjs`.

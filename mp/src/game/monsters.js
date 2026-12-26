@@ -12,17 +12,22 @@ import { emit } from '../core/bus.js';
 import { spawnCount, crowded, eliteOdds } from './formers.js';
 import { WS } from '../core/config.js';
 import { R, pick, mod, WK } from '../core/util.js';
+import * as beasts from '../data/bestiary.js';
 import { BEAST, SHARKS, RARES, enemyById } from '../data/bestiary.js';
-import { biome, tdist, dist0, free, mfree, isVis, isDeep, los, blocks } from '../world/world.js';
+import { biome, tdist, dist0, free, mfree, isVis, isDeep, los as sight, climbable, blocks } from '../world/world.js';
 import { hurt, damageMon, theName } from './combat.js';
 import { gearItem, genGear, potionItem, goldItem, scrollItem } from './loot.js';
 import { spawnNPCs } from './quests.js';
+import { outside } from '../world/dungeon.js';
 import { randomSpell } from './spells.js';
-import { SOULS } from './turn.js';
-import { seatOf } from './players.js';
+import { SOULS, moveOf, blowDamage } from './souls.js';
+import { seatOf, layerOf, heroesOn, withPlayer } from './players.js';
 import { tierShift, bossAllowed } from './director.js';
 
 const CHUNK = 16;
+const CREST_ODDS = 3;       // 1 in 3 spawn chunks with rock in them has something living on it
+/** Rock is no cover for, or from, someone standing on it. */
+const los = (x0, y0, x1, y1) => sight(x0, y0, x1, y1, climbable(x0, y0) || climbable(x1, y1));
 const AI_RANGE = 24;        // monsters farther than this (Chebyshev) do nothing this turn
 const KEEP_RANGE = 80;      // monsters farther than this are forgotten by spawnAround
 const RARE_ODDS = 12;       // 1-in-12 when the rare's base tier is rolled
@@ -60,11 +65,12 @@ export function mkMon(x, y, d, ft) {
   if (!(b >= 0 && b < BEAST.length)) b = 0;
   let t = R(Math.min(23, 2 + Math.floor(d / 12)) + 1);
   t = Math.max(0, Math.min(23, t + tierShift()));   // soft adaptive difficulty (game/director.js)
-  if (d > 150 && R(30) === 0 && bossAllowed()) t = 24;
+  if (d > 150 && R(39) === 0 && bossAllowed()) t = 24;   // 1 in 30, thinned by formers.SPAWN: more monsters, not more bosses
   const forced = ft != null;
   if (forced) t = ft;
   t = Math.max(0, Math.min(24, t | 0));
-  let rec = BEAST[b][t];
+  const L = BEAST[b];
+  let rec = L[t === 24 ? L.length - 1 : Math.floor(t * (L.length - 1) / 24)];   // a short roster is spread over all the tiers
   let rare = null;
   if (!forced) {
     const cand = RARES.find(r => r.b === b && r.base === t);
@@ -72,8 +78,8 @@ export function mkMon(x, y, d, ft) {
   }
   const boss = rec.ai === 'boss';
   const lvl = t * .5 + b * 1.2 + d / 35;
-  let hp = Math.round((5 + lvl * 2.5) * (boss ? 4 : 1));
-  let atk = Math.round((1 + lvl * .6) * (boss ? 1.5 : 1));
+  let hp = Math.round((5 + lvl * 2.5) * (boss ? 4 : 1) * (rec.hp || 1));
+  let atk = Math.round((1 + lvl * .6) * (boss ? 1.5 : 1) * (rec.atk || 1));
   let xp = Math.round((2 + lvl * 2) * (boss ? 5 : 1));
   if (rare) { hp = Math.round(hp * RARE_HP); atk = Math.round(atk * RARE_ATK); xp = Math.round(xp * RARE_XP); }
   const elite = !forced && !rare && !boss && Math.random() < eliteOdds(d);
@@ -108,12 +114,13 @@ export function spawnAround() {
     };
     try {
       if (cx || cy) {
-        const n = spawnCount((R(3) === 0 ? 1 : 0) + (d > 60 && R(2) === 0 ? 1 : 0) + (d > 200 ? 1 : 0));   // MULTIPLAYER: 1x..3x
+        const n = spawnCount((R(3) === 0 ? 1 : 0) + (d > 60 && R(2) === 0 ? 1 : 0) + (d > 200 ? 1 : 0));   // MULTIPLAYER: 1.3x..3.9x
         for (let i = 0; i < n; i++) {
           const s = spot();
           if (s && !crowded(s.x, s.y, G.mons, (x, y) => !blocks(x, y) && !isDeep(x, y), 16)) G.mons.push(mkMon(s.x, s.y, d));
         }
       }
+      if (d > 32 && R(CREST_ODDS) === 0) spawnCrest(cx, cy, d);
       const put = (item) => { const s = spot(); if (s) G.items.set(WK(s.x, s.y), item); };
       if (R(3) === 0) put(potionItem());
       if (R(2) === 0) put(goldItem());
@@ -130,11 +137,22 @@ export function spawnAround() {
   for (let i = G.mons.length - 1; i >= 0; i--) if (!near(G.mons[i])) G.mons.splice(i, 1);
 }
 
-/** Deep-water check from endTurn: 1-in-10 chance per turn to surface a shark 4+ tiles away (classic). */
+/** Somebody on the rock of spawn chunk (cx, cy), if there is any to stand on. */
+function spawnCrest(cx, cy, d) {
+  for (let i = 0; i < 12; i++) {
+    const x = cx * CHUNK + R(CHUNK), y = cy * CHUNK + R(CHUNK), rec = pick(beasts.CREST || []);
+    if (!rec || !climbable(x, y) || !mfree(rec, x, y)) continue;
+    const { id, name, ai, ch, crest, fly } = rec;
+    G.mons.push(Object.assign(mkMon(x, y, d, R(Math.min(23, 2 + Math.floor(d / 12)) + 1)), { id, name, ai, ch }, crest ? { crest } : { fly }));
+    return;
+  }
+}
+
+/** Deep-water check from endTurn: 13% chance per turn to surface a shark 4+ tiles away (classic). */
 export function maybeSpawnShark() {
   const P = G.P;
   if (G.dg || !isDeep(P.x, P.y)) return false;
-  if (R(10) !== 0) return false;
+  if (R(100) >= 13) return false;
   if (G.mons.some(m => m.ai === 'swim' && Math.abs(m.x - P.x) < 14 && Math.abs(m.y - P.y) < 14)) return false;
   for (let i = 0; i < 25; i++) {
     const x = P.x + R(15) - 7, y = P.y + R(15) - 7;
@@ -197,13 +215,13 @@ function think(m) {
   // damage over time (classic numbers); combat.damageMon logs nothing when silent, so say the line here
   if (m.bleed > 0) {
     m.bleed--;
-    const d = 1 + R(2) + Math.floor(m.max * .05);
+    const d = dot(m, 1 + R(2) + Math.floor(m.max * .05));
     if (see) say(`${theName(m,1)} bleeds. -${d}`);
     if (damageMon(m, d, { kind: 'bleed', silent: true }) || !G.mons.includes(m)) return;
   }
   if (m.burn > 0) {
     m.burn--;
-    const d = 2 + R(3);
+    const d = dot(m, 2 + R(3));
     if (see) say(`${theName(m,1)} burns. -${d}`);
     if (damageMon(m, d, { kind: 'burn', silent: true }) || !G.mons.includes(m)) return;
   }
@@ -214,48 +232,103 @@ function think(m) {
   if (typeof m.mez === 'number' && m.mez > 0) m.mez--;
 
   // feign death: awake monsters fall asleep and stay asleep (bosses shrug it off half the time)
-  if (P.buffs && P.buffs.feign > 0 && !(m.boss && Math.random() < .5)) { m.awake = false; return; }
+  if (P.buffs && P.buffs.feign > 0 && !(m.boss && Math.random() < .5)) { m.awake = false; m.wu = 0; return; }
 
   if (see) m.awake = true;
-  if (!m.awake || (m.ai === 'slow' && G.turn % 2)) return;
-  if (mezzed) return;
-  if (m.stun > 0) { m.stun--; return; }
+  if (!m.awake || (m.ai === 'slow' && G.turn % 2 && !(m.wu > 0 || m.rc > 0))) return;
+  if (mezzed) { m.wu = 0; return; }
+  if (m.stun > 0) {                             // a stun spoils a wind-up, but a boss swings on through a passing daze
+    const shrug = m.boss && m.wu > 0 && m.stun < 2;
+    m.stun--;
+    if (!shrug) { m.wu = 0; return; }
+  }
   if (see && shown(m)) register(m);
 
   const dist = Math.hypot(m.x - P.x, m.y - P.y);
-  if (m.ai === 'zap' && see && !adj(m) && dist <= 6 && R(3) === 0 && los(m.x, m.y, P.x, P.y)) {
-    hurt(m, 1 + R(m.atk), `${theName(m,1)} attacks from afar.`, 'range');
-    return;
-  }
-  if (seatOf(P).souls) {                        // against a 3D hero a blow is wound up first; stepping away makes it miss
-    if (m.rc > 0) { m.rc--; if (adj(m)) return; }
-    else if (m.wu > 0) {
-      if (!adj(m)) { m.wu = 0; m.rc = SOULS.recover; emit('whiff', { mon: m }); return; }
-      if (--m.wu > 0) return;
-      m.rc = SOULS.recover;
-    } else if (adj(m) && !(m.ai === 'swim' && !isDeep(P.x, P.y))) { m.wu = SOULS.windup; emit('windup', { mon: m }); return; }
-  }
-  if (adj(m)) {
-    if (m.ai === 'flit' && R(2)) { emit('miss', { x: P.x, y: P.y, why: 'flit' }); return; }
-    if (m.ai === 'swim' && !isDeep(P.x, P.y)) return;
-    let d = 1 + R(m.atk);
-    if (m.ai === 'sneak' && !m.seen) {
-      d *= 2; m.seen = true;
-      hurt(m, d, `${theName(m,1)} strikes from the shadows.`, 'melee');
-    } else hurt(m, d, `${theName(m,1)} hits you.`, 'melee');
-    if (G.over || !G.mons.includes(m)) return;
-    if (m.ai === 'poison' && R(2) === 0) {
-      P.poison = 3;
-      say('You have been poisoned. Your body files a formal complaint.');
-      emit('status', { mon: null, kind: 'poison' });
+  const zap = m.ai === 'zap' && see && !adj(m) && dist <= 6 && R(3) === 0 && los(m.x, m.y, P.x, P.y);
+  if (seatOf(P).souls) { if (duel(m, zap, rooted)) return; }
+  else {
+    m.wu = m.rc = 0;                            // left over from a 3D hero in the same room
+    if (zap) { hurt(m, 1 + R(m.atk), `${theName(m,1)} attacks from afar.`, 'range'); return; }
+    if (adj(m)) {
+      if (m.ai === 'flit' && R(2)) { emit('miss', { x: P.x, y: P.y, why: 'flit' }); return; }
+      if (m.ai === 'swim' && !isDeep(P.x, P.y)) return;
+      hitHero(m, 1 + R(m.atk));
+      return;
     }
-    if (m.ai === 'burn' && R(3) === 0) hurt(m, 1 + R(2), 'You are on fire, briefly and personally.', 'burn');
-    return;
   }
   if (m.ai === 'root' || rooted) return;
   let dx = Math.sign(P.x - m.x), dy = Math.sign(P.y - m.y);
   if (m.ai === 'flit' && R(2)) { dx = R(3) - 1; dy = R(3) - 1; }
+  stepBy(m, dx, dy);
+}
+
+/** Bleeding and burning are measured against ordinary monsters: a 3D boss, who has to last, feels them less. */
+const dot = (m, d) => (m.boss && seatOf(G.P).souls ? Math.max(1, Math.round(Math.min(d, 6) * SOULS.vsBoss)) : d);
+
+/** One step, sliding along whatever is in the way. */
+function stepBy(m, dx, dy) {
   for (const [a, b] of [[dx, dy], [dx, 0], [0, dy]]) {
-    if ((a || b) && mfree(m, m.x + a, m.y + b)) { m.x += a; m.y += b; break; }
+    const out = m.leash ? outside(m, m.x + a, m.y + b) : 0;                 // a boss keeps to its hall (world/dungeon.js)
+    if ((a || b) && !(out && out >= outside(m, m.x, m.y)) && mfree(m, m.x + a, m.y + b)) { m.x += a; m.y += b; return true; }
   }
+  return false;
+}
+
+/** A blow of d (before armour) lands on the hero in context, with whatever this monster carries on its claws. */
+function hitHero(m, d) {
+  const P = G.P;
+  if (m.ai === 'sneak' && !m.seen) {
+    m.seen = true;
+    hurt(m, d * 2, `${theName(m,1)} strikes from the shadows.`, 'melee');
+  } else hurt(m, d, `${theName(m,1)} hits you.`, 'melee');
+  if (G.over || !G.mons.includes(m)) return;
+  if (m.ai === 'poison' && R(2) === 0) {
+    P.poison = 3;
+    say('You have been poisoned. Your body files a formal complaint.');
+    emit('status', { mon: null, kind: 'poison' });
+  }
+  if (m.ai === 'burn' && R(3) === 0) hurt(m, 1 + R(2), 'You are on fire, briefly and personally.', 'burn');
+}
+
+// ---- against a 3D hero: wind up, strike, stand open (the moves are in game/souls.js) ----------------------------------
+// m.wu: ticks until the blow lands; m.rc: ticks of rest after it; m.pi: place in its pattern; m.far: the blow is a shot.
+const inWater = m => m.ai !== 'swim' || isDeep(G.P.x, G.P.y);
+const cheb = (m, P) => Math.max(Math.abs(m.x - P.x), Math.abs(m.y - P.y));
+
+/** Monster m's turn in a fight. Returns true if that used it up (false: it may move). */
+function duel(m, zap, rooted) {
+  const P = G.P;
+  if (m.wu > 0 || m.rc > 0) {
+    if (m.wt === G.turn) return true;           // against a slowed hero monsters act twice; the blow still lands on time
+    m.wt = G.turn;
+    if (!(m.wu > 0)) m.rc--; else if (!--m.wu) land(m, rooted);
+    return true;
+  }
+  m.far = zap ? 1 : 0;
+  const mv = moveOf(m), near = adj(m), d = cheb(m, P);
+  if (!zap && !(near ? inWater(m) : d <= mv.reach && m.ai !== 'root' && !rooted && los(m.x, m.y, P.x, P.y))) return near;
+  if (!m.boss && G.mons.filter(o => o !== m && o.wu > 0 && cheb(o, P) <= 8).length >= SOULS.gang) return near;   // they take turns
+  // a Former only acts every other tick, so its count is halved
+  m.wu = m.former ? Math.ceil(mv.wind / 2) : mv.wind; m.wt = G.turn;
+  const e = { mon: m, ticks: m.former ? m.wu * 2 : m.wu, big: mv.wind >= SOULS.big };
+  for (const h of heroesOn(layerOf(P), m.x, m.y, 14)) withPlayer(h, () => emit('windup', e));   // everyone near sees it coming
+  return true;
+}
+
+/** The blow lands: it leaps the last of its reach, then hits whoever is there and not rolling. */
+function land(m, rooted) {
+  const P = G.P, mv = moveOf(m);
+  m.rc = mv.rest;
+  if (m.far) {
+    m.far = 0;
+    if (cheb(m, P) <= mv.reach && los(m.x, m.y, P.x, P.y)) hurt(m, blowDamage(m, mv.power), `${theName(m,1)} attacks from afar.`, 'range');
+    else emit('whiff', { mon: m });
+    return;
+  }
+  m.pi = (m.pi | 0) + 1;
+  for (let i = 1; i < mv.reach && !adj(m) && m.ai !== 'root' && !rooted; i++) stepBy(m, Math.sign(P.x - m.x), Math.sign(P.y - m.y));
+  const hit = mv.all ? heroesOn(layerOf(P), m.x, m.y, 1).filter(h => h !== P && seatOf(h).souls) : [];
+  if (adj(m) && inWater(m)) hit.unshift(P); else emit('whiff', { mon: m });
+  for (const h of hit) withPlayer(h, () => { if (!G.over && G.mons.includes(m)) hitHero(m, blowDamage(m, mv.power)); });
 }
