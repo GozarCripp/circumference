@@ -44,7 +44,7 @@ for (const [a, y, b] of found) {
   assert(!W.climbable(a, y) && !hold());
   assert(!VERBS.walk(a + 1, y, 0) && P.x === a, 'walking does not climb');
   while (P.x < b) {
-    const from = P.x, m = climbMove(x, py, z, from + 1, y, standY);
+    const from = P.x, m = climbMove(x, py, z, from + 1, y, standY, x => (x % 2 ? .5 : 1.1));
     // the body never cuts through rock, and moves without jumps
     let was = climbAt(m, 0); for (let q = 0; q <= m.dur; q += 16) { const p = climbAt(m, q); assert(p.z >= standY(Math.round(p.x), Math.round(p.y)) - .6, 'inside the rock'); assert(Math.hypot(p.x - was.x, p.y - was.y, p.z - was.z) < .16, 'a jump'); was = p; }
     const e = climbAt(m, m.dur); x = e.x; py = e.y; z = e.z; assert(Math.round(x) === from + 1 && Math.abs(z - standY(from + 1, y)) < 1e-6);

@@ -17,7 +17,7 @@ import { panelOpen } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
-import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
+import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
@@ -428,7 +428,7 @@ function heroes(now, dt) {
 /** Another hero on the rock: they climb the way you do. True while that is all there is to draw of them. */
 function climber(h, o, dt) {
   const was = o.tx !== undefined && climbable(o.tx, o.ty), on = climbable(h.x, h.y), one = Math.max(Math.abs(h.x - o.tx), Math.abs(h.y - o.ty)) === 1;
-  if (h.x !== o.tx || h.y !== o.ty) { o.mv = (was || on) && one && Math.hypot(h.x - o.x, h.y - o.y) < 1.8 ? climbMove(o.x, o.y, o.z, h.x, h.y, standY) : null; o.tx = h.x; o.ty = h.y; }
+  if (h.x !== o.tx || h.y !== o.ty) { o.mv = (was || on) && one && Math.hypot(h.x - o.x, h.y - o.y) < 1.8 ? climbMove(o.x, o.y, o.z, h.x, h.y, standY, sideOf) : null; o.tx = h.x; o.ty = h.y; }
   if (o.mv && (o.mv.t += dt) > o.mv.dur) o.mv = null;
   if (!o.mv && !(on && Math.hypot(h.x - o.x, h.y - o.y) < .6)) return false;
   const at = o.mv ? climbAt(o.mv) : { x: o.x, y: o.y, z: standY(h.x, h.y), k: 'rest', ph: 0, face: o.face };

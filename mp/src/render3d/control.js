@@ -22,7 +22,7 @@ import { movesOf, moveFor, CHARGE } from '../game/moves.js';
 import { ROLLS, STAMINA, BUFFER_MS, FRAME, loadTier, rollMs, rollDist } from './roll.js';
 import { FOLLOW_CAM, steer, swing } from './follow.js';
 import { climbMove, climbAt, fallMove, fallStep, GRAB, DRAIN } from './climb3d.js';
-import { standY, coverAt } from './world3d.js';
+import { standY, coverAt, sideOf } from './world3d.js';
 
 const WALK = 3.5, SPRINT = 5.6, SWIM = 2.1, FOLLOW = 4.4, RAD = .27, HOST_WAIT = 700, LOCK_R = 13;
 const TOP = .68, COMBO_MS = 750;                       // where in a swing's wind-up a held button waits; how long a combo stays open
@@ -233,7 +233,7 @@ function reachFor(w, dt, t) {
 function go(x, y, t) {
   const cl = c.cl, onto = climbable(x, y);
   if (onto) { const ok = run('climb', x, y); if (!ok && !isRemote()) return false; pred = { x, y, t }; }
-  cl.mv = climbMove(c.x, c.y, cl.z, x, y, standY); cl.mv.told = onto; cl.at = climbAt(cl.mv);
+  cl.mv = climbMove(c.x, c.y, cl.z, x, y, standY, sideOf); cl.mv.told = onto; cl.at = climbAt(cl.mv);
   spend(DRAIN.tile);
   return true;
 }
