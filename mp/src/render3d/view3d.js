@@ -29,7 +29,7 @@ import { ease, glide, share, gaitOf, pose, rest, windPose, stagPose, fallPose, n
 import { initShots, updateShots, flushShots, clearShots, shoot, struck, puff, wake, stars, motes, vines, DUST, EMBER } from './shots3d.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { heatAt } from './land.js';
-import { ease, bounce } from './parts3d.js';
+import { bounce } from './parts3d.js';
 import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js';
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';

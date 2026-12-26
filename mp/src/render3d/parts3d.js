@@ -1,6 +1,7 @@
 // render3d/parts3d.js — the few things in the world that move: the chest's lid, a door's leaf and lock, floor spikes, the way
 // out, falling trees and breaking rock. The land is built in batches that stay put, so world3d.js draws these after them, as
 // extra copies in the same batches. A part remembers only when it began to move; where it is follows from the time since.
+import { ease } from './monmotion.js';
 import * as THREE from '../../../vendor/three.module.min.js';
 import { hashc } from './mats.js';
 import { play } from '../audio/sfx.js';
@@ -9,7 +10,6 @@ let W = null;                                          // world3d.js: { model(pr
 export function initParts(w) { W = w; }
 
 /** 0 before a, 1 after b, smooth between. */
-export const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 /** Gets going, passes 1 by a little, then swings back: anything heavy on a hinge. */
 export const swing = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))) ** 1.5 - 1; return 1 + 2.2 * k * k * k + 1.2 * k * k; };
 /** Height of something thrown up with a first arc `high` tall and `long` seconds, then two smaller bounces. */

@@ -15,7 +15,8 @@ import { propKind, propMesh } from './props3d.js';
 import { initFire, setFires } from './fire3d.js';
 import { initDungeon3d, wall, floor, wallTop, floorAt, massive, torchlight } from './dungeon3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
-import { initParts, lay, start, partsDone, clearParts, changedAt, updateParts, ease } from './parts3d.js';
+import { initParts, lay, start, partsDone, clearParts, changedAt, updateParts } from './parts3d.js';
+import { ease } from './monmotion.js';
 
 const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 17;
 const CAP = 8192, PROP_CAP = 2048, GRASS_CAP = 5200;
