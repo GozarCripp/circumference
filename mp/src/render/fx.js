@@ -12,6 +12,8 @@ import { G } from '../core/state.js';
 import { PAL, UI } from '../core/config.js';
 import { heightAt, terr, isVis } from '../world/world.js';
 import { TERRAIN } from '../data/terrain.js';
+import * as assets from '../art/assets.js';
+import { panelOpen } from '../ui/dom.js';
 
 const MAX_FX = 340;
 const MAX_TEXTS = 7;
@@ -20,6 +22,7 @@ const FONT = '"Titan One", system-ui, -apple-system, "Segoe UI", sans-serif';
 
 // ---- state ------------------------------------------------------------------------------------------------
 let inited = false, unsubs = [];
+let glint = false;                   // new gear was put on; it shines once the panel is out of the way
 let in3d = false;                    // the 3D view swings a real weapon, so the drawn slash is skipped
 export const setFx3d = v => { in3d = v; };
 let list = [];                       // every live entry: particles 'p', texts 't', bolts 'b'
@@ -225,6 +228,14 @@ function onPickup(e) {
   const gold = it.kind === 'gold', c = gold ? PAL.gold : colOf(it.col, '#fff');
   const cols = gold ? [PAL.gold, UI.sun, '#fff'] : [c, '#fff', shade(c, 0.4)];
   for (let i = 0; i < (gold ? 8 : 6); i++) add({ tx: t.x, ty: t.y, ox: rnd(-7, 7), lift: rnd(4, 18), vl: rnd(8, 26), life: rnd(380, 650), col: pick(cols), sz: gold ? 1.5 : 1, L: 'o', tw: true });
+  if (e && e.item && !STILL) add({ k: 'i', L: 'o', tx: h.x, ty: h.y, side: Math.random() < .5 ? -15 : 15, lift: 2, life: 380, spr: assets.sprite(assets.itemSpriteId(it)) });
+}
+
+/** A star over the chest and a few sparks running up the body. */
+function shine(h) {
+  const t = { x: h.x, y: h.y };
+  for (const [w, ht] of [[11, 1], [1, 11]]) add({ tx: t.x, ty: t.y, ox: 5, lift: 24, life: 420, w, h: ht, col: '#fff', L: 'o', hot: true, tw: true });
+  for (let i = 0; i < 9; i++) add({ tx: t.x, ty: t.y, ox: rnd(-7, 7), lift: 4 + i * 3, vl: rnd(10, 22), life: 260 + i * 55, col: pick(['#fff', UI.sun, '#8fd3ff']), sz: 1.5, L: 'o', tw: true });
 }
 
 function onDrop(e) {
@@ -394,7 +405,7 @@ function onMoved(e) {
 
 function resetAll() {
   list = []; flashRecs.length = 0; stackMap.clear();
-  shk.t = shk.dur = 0; screenFlash.a = 0; screenFlash.t = 0; lvlText.t = -1; deathFx.t = -1; nukeFx.t = -1;
+  glint = false; shk.t = shk.dur = 0; screenFlash.a = 0; screenFlash.t = 0; lvlText.t = -1; deathFx.t = -1; nukeFx.t = -1;
 }
 
 // ---- public API ---------------------------------------------------------------------------------------------
@@ -406,7 +417,7 @@ export function initFx() {
   sub('hit', onHit); sub('hurt', onHurt); sub('miss', onMiss); sub('heal', onHeal); sub('kill', onKill);
   sub('levelup', onLevel); sub('pickup', onPickup); sub('drop', onDrop); sub('terrain', onTerrain);
   sub('work', onWork); sub('spell', onSpell); sub('status', onStatus); sub('chest', onChest);
-  sub('death', onDeath); sub('moved', onMoved);
+  sub('death', onDeath); sub('moved', onMoved); sub('equip', () => { glint = true; });
   sub('potion', onPotion); sub('nuke', onNuke); sub('teleport', onTeleport);
   sub('felled', onFelled); sub('rush', onRush);
   sub('newgame', resetAll); sub('loaded', resetAll);
@@ -440,6 +451,7 @@ export function updateFx(dt) {
       const r = flashRecs[i]; r.t += dt;
       if (r.t >= r.dur) { flashMap.delete(r.e); flashRecs.splice(i, 1); }
     }
+    if (glint && !panelOpen()) { glint = false; if (hero()) shine(hero()); }
     emberAcc += dt;
     if (emberAcc >= 120) { emberAcc = 0; burnEmbers(); }
     // entries
@@ -462,6 +474,11 @@ export function updateFx(dt) {
           burst(t, { n: 14, cols: (p.pal || FIRE_PAL).pop, lift: 12, spd: 70, g: 80, life: 420, sz: 2, L: 'o' });
           burst(t, { n: 5, cols: (p.pal || FIRE_PAL).smoke, lift: 10, spd: 22, g: -6, life: 600, sz: 2.5, L: 'o', flat: 0.4 });
         }
+        continue;
+      }
+      if (p.k === 'i') {                                          // the thing picked up hops off the ground and into the hero
+        const f = p.t / p.life, up = Math.sin(f * Math.PI), h = hero(); if (h) { p.tx = h.x; p.ty = h.y; }
+        p.ox = p.side * up; p.lift = 2 + 16 * f + 22 * up;
         continue;
       }
       if (p.k === 't') {
@@ -498,7 +515,7 @@ function project(view, p) {
   let z = 0;
   try { z = Math.max(0, heightAt(Math.round(p.tx), Math.round(p.ty)) || 0); } catch (e) { /* ignore */ }
   const c = view.toScreen(p.tx, p.ty, z), k = c.k || view.S;   // k: art px -> device px at that depth (3D view)
-  return { x: c.x + p.ox * k, y: c.y - p.lift * k };
+  return { x: c.x + p.ox * k, y: c.y - p.lift * k, k };
 }
 
 function drawText(ctx, view, p) {
@@ -533,6 +550,11 @@ export function drawFx(ctx, view, layer) {
       if (a <= 0.02) continue;
       ctx.globalCompositeOperation = p.hot ? 'lighter' : 'source-over';
       ctx.globalAlpha = Math.min(1, a);
+      if (p.k === 'i') {
+        const f = p.t / p.life, s = p.spr, k = (c.k || S) * .75 * (1 - .65 * f * f); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = !!s.smooth;
+        ctx.drawImage(s.img, 0, 0, s.w, s.h, c.x - s.ax * k, c.y - s.ay * k, s.w * k, s.h * k);
+        continue;
+      }
       if (p.k === 'b') {
         const u = Math.max(2, Math.round(2 * S));
         ctx.fillStyle = PAL.outline; ctx.fillRect(Math.round(c.x - u * 1.5), Math.round(c.y - u * 1.5), u * 3, u * 3);

@@ -44,6 +44,7 @@ const TIERS = {                                                // graphics setti
 };
 let gl = null, scene = null, camera = null, cv3 = null, ov = null, octx = null, fxS = 3, dpr = 1;
 let sun = null, hemi = null, torch = null, dust = null, me = null, reticle = null;
+let retA = 0, retM = null; const retOff = new THREE.Vector3(), retAt = new THREE.Vector3();
 let tier = 'high', autoTier = null, slowFrames = 0, artVer = 0, lastNow = 0, camD = BACK, camZ = 0, hurtT = -1e9, kickT = -1e9, deadT = 0;
 const pivot = { x: 0, y: 0 }, stats = { ms: 0, tier: '', frame: 16 };
 const COL = new THREE.Color(), ray = new THREE.Raycaster();
@@ -392,8 +393,7 @@ export function render(now) {
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
   updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now);
   creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
-  const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
-  if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
+  aim(dt);
   gl.info.reset(); U.uPool.value = G.dg ? 1 : 0; U.uFine.value = tier === 'low' ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
   if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
@@ -402,6 +402,18 @@ export function render(now) {
   updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)), c.yaw);
   stats.ms = performance.now() - t0; stats.frame += (raw - stats.frame) * .05;
   govern(raw);
+}
+
+/** The aiming dot fades in and out, and slides to a new enemy: only the gap to it eases away, so it never trails a moving one. */
+function aim(dt) {
+  const m = c.lock, L = m && disp.get(m);
+  if (L) {
+    retAt.set(L.x, standY(m.x, m.y) + .62 * size(m) - curve(L.x, L.y), L.y);
+    if (m !== retM) { retOff.copy(reticle.position).sub(retAt); if (!retA || STILL || retOff.length() > 9) retOff.set(0, 0, 0); retM = m; }
+    reticle.position.copy(retAt).add(retOff); retOff.multiplyScalar(Math.exp(-dt / 60));
+  }
+  retA = Math.max(0, Math.min(1, retA + (L ? dt : -dt) / 140));
+  reticle.material.opacity = retA; reticle.visible = retA > 0;
 }
 
 // =====================================================================================================================

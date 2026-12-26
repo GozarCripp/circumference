@@ -8,7 +8,8 @@ const CSS = `
 #s3-stam{width:min(300px,60vw);height:11px;margin:4px 0;border-radius:5px;background:#120826cc;border:2px solid #120826;z-index:3;pointer-events:none;overflow:hidden;transition:opacity .4s}
 #s3-stam i{display:block;height:100%;background:linear-gradient(180deg,#c8ffb0 0 35%,#4fd05a 36%);transform-origin:0 50%}
 #s3-stam.out i{background:#ff5d6c}
-#s3-use{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100px + var(--safe-b,0px));z-index:3;pointer-events:none;color:#fff;font:15px "Titan One",system-ui,sans-serif;text-shadow:0 2px 0 #2a0a3a,0 0 6px #2a0a3a;white-space:nowrap}
+#s3-use{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100px + var(--safe-b,0px));z-index:3;pointer-events:none;color:#fff;font:15px "Titan One",system-ui,sans-serif;text-shadow:0 2px 0 #2a0a3a,0 0 6px #2a0a3a;white-space:nowrap;opacity:0;transition:opacity .18s}
+@media (prefers-reduced-motion:reduce){#s3-use{transition:none}}
 #s3-use b{background:#ffd23f;color:#2a0a3a;border-radius:4px;padding:0 6px;margin-right:6px;text-shadow:none}
 .s3-arrow{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:2}
 .s3-arrow i{position:absolute;left:-6px;top:-13px;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:12px solid #ffd23f}
@@ -108,6 +109,6 @@ export function updateHud3(c, now) {
   const heal = pads && pads.querySelector('.heal'), n = heal && (isKnown('heal') ? potCount('heal') : '?');
   if (heal && heal.dataset.n !== String(n)) { heal.dataset.n = n; heal.textContent = `Heal\n${n}`; heal.classList.toggle('none', !n || n === '?'); }
   const p = phone ? ctl.prompt().replace(' · Roll lets go', '') : ctl.prompt(); if (use.dataset.p === p) return;
-  use.dataset.p = p; use.textContent = '';
-  if (p) { if (p.startsWith('Talk')) { const b = document.createElement('b'); b.textContent = phone ? 'Use' : 'F'; use.appendChild(b); } use.append(p); }
+  use.dataset.p = p; use.style.opacity = p ? 1 : 0;      // gone: the old words stay while they fade
+  if (p) { use.textContent = ''; if (p.startsWith('Talk')) { const b = document.createElement('b'); b.textContent = phone ? 'Use' : 'F'; use.appendChild(b); } use.append(p); }
 }
