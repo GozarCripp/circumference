@@ -22,6 +22,7 @@ import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
 import { moveFor } from '../game/moves.js';
+import { tell } from '../game/souls.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { renderPost } from './post.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
@@ -70,7 +71,7 @@ export function init(canvas2d) {
     if (!e || !e.mon) return;
     if (e.kind === 'bleed') { spill(e.mon, 5, .4); return; }
     if (e.kind === 'burn') return;
-    react.set(e.mon, { k: 'knock', t0: t(), big: e.exec || e.big });
+    if (!(e.mon.wu > 0 && react.has(e.mon))) react.set(e.mon, { k: 'knock', t0: t(), big: e.exec || e.big });   // hitting it must not hide its wind-up
     if (e.kind !== 'melee' && e.kind !== 'ranged') { hold(40); return; }
     spill(e.mon, e.exec ? 90 : e.big ? 38 : e.crit ? 28 : 14, e.exec ? 1.9 : e.big ? 1.4 : 1);
     if (e.kind === 'melee') me.blood(e.exec ? .6 : e.big ? .25 : .1);
@@ -78,9 +79,9 @@ export function init(canvas2d) {
   });
   on('stagger', e => { if (e && e.mon) { react.set(e.mon, { k: 'stag', t0: t() }); hold(110); kickT = t(); } });
   on('hurt', e => { hurtT = t(); if (e && e.by && Number.isFinite(e.by.x) && e.kind !== 'poison') react.set(e.by, { k: 'lunge', t0: t() }); });
-  on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t() }); });
+  on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t(), ticks: e.ticks, big: e.big }); });
   on('whiff', e => { if (e && e.mon) react.set(e.mon, { k: 'lunge', t0: t() }); });
-  on('miss', e => { const m = e && [...react].find(([, r]) => r.k === 'wind' && t() - r.t0 > 300); if (m && e.why === 'dodged') react.set(m[0], { k: 'lunge', t0: t() }); });
+  on('miss', e => { if (e && e.why === 'dodged' && e.by && react.has(e.by)) react.set(e.by, { k: 'lunge', t0: t() }); });
   on('kill', e => {
     const m = e && e.mon; if (!m || !Number.isFinite(m.x)) return;
     const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
@@ -352,9 +353,13 @@ function creatures(now, dt) {
     const a = react.get(q);
     if (a) {
       const el = performance.now() - a.t0, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1;
-      if (a.k === 'wind') {                                      // the telegraph: crouch, lean back, burn red
-        if (el > 1600) react.delete(q);
-        else { const k = Math.min(1, el / 480); m.scale.y *= 1 - .16 * k; m.scale.x *= 1 + .1 * k; m.position.x += dx / L * .2 * k + Math.sin(now / 22) * .02 * k; m.position.z += dy / L * .2 * k; if (glow < .9) { m.material.emissive.setRGB(1, .28, .08); glow = .35 + 1.3 * k + .3 * Math.sin(now / 45); } }
+      if (a.k === 'wind') {                                      // the telegraph: crouch, lean back, burn red, then flash: roll now
+        if (!(q.wu > 0)) react.delete(q);                        // landed, or was spoiled
+        else {
+          const k = tell(el, a.ticks), B = a.big ? 1.9 : 1;
+          m.scale.y *= 1 - .16 * k * B; m.scale.x *= 1 + .1 * k * B; m.position.x += dx / L * .2 * k * B + Math.sin(now / 22) * .02 * k * B; m.position.z += dy / L * .2 * k * B;
+          if (k >= 1) { m.material.emissive.setRGB(1, .8, .45); glow = a.big ? 3 : 2.2; } else if (glow < .9) { m.material.emissive.setRGB(1, .28 - .2 * (B - 1), .08); glow = .35 + 1.3 * k * B + .3 * Math.sin(now / (a.big ? 110 : 45)); }
+        }
       } else if (a.k === 'stag') {                               // balance broken: reeling, glowing gold, open to an execution
         if (el > 1900) react.delete(q);
         else { m.rotation.z = .3 * Math.sin(now / 150) * (1 - el / 2400); m.scale.y *= .86; if (glow < .9) { m.material.emissive.setRGB(1, .74, .12); glow = 1.25 + .5 * Math.sin(now / 70); } }
