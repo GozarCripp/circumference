@@ -3,7 +3,7 @@
 Short running memory, so no session has to re-read everything. Keep it under a page. Tick items in the same commit as the work, then clear ticked ones once they are in `GAME-PLAN.md` §8. Details of anything finished: `GAME-PLAN.md` §8 or `git log`.
 
 ## Now
-- **Live on `main`:** `125431a` (coloured-pencil sky, published 2026-12-26). Undo: `git revert -m 1 125431a`. Before that: `2d4ec02` (softer ordinary monsters).
+- **Live on `main`:** `f3105ff` (static touch buttons, free running, published 2026-12-26). Undo: `git revert -m 1 f3105ff`. Before that: `125431a` (coloured-pencil sky).
 - **Work branch:** `gozarbloode/zen-mccarthy-atmbir`. Agents work on local `wip/*` branches that get merged into it.
 - Owner tests on an iPad in Safari, the morning of 2026-12-26 (their time).
 
@@ -38,6 +38,11 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N8. Coloured-pencil sky for 3D: hatched dawn, day, dusk and night over paper, clouds drifting on their own, same day/night timing. Mock-up: `docs/plans/pencil-sky.html`, code: `render3d/sky3d.js`
 - [x] N9. Touch: Hit and Roll bigger, all buttons static, only the movement stick floats
 - [x] N10. Walking and running cost no stamina
+- [x] N11. Auto-target: the game faces the closest or most dangerous enemy, bosses as you walk in; the player attacks and rolls. Smoother tracking (live)
+- [x] N12. Real fire: coal traps that smoulder, flare and die down, embers and smoke; the same fire on torches, braziers and campfires (live)
+- [x] N13. Animation audit: `docs/audits/2026-12-26-animation.md`, 61 findings
+- [ ] N15. Swarm on the audit's list (owner: "swarm it"), four agents: hero body, monsters and shots, world, interface. Left for later: 4 (staff look), 10, 18 weather, 19 fishing, 27, 48, 49, 50, 51, 57
+- [x] N14. Touch buttons, from the owner's red marks: Roll as big as Hit and further left, Use bigger in the gap between them, no Lock button (live)
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
 - [x] All 18 ponytail audit findings (`docs/audits/2026-12-26-ponytail.md`)

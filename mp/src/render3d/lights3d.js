@@ -1,9 +1,10 @@
 // render3d/lights3d.js — a pool of four real lights that sit on the nearest torches, braziers and lava.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { CURVE } from './mats.js';
+import { glow } from './fire3d.js';
 
-const KINDS = {                                        // colour, brightness, reach, how much it flickers, most lit at once
-  lava: [0xff4a12, 18, 8, .05, 2], torch: [0xffb47a, 11, 8.5, .14, 4], brazier: [0xffa466, 22, 11, .10, 4],
+const KINDS = {                                        // colour, brightness, reach, how much it flickers, most lit at once (fires flicker with their own flame)
+  lava: [0xff4a12, 18, 8, .05, 2], torch: [0xffb47a, 8, 8.5, .14, 4], brazier: [0xffa466, 22, 11, .10, 4], vent: [0xff8a3c, 30, 9, .06, 1],
 };
 const REACH = 18, APART = 2.5;                         // tiles: how far off a light still counts, and the gap between two (a lava river is many emitters)
 const emitters = new Map();                            // 'x,y,z' -> { key, x, y, z, kind }; the key lets a rebuilt world keep its lights
@@ -46,7 +47,7 @@ export function updateLights(cx, cy, now) {
     if (!s.e) { s.light.intensity = 0; continue; }
     const [col, power, reach, flick] = KINDS[s.e.kind], { x, y, z } = s.e;
     s.light.color.set(col); s.light.distance = reach;
-    s.light.intensity = power * s.k * (1 + flick * (.6 * Math.sin(now / 90 + s.ph) + .4 * Math.sin(now / 37 + s.ph * 3)));
+    s.light.intensity = power * s.k * (s.e.kind === 'lava' ? 1 : glow(s.e.kind, x, y, now)) * (1 + flick * (.6 * Math.sin(now / 90 + s.ph) + .4 * Math.sin(now / 37 + s.ph * 3)));
     s.light.position.set(x, z - CURVE * ((x - cx) ** 2 + (y - cy) ** 2), y);
   }
 }

@@ -19,7 +19,8 @@ html.view3d #hud .hd-map canvas{transform:none}
 #s3-stick b{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#ffd23f;border:3px solid #2a0a3a;box-sizing:border-box}
 #s3-stick.run b{background:#ff5da8}
 #s3-pads{width:0;height:0;transition:opacity .2s}
-#s3-pads .attack,#s3-pads .roll{font-size:18px}
+#s3-pads .attack,#s3-pads .roll{font-size:21px}
+#s3-pads .use{font-size:17px}
 #s3-pads.dim{opacity:.4}
 .s3-btn{position:absolute;touch-action:none;border-radius:50%;border:3px solid #2a0a3a;background:#ffd23fdd;color:#2a0a3a;font:14px "Titan One",system-ui,sans-serif;padding:0;-webkit-touch-callout:none}
 html.phone3d #log{pointer-events:none;left:calc(10px + var(--safe-l,0px));right:auto;top:158px;bottom:auto!important;width:min(420px,46vw)}
@@ -45,7 +46,9 @@ html.phone3d #hud .hd-zone{max-width:100%}
 html.phone3d #log{top:126px;width:270px;font-size:11px;line-height:1.2}
 html.phone3d #log .hl-box:not(.open){max-height:84px;overflow:hidden}
 }`;
-const BTN = [['attack', 'Hit', 0, 0, 96], ['roll', 'Roll', -97, 10, 84], ['use', 'Use', -56, -56, 56], ['lock', 'Lock', 18, -78, 56], ['heal', 'Heal', -128, -56, 54]];          // centres, from Hit's
+const BTN = [['attack', 'Hit', 112], ['roll', 'Roll', 112], ['use', 'Use', 70], ['heal', 'Heal', 56]];          // and how wide. No Lock: the game picks the target (target.js)
+/** Centres, from Hit's: Roll as big as Hit and well clear of it, Use up in the gap. gap: Hit to Roll; k: everything smaller where the screen is. */
+const spread = () => { const [gap, k] = innerWidth < 600 ? [130, .82] : innerHeight < 500 ? [170, .9] : [190, 1]; return { gap, k, at: { attack: [0, 0], roll: [-gap, 0], use: [-gap / 2, gap < 150 ? -92 : -64], heal: [8, -94] } }; };
 let stam = null, fill = null, use = null, arrow = null, ctl = null, lastUse = 0;
 const el = (tag, id, cls) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; document.body.appendChild(e); return e; };
 
@@ -58,8 +61,8 @@ export function initHud3(control) {
   document.documentElement.classList.add('phone3d');
   pad = el('div', 's3-stick'); knob = document.createElement('b'); pad.appendChild(knob);
   pads = el('div', 's3-pads');
-  for (const [what, txt, x, y, d] of BTN) {
-    const b = document.createElement('button'); b.className = 's3-btn ' + what; b.textContent = txt; b.style.cssText = `left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px`; pads.appendChild(b);
+  for (const [what, txt, d] of BTN) {
+    const b = document.createElement('button'); b.className = 's3-btn ' + what; b.textContent = txt; b.style.cssText = `width:${d}px;height:${d}px;margin:${-d / 2}px`; pads.appendChild(b);
     let at = null;
     b.addEventListener('pointerdown', e => { e.preventDefault(); at = [e.clientX, e.clientY]; try { b.setPointerCapture(e.pointerId); } catch (_) { /* synthetic */ } if (what === 'attack') ctl.c.hold = true; ctl.press(what); });
     b.addEventListener('pointermove', e => { if (!at) return; ctl.look(e.clientX - at[0], e.clientY - at[1], LOOK); at = [e.clientX, e.clientY]; });      // a thumb that slides off a button still looks around
@@ -86,9 +89,11 @@ export function touchStick(how, x, y) {
 }
 /** The buttons keep to the bottom right corner, above the menu bar where that reaches under them. They never follow the thumb. */
 function padsHome() {
-  const e = document.querySelector('#hotbar'), bar = e && e.getBoundingClientRect(), x = innerWidth - 58;
-  const low = bar && bar.height && bar.right > x - 158 && bar.top > innerHeight * .5 ? bar.top : innerHeight, to = `translate(${x}px,${low - 58}px)`;
-  if (pads.style.transform !== to) pads.style.transform = to;
+  const { gap, k, at } = spread(), e = document.querySelector('#hotbar'), bar = e && e.getBoundingClientRect(), x = innerWidth - 66 * k;
+  const low = bar && bar.height && bar.right > x - (gap + 56) * k && bar.top > innerHeight * .5 ? bar.top : innerHeight, to = `translate(${x}px,${low - 64 * k}px) scale(${k})`;
+  if (pads.style.transform === to) return;
+  pads.style.transform = to;
+  for (const [what] of BTN) { const q = pads.querySelector('.' + what).style; q.left = at[what][0] + 'px'; q.top = at[what][1] + 'px'; }
 }
 export const padsDim = on => { if (pads) pads.classList.toggle('dim', on); };
 export function updateHud3(c, now) {

@@ -28,6 +28,7 @@ import { heatAt } from './land.js';
 import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js';
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
+import { updateFire } from './fire3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
 export { touchStick, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
@@ -132,7 +133,7 @@ export const isAnimating = () => true;
 export const renderStats = () => ({ ...stats, calls: gl.info.render.calls, tris: gl.info.render.triangles, animals: zooList().map(z => z.id + ':' + z.st) });
 export const mouseDown = e => control.mouseDown(e, ov);
 export const key = control.key, releaseAll = control.releaseAll;
-export const lockOn = m => { c.lock = c.lock === m ? null : m; };
+export const lockOn = m => { c.lock = c.lock === m ? null : m; c.auto = false; };
 export const lockedOn = () => c.lock;
 export const debug = { control: c, press: control.press, setStick: control.setStick, get scene() { return scene; }, get camera() { return camera; } };
 
@@ -389,7 +390,7 @@ export function render(now) {
   control.update(dt, t0);
   updateWorld(Math.round(c.x), Math.round(c.y), artVer);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
-  updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateLights(c.x, c.y, now); updateDust(now);
+  updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now);
   creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);

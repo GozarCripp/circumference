@@ -21,6 +21,7 @@ import * as panels from '../ui/panels.js';
 import { movesOf, moveFor, CHARGE } from '../game/moves.js';
 import { ROLLS, STAMINA, BUFFER_MS, FRAME, loadTier, rollMs, rollDist } from './roll.js';
 import { FOLLOW_CAM, steer, swing } from './follow.js';
+import { TARGET, pick, fade } from './target.js';
 import { climbMove, climbAt, fallMove, fallStep, GRAB, DRAIN } from './climb3d.js';
 import { standY, coverAt, sideOf } from './world3d.js';
 
@@ -30,12 +31,15 @@ const TOP = .68, COMBO_MS = 750;                       // where in a swing's win
 export const c = {
   x: 0, y: 0, vx: 0, vy: 0, yaw: 0, pitch: -.24, face: 0, side: 1, zoom: 0, stam: STAMINA.max, tier: 'light',
   act: null,                     // { k: 'roll' | 'back' | 'swing' | 'cast', t, dur, ... }
-  lock: null, sprinting: false, stop: 0, fresh: true, combo: 0, comboT: 0, moving: 0,
+  lock: null, auto: false,       // who you face, and whether the game chose them (the camera then lets you look round)
+  sprinting: false, stop: 0, fresh: true, combo: 0, comboT: 0, moving: 0,
   lookT: -1e9, back: 0,          // when you last turned the camera yourself; until when it is swinging round behind you
   cl: null, grab: 0,             // on the rock: see climbing(); how far into taking hold (0..1)
   hold: false,                   // attack is held down: the blow charges
 };
 const held = new Set(), stick = { x: 0, y: 0 }, pad = { x: 0, y: 0, sprint: false, was: [], bT: 0 };
+const wounds = new WeakMap(), eye = { m: null, x: 0, y: 0 };      // monster -> { n: share of your health, t }; the locked monster's place, smoothed
+let lookedT = 0, chosenT = 0, freeT = -1e9, alone = false;           // alone: you pressed Lock to be left alone for this fight
 let pred = { x: 0, y: 0, t: 0 }, tired = 0, buf = null, sprintKey = false, soulsT = -1e9;
 
 const now = () => performance.now();
@@ -46,9 +50,10 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const solid = (x, y) => !(x === pred.x && y === pred.y) && (blocks(x, y) || !!monAt(x, y) || !!npcAt(x, y));
 
 export function initControl(canvas) {
-  const reset = () => { c.fresh = true; c.lock = null; c.act = c.cl = null; soulsT = -1e9; };
+  const reset = () => { c.fresh = true; c.lock = null; alone = false; c.act = c.cl = null; soulsT = -1e9; };
   for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, reset);
   on('kill', e => { if (e && e.mon === c.lock) c.lock = null; });
+  on('hurt', e => { if (e && e.by && e.by.atk && e.by !== G.P) { const o = wounds.get(e.by), t = now(); wounds.set(e.by, { n: (o ? fade(o.n, t - o.t) : 0) + e.dmg / G.P.max, t }); } });
   on('hit', e => { if (e && e.exec) c.stam = Math.min(STAMINA.max, Math.max(0, c.stam) + STAMINA.execute); });   // an execution gives you your breath back
   on('fall', e => { if (e) c.cl = { fall: fallMove(c.x, c.y, c.cl ? c.cl.z : standY(e.from.x, e.from.y), e.to.x, e.to.y), z: 0, hits: 0 }; });
   on('grip', e => { if (c.cl && e) { c.cl.hits = e.hits; c.cl.jolt = 1; } });
@@ -61,12 +66,12 @@ export function initControl(canvas) {
     if (!busy() && Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) look(e.movementX, e.movementY);   // browsers sometimes report one wild jump
   });
 }
-/** The camera may turn by itself: not while locked on, nor just after you turned it, nor if switched off in the Menu. */
+/** The camera may follow your steps: not while locked on, nor just after you turned it, nor if switched off in the Menu. */
 const follows = t => !c.lock && t > c.back && t - c.lookT > FOLLOW_CAM.wait && !(G.opts && G.opts.follow === false);
 const sens = () => (G.opts && G.opts.look) || 1;
 export function look(dx, dy, k = .0026) {
   if (dx || dy) { c.lookT = now(); c.back = 0; }
-  if (!c.lock) c.yaw = wrap(c.yaw - dx * k * sens());
+  if (!c.lock || c.auto) c.yaw = wrap(c.yaw - dx * k * sens());
   c.pitch = Math.max(-1.1, Math.min(.5, c.pitch - dy * k * sens() * (G.opts && G.opts.invert ? -1 : 1)));
 }
 export function mouseDown(e, canvas) {
@@ -102,7 +107,7 @@ export function press(what) {
     if (what === 'roll' && !c.cl.fall && !c.cl.up) run('letgo'); else if (what === 'lock') c.back = now() + 450;
     return;
   }
-  if (what === 'lock') { c.lock = c.lock ? null : nearest(LOCK_R, 1.2); if (!c.lock) c.back = now() + 450; return; }       // nobody to lock on to: the camera swings behind you
+  if (what === 'lock') { lockKey(); return; }
   if (what === 'shoulder') { c.side = -c.side; return; }
   if (what === 'use') { use(); return; }
   if (what === 'heal') {
@@ -111,6 +116,26 @@ export function press(what) {
     return;
   }
   buf = { what, t: now() };                                     // attack and roll go through the buffer
+}
+
+const autoOn = () => !(G.opts && G.opts.target === false);
+const gone = (m, r) => !G.mons.includes(m) || !shown(m) || Math.hypot(m.x - c.x, m.y - c.y) > r;
+/** Everything awake and in sight that could be faced, as target.js wants it. */
+const foes = t => G.mons.filter(m => m.awake && m.atk && shown(m)).map(m => { const o = wounds.get(m), dx = m.x - c.x, dy = m.y - c.y; return { m, d: Math.hypot(dx, dy), off: Math.abs(wrap(angle(dx, dy) - c.yaw)), hurt: o ? fade(o.n, t - o.t) : 0, boss: !!m.boss, winding: m.wu > 0, current: m === c.lock }; });
+/** The game faces whoever matters most; Lock overrules it, and sprinting away from ordinary monsters shakes it off. */
+function autoLock(t, w) {
+  if (!autoOn() || c.cl || (c.lock && !c.auto) || (c.act && c.lock) || t - lookedT < TARGET.every) return;
+  lookedT = t; const list = foes(t);
+  if (alone) { if (!list.some(q => q.d < TARGET.boss)) alone = false; return; }
+  if (c.lock && c.sprinting && !c.lock.boss && w && Math.abs(wrap(angle(w.x, w.y) - angle(c.lock.x - c.x, c.lock.y - c.y))) > 1.9) { c.lock = null; freeT = t; }
+  if (t - freeT < 1500 || (c.lock && t - chosenT < TARGET.hold)) return;
+  const m = pick(list); if (m !== c.lock) { c.lock = m; c.auto = true; chosenT = t; }
+}
+/** Lock: on to the next enemy if there is another, else let go; with nobody near the camera swings behind you. */
+function lockKey() {
+  const was = c.lock, other = was && autoOn() ? pick(foes(now()).filter(q => q.m !== was)) : null;
+  c.lock = was ? other : nearest(LOCK_R, 1.2); c.auto = false; alone = !!was && !other;
+  if (!c.lock) c.back = now() + 450;
 }
 
 /** Nearest monster in front of the camera (or all round when arc is large). */
@@ -159,10 +184,12 @@ function begin(what, w) {
   }
   const m = target(w);
   if (!m && !w && !c.lock) c.face = c.yaw;
+  const gap = !m && c.lock && !tagsOf(G.P.wep).includes('ranged') ? Math.hypot(c.lock.x - c.x, c.lock.y - c.y) - 1 : 0, dash = gap > 0 && gap < reach() + .6;
+  if (dash) c.face = angle(c.lock.x - c.x, c.lock.y - c.y);       // just out of reach of the one you are on: the blow carries you there
   const [tx, ty] = ahead(), work = !m && workInfo(tx, ty);
   c.combo = now() - c.comboT < COMBO_MS ? (c.combo + 1) % movesOf(G.P.wep).chain.length : 0;
   const mv = moveFor(G.P.wep, c.combo);
-  c.act = { k: 'swing', t: 0, dur: work ? 480 : mv.ms, at: work ? 230 : mv.hit * mv.ms, m, done: false, work: work ? [tx, ty] : null, style: work ? 'chop' : mv.style, code: c.combo, step: work ? 0 : mv.step, ch: 0, big: mv.big };
+  c.act = { k: 'swing', t: 0, dur: work ? 480 : mv.ms, at: work ? 230 : mv.hit * mv.ms, m, done: false, work: work ? [tx, ty] : null, style: work ? 'chop' : mv.style, code: c.combo, step: work ? 0 : dash ? Math.max(mv.step, Math.min(1.5, gap)) : mv.step, ch: 0, big: mv.big };
   const z = !m && !work && prey(reach(), w ? c.face : c.yaw);
   if (m || z) c.face = angle((m || z).x - c.x, (m || z).y - c.y);
   spend(movesOf(G.P.wep).stam);
@@ -171,7 +198,12 @@ function begin(what, w) {
 const reach = () => { const t = tagsOf(G.P.wep); return t.includes('ranged') ? 6 : t.includes('reach') ? 2.4 : 1.7; };
 /** Who a swing is meant for: the locked monster, else the best one in reach in front of the hero. */
 function target(w) {
-  if (c.lock && inRange(c.lock)) return c.lock;
+  if (c.lock && inRange(c.lock)) {
+    if (!c.auto || !w) return c.lock;
+    const at = m => Math.abs(wrap(angle(m.x - c.x, m.y - c.y) - angle(w.x, w.y))), q = at(c.lock) > 1 && G.mons.find(m => m !== c.lock && shown(m) && inRange(m) && at(m) < .6);
+    if (q) { c.lock = q; chosenT = now(); }                      // you push towards somebody else: that is who you mean
+    return c.lock;
+  }
   let b = null, bd = 1e9;
   for (const q of G.mons) {
     if (!shown(q) || !inRange(q)) continue;
@@ -223,7 +255,7 @@ function faceOf(w) {
 const fighting = t => !!c.lock || !!c.act || G.mons.some(m => m.awake && Math.hypot(m.x - c.x, m.y - c.y) < GRAB.near && shown(m));
 /** Push into the rock for a moment and you take hold: longer with an enemy about, never in the middle of a swing. */
 function reachFor(w, dt, t) {
-  const f = w && w.m > .5 && !c.act && !c.lock && c.stam > GRAB.stam ? faceOf(w) : null;
+  const f = w && w.m > .5 && !c.act && (!c.lock || c.auto) && c.stam > GRAB.stam ? faceOf(w) : null;
   if (!f) { c.grab = 0; return; }
   c.grab += dt / (fighting(t) ? GRAB.fightMs : GRAB.ms);
   if (c.grab < 1) return;
@@ -300,15 +332,21 @@ export function update(dt, t) {
   }
 
   // lock-on: the camera and the hero keep the target ahead
-  if (c.lock && (!G.mons.includes(c.lock) || !shown(c.lock) || Math.hypot(c.lock.x - c.x, c.lock.y - c.y) > LOCK_R + 2)) c.lock = null;
+  if (c.lock && gone(c.lock, LOCK_R + 2)) c.lock = null;
+  autoLock(t, wish());
   if (c.lock) {
-    const near = Math.max(0, Math.min(1, (4.5 - Math.hypot(c.lock.x - c.x, c.lock.y - c.y)) / 2.5));       // up close the two are seen from an angle, side by side
-    c.yaw = wrap(c.yaw + wrap(angle(c.lock.x - c.x, c.lock.y - c.y) + .55 * near * c.side - c.yaw) * (1 - Math.exp(-dt / 130)));
-    c.pitch += (-.26 - .06 * near - c.pitch) * (1 - Math.exp(-dt / 400));
-  }
+    if (eye.m !== c.lock) { eye.m = c.lock; eye.x = c.lock.x; eye.y = c.lock.y; }
+    const e = 1 - Math.exp(-dt / 140); eye.x += (c.lock.x - eye.x) * e; eye.y += (c.lock.y - eye.y) * e;      // monsters step from tile to tile; the camera should not
+    if (!c.auto || t - c.lookT > TARGET.free) {
+      const d = Math.hypot(eye.x - c.x, eye.y - c.y), near = Math.max(0, Math.min(1, (4.5 - d) / 2.5));       // up close the two are seen from an angle, side by side
+      const to = wrap(angle(eye.x - c.x, eye.y - c.y) + .55 * near * c.side - c.yaw), max = TARGET.rate * s;
+      c.yaw = wrap(c.yaw + Math.max(-max, Math.min(max, to * (1 - Math.exp(-dt / 170)))));
+      c.pitch += (-.26 - .06 * near - c.pitch) * (1 - Math.exp(-dt / 400));
+    }
+  } else eye.m = null;
 
   const turn = (held.has('tl') ? 1 : 0) - (held.has('tr') ? 1 : 0);
-  if (turn && !c.lock) { c.yaw = wrap(c.yaw + turn * FOLLOW_CAM.turn * sens() * s); c.back = 0; }
+  if (turn && (!c.lock || c.auto)) { c.lookT = t; c.yaw = wrap(c.yaw + turn * FOLLOW_CAM.turn * sens() * s); c.back = 0; }
   if (t < c.back) { c.yaw = swing(c.yaw, c.face, FOLLOW_CAM.recentre, dt); c.pitch += (-.24 - c.pitch) * (1 - Math.exp(-dt / FOLLOW_CAM.recentre)); }
   const w = wish();
   if (w && !turn && follows(t)) c.yaw = steer(c.yaw, angle(w.x, w.y), w.m, dt);
@@ -345,7 +383,7 @@ export function update(dt, t) {
     c.vx += ((w ? w.x * sp : 0) - c.vx) * k; c.vy += ((w ? w.y * sp : 0) - c.vy) * k;
     if (Math.hypot(c.vx, c.vy) < .02) c.vx = c.vy = 0;
     mx = c.vx * s + lx; my = c.vy * s + ly;
-    const to = c.lock && !c.sprinting ? angle(c.lock.x - c.x, c.lock.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
+    const to = c.lock && !c.sprinting ? angle(eye.x - c.x, eye.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
     c.face = wrap(c.face + wrap(to - c.face) * (1 - Math.exp(-dt / 70)));
   }
   if (t > tired) c.stam = Math.min(STAMINA.max, c.stam + STAMINA.regen * s);
@@ -392,6 +430,6 @@ export function prompt() {
   if (c.cl) return c.cl.fall || c.cl.up ? '' : `Climbing · hits ${c.cl.hits}/${CLIMB.hits} · Roll lets go`;
   const [x, y] = ahead(), d = terr(x, y);
   if (d.dd || d.key === 'pdoor' || d.key === 'up' || d.key === 'down') return d.name;
-  if (climbable(x, y) && !c.lock) return 'Keep pushing to climb';
+  if (climbable(x, y) && (!c.lock || c.auto)) return 'Keep pushing to climb';
   return '';
 }
