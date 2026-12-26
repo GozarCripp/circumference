@@ -91,7 +91,7 @@ export function initInput(canvas) {
     const stick = e.clientX < innerWidth * .45 && ![...thumbs.values()].some(q => q.stick);
     thumbs.set(e.pointerId, { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: now(), moved: false, stick });
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* synthetic */ }
-    if (stick) renderer.touchStick('down', e.clientX, e.clientY); else renderer.padsAt(e.clientX, e.clientY);
+    if (stick) renderer.touchStick('down', e.clientX, e.clientY);
   }
   function thumbMove(e) {
     const q = thumbs.get(e.pointerId); if (!q) return;
@@ -102,7 +102,7 @@ export function initInput(canvas) {
   function thumbUp(e) {
     const q = thumbs.get(e.pointerId); if (!q) return;
     thumbs.delete(e.pointerId);
-    if (q.stick) renderer.touchStick('up'); else { renderer.padsDim(false); renderer.padsAt(q.lx, q.ly); }
+    if (q.stick) renderer.touchStick('up'); else renderer.padsDim(false);
     if (e.type !== 'pointercancel' && !q.moved && now() - q.t < TAP_MAX_MS) handleTap(e.clientX, e.clientY, now() - q.t >= LONG_MS);
   }
 

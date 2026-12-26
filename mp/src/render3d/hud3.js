@@ -18,7 +18,8 @@ html.view3d #hud .hd-map canvas{transform:none}
 #s3-stick.on{opacity:1}
 #s3-stick b{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#ffd23f;border:3px solid #2a0a3a;box-sizing:border-box}
 #s3-stick.run b{background:#ff5da8}
-#s3-pads{width:0;height:0;transition:transform .12s ease-out,opacity .2s}
+#s3-pads{width:0;height:0;transition:opacity .2s}
+#s3-pads .attack,#s3-pads .roll{font-size:18px}
 #s3-pads.dim{opacity:.4}
 .s3-btn{position:absolute;touch-action:none;border-radius:50%;border:3px solid #2a0a3a;background:#ffd23fdd;color:#2a0a3a;font:14px "Titan One",system-ui,sans-serif;padding:0;-webkit-touch-callout:none}
 html.phone3d #log{pointer-events:none;left:calc(10px + var(--safe-l,0px));right:auto;top:158px;bottom:auto!important;width:min(420px,46vw)}
@@ -44,7 +45,7 @@ html.phone3d #hud .hd-zone{max-width:100%}
 html.phone3d #log{top:126px;width:270px;font-size:11px;line-height:1.2}
 html.phone3d #log .hl-box:not(.open){max-height:84px;overflow:hidden}
 }`;
-const BTN = [['attack', 'Hit', 0, 0, 82], ['roll', 'Roll', -86, 14, 68], ['use', 'Use', -62, -64, 56], ['lock', 'Lock', 12, -82, 56], ['heal', 'Heal', -130, -50, 54]];          // centres, from Hit's
+const BTN = [['attack', 'Hit', 0, 0, 96], ['roll', 'Roll', -97, 10, 84], ['use', 'Use', -56, -56, 56], ['lock', 'Lock', 18, -78, 56], ['heal', 'Heal', -128, -56, 54]];          // centres, from Hit's
 let stam = null, fill = null, use = null, arrow = null, ctl = null, lastUse = 0;
 const el = (tag, id, cls) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; document.body.appendChild(e); return e; };
 
@@ -64,7 +65,7 @@ export function initHud3(control) {
     b.addEventListener('pointermove', e => { if (!at) return; ctl.look(e.clientX - at[0], e.clientY - at[1], LOOK); at = [e.clientX, e.clientY]; });      // a thumb that slides off a button still looks around
     for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { at = null; if (what === 'attack') ctl.c.hold = false; });
   }
-  const home = () => { stickAt(94, innerHeight - (innerHeight < 500 ? 84 : 130)); padsAt(innerWidth, innerHeight); };
+  const home = () => { stickAt(94, innerHeight - (innerHeight < 500 ? 84 : 130)); padsHome(); };
   home(); addEventListener('resize', home);
 }
 export const LOOK = .0062;                                          // touch: radians per pixel dragged
@@ -83,14 +84,11 @@ export function touchStick(how, x, y) {
   knob.style.transform = `translate(${dx * R * .7}px,${dy * R * .7}px)`; pad.classList.toggle('run', far > 1.45); ctl.setSprint(far > 1.45);
   if (far < .16) ctl.setStick(0, 0); else ctl.setStick(dx, -dy);
 }
-/** Gather the buttons round a point, Hit under it, kept clear of the screen's edges, the map and the menu bar. */
-export function padsAt(x, y) {
-  if (!pads) return;
-  const box = q => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null; }, map = box('#hud .hd-map'), bar = box('#hotbar');
-  x = Math.min(innerWidth - 52, Math.max(innerWidth * .45 + 158, x));
-  const low = bar && bar.height && bar.right > x - 158 && bar.top > innerHeight * .5 ? bar.top : innerHeight, high = map && map.height && map.bottom < innerHeight * .4 ? map.bottom + 112 : 130;
-  y = Math.max(Math.min(high, low - 50), Math.min(low - 50, y));
-  pads.style.transform = `translate(${x}px,${y}px)`;
+/** The buttons keep to the bottom right corner, above the menu bar where that reaches under them. They never follow the thumb. */
+function padsHome() {
+  const e = document.querySelector('#hotbar'), bar = e && e.getBoundingClientRect(), x = innerWidth - 58;
+  const low = bar && bar.height && bar.right > x - 158 && bar.top > innerHeight * .5 ? bar.top : innerHeight, to = `translate(${x}px,${low - 58}px)`;
+  if (pads.style.transform !== to) pads.style.transform = to;
 }
 export const padsDim = on => { if (pads) pads.classList.toggle('dim', on); };
 export function updateHud3(c, now) {
@@ -100,7 +98,7 @@ export function updateHud3(c, now) {
   if (arrow) arrow.style.transform = `rotate(${(-c.yaw * 180 / Math.PI).toFixed(1)}deg)`;
   if (pads) pads.style.visibility = pad.style.visibility = panelOpen() ? 'hidden' : '';
   if (now - lastUse < 150) return;
-  lastUse = now;
+  lastUse = now; if (pads) padsHome();                                // the menu bar may have come, gone or grown
   if (pads && pads.classList.contains('climb') !== !!c.cl) { pads.classList.toggle('climb', !!c.cl); pads.querySelector('.roll').textContent = c.cl ? 'Let go' : 'Roll'; }
   const heal = pads && pads.querySelector('.heal'), n = heal && (isKnown('heal') ? potCount('heal') : '?');
   if (heal && heal.dataset.n !== String(n)) { heal.dataset.n = n; heal.textContent = `Heal\n${n}`; heal.classList.toggle('none', !n || n === '?'); }

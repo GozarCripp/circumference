@@ -40,5 +40,5 @@ export const mouseDown = fwd('mouseDown');
 export const key = fwd('key', false);
 export const releaseAll = fwd('releaseAll');
 export const lockOn = fwd('lockOn');
-export const touchStick = fwd('touchStick'), padsAt = fwd('padsAt'), padsDim = fwd('padsDim');
+export const touchStick = fwd('touchStick'), padsDim = fwd('padsDim');
 export const lockedOn = fwd('lockedOn', null);
