@@ -18,6 +18,7 @@ import { wx } from '../core/util.js';
 import * as turn from '../game/turn.js';
 import * as players from '../game/players.js';
 import * as verbs from '../game/verbs.js';
+import { packPose, cleanPose } from '../game/pose.js';
 import * as save from '../game/save.js';
 import * as world from '../world/world.js';
 import { newPlayer } from '../core/state.js';
@@ -453,6 +454,7 @@ function sendView(P) {
     if (st.layer !== key) { if (G.dg) out.dg = save.packDungeon(G.dg); st.layer = key; }
     else if (map) out.tiles = map.flatMap((k, i) => (k === st.map[i] ? [] : [[i, k]]));      // doors, keys, traps, the way out
     st.map = map;
+    if (G.dg && G.dg.floors[G.dg.i].looted) out.lo = 1;                                       // whoever robbed the chest, its lid is up for all
     const near = o => Math.abs(o.x - P.x) <= VIEW_R && Math.abs(o.y - P.y) <= VIEW_R;
     out.mons = G.mons.filter(near).map(x => { nid(x); return x.loot ? { ...x, loot: null } : x; });   // a Former's bag stays on the host
     out.npcs = G.npcs.filter(near).map(x => { nid(x); return x; });
@@ -467,7 +469,7 @@ function sendView(P) {
   if (G.mods.size !== st.modsN) { v.mods = [...G.mods]; st.modsN = G.mods.size; }
   v.heroes = players.players().filter(h => h !== P).map(h => ({
     id: h.seat.id, name: h.seat.name, x: h.x, y: h.y, dk: h.seat.dg ? h.seat.dg.k : null, fi: h.seat.fi, over: h.seat.over,
-    collapsed: h.seat.collapsed, hp: h.hp, max: h.max, lvl: h.lvl, arm: h.arm, wep: h.wep, buffs: h.buffs, pose: h.seat.pose, fish: (a => (a && a.kind === 'fish' ? { x: a.x, y: a.y, t: a.t } : null))(h.seat.auto),
+    collapsed: h.seat.collapsed, hp: h.hp, max: h.max, lvl: h.lvl, arm: h.arm, wep: h.wep, buffs: h.buffs, pose: packPose(h.seat), fish: (a => (a && a.kind === 'fish' ? { x: a.x, y: a.y, t: a.t } : null))(h.seat.auto),
   }));
   if (G.turn % SNAP_EVERY === 1) v.q = { quests: G.quests, dex: [...G.dex], run: G.run, home: G.home };
   send(v, m.peer);
@@ -519,6 +521,7 @@ function onView(v) {
   if (v.mods) for (const [k, key] of v.mods) if (G.mods.get(k) !== key) { const [x, y] = k.split(',').map(Number); world.setTerrain(x, y, key); }
   if (v.q) { G.quests = v.q.quests; G.dex = new Set(v.q.dex); G.run = v.q.run || {}; if (v.q.home) G.home = v.q.home; }
   const tiles = (D && v.tiles) || [], f = D && D.floors[v.fi];
+  if (f && v.lo) f.looted = 1;
   for (const [i, k] of tiles) f.map[i / f.s | 0][i % f.s] = k;
   // other heroes
   const keep = new Set([P.seat.id]);
@@ -527,7 +530,7 @@ function onView(v) {
     let o = G.players.get(h.id);
     if (!o) { o = newPlayer(); players.seatOf(o).id = h.id; G.players.set(h.id, o); }
     Object.assign(o, { x: h.x, y: h.y, hp: h.hp, max: h.max, lvl: h.lvl, arm: h.arm, wep: h.wep, buffs: h.buffs });
-    Object.assign(o.seat, { name: h.name, dg: h.dk ? (G.pyr.get(h.dk) || { k: h.dk, floors: [] }) : null, fi: h.fi | 0, over: !!h.over, collapsed: h.collapsed || 0, pose: h.pose, auto: h.fish ? { kind: 'fish', ...h.fish } : null });
+    Object.assign(o.seat, { name: h.name, dg: h.dk ? (G.pyr.get(h.dk) || { k: h.dk, floors: [] }) : null, fi: h.fi | 0, over: !!h.over, collapsed: h.collapsed || 0, pose: cleanPose(h.pose), auto: h.fish ? { kind: 'fish', ...h.fish } : null });
   }
   for (const id of [...G.players.keys()]) if (!keep.has(id)) G.players.delete(id);
   players.refresh();                                              // G now shows the local hero's layer

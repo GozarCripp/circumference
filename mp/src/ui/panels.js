@@ -122,7 +122,7 @@ const ok = () => !!(G && G.P);
 export function initPanels() {
   if (inited) return; inited = true;
   injectCss();
-  on('floor', () => guard('veil', veil));
+  on('floor', () => { if (!document.documentElement.classList.contains('view3d')) guard('veil', () => veil()); });          // 3D: render3d/view3d.js times it to the walk through the door
   on('spell', d => guard('veil', () => { if (d && d.id === 'gate') veil(); }));
   on('death', d => guard('death', () => showDeath(d && d.by, d && d.claim)));
   on('hail', d => guard('hail', () => openDialog(d && d.npc)));
