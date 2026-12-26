@@ -6,7 +6,7 @@ import { WS } from '../core/config.js';
 export const CURVE = Math.PI / WS;                     // ground at distance d sinks d²/2R below the hero's horizon
 export const U = {
   uHero: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCurve: { value: CURVE }, uWind: { value: 1 }, uMist: { value: 0 },
-  uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSee: { value: 0 },
+  uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSee: { value: 0 }, uOver: { value: 0 },
   uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uPool: { value: 0 },                        // land.js: material layers, which tile has which
   uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Matrix4() }, uRefr: { value: 0 },   // post.js: the scene without its water
 };
@@ -15,7 +15,7 @@ const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind; varying ve
 export const ENV = `uniform vec3 uSun, uSunCol, uSky, uZen;
 vec3 env(vec3 r){ return mix(uSky, uZen, smoothstep(0., .7, r.y)) + uSunCol * (pow(max(dot(r, uSun), 0.), 90.) * 3. + pow(max(dot(r, uSun), 0.), 9.) * .18); }
 `;
-const FRAG = ENV + `uniform float uTime, uMist, uSee; uniform vec2 uHero; varying vec3 vW;
+const FRAG = ENV + `uniform float uTime, uMist, uSee, uOver, uPool; uniform vec2 uHero; varying vec3 vW;
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 289.);
   #define H2(q) fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5)
   return mix(mix(H2(i), H2(i + vec2(1., 0.)), f.x), mix(H2(i + vec2(0., 1.)), H2(i + vec2(1., 1.)), f.x), f.y); }
@@ -73,7 +73,7 @@ const WATERF = `
 // land: layers blended by height, then weather
 const LANDV = 'varying vec3 vNw;\n';
 const MAPS = 'precision highp sampler2DArray; uniform sampler2DArray uTex; uniform highp sampler2D uMap;\n';
-const LANDF = MAPS + `uniform float LAYER, MOSSK, uFine, uPool; varying vec3 vNw;
+const LANDF = MAPS + `uniform float LAYER, MOSSK, uFine; varying vec3 vNw;
 float warmth(vec2 p){ float h = 0.; vec2 b = floor(p), f = p - b; for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), q = mix(1. - f, f, o); h += q.x * q.y * texelFetch(uMap, ivec2(mod(b + o, 128.)), 0).b; } return h; }     // how near the lava is
 vec3 bump(vec3 n, vec3 pos, float h){ vec3 a = dFdx(pos), b = dFdy(pos), r1 = cross(b, n), r2 = cross(n, a); float d = dot(a, r1); vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(d) * n - g); }
 `;
@@ -122,13 +122,20 @@ if (uFine < .5) {                                                               
 // torchlight painted on the floor map (dungeon3d.js), smooth from tile to tile
 const POOL = `
 if (uPool > .5) { float w = 0.; vec2 b = floor(vW.xz), f = vW.xz - b; for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), q = mix(1. - f, f, o); w += q.x * q.y * texelFetch(uMap, ivec2(mod(b + o, 128.)), 0).a; }
-  diffuseColor.rgb *= 1. + w * vec3(2.1, 1.25, .75); }`;
+  diffuseColor.rgb *= 1. + w * vec3(2.1, 1.25, .75);
+#if LAND > 1
+  diffuseColor.rgb *= 1. - .75 * smoothstep(.5, .8, nw.y) * smoothstep(1.6, 2., vW.y);                          // the tops of the walls stay dark
+#endif
+}`;
 const LANDN = `#include <normal_fragment_maps>
 #if LAND == 1
   if (nw.y < .5) normal = normalize(normal + 1.6 * (viewMatrix * vec4(0., 1., 0., 0.)).xyz);          // and takes light like a slope, so no black lines
 #endif
 if (uFine > .5) normal = bump(normal, -vViewPosition, lh * .05 * smoothstep(16., 5., vViewPosition.z) * (1. - wet * .8));`;
 const LANDO = `
+#if LAND > 1
+if (uPool > .5 && max(abs(nw.x), abs(nw.z)) > .999 && texelFetch(uMap, ivec2(mod(floor(vW.xz + nw.xz * .1 + .5), 128.)), 0).r < .002) outgoingLight = fogColor * .08;      // a cut wall is dark inside: no joints between its blocks
+#endif
 if (wet > .01) { vec3 V = normalize(cameraPosition - vW), N = nw.y > .5 ? normalize(vec3(n2(vW.xz * 6. + uTime * .3) * .05 - .025, 1., .02 * sin(uTime + vW.x * 5.))) : normalize(nw + (lh - .5) * .3); float f = .04 + .96 * pow(1. - max(dot(N, V), 0.), 5.);
   outgoingLight = mix(outgoingLight * (1. - .5 * wet), env(reflect(-V, N)), wet * clamp(f + .04, 0., .45)); }
 if (heat > .004) outgoingLight += vec3(1.5, .3, .035) * heat * (.85 + .15 * sin(uTime * 1.3 + n2(vW.xz * .7) * 9.));`;
@@ -149,11 +156,14 @@ const LAVAF = `
 const SEE = `
 { vec2 g = mod(floor(gl_FragCoord.xy), 4.); float hole = fract((g.x * 5. + g.y * 7. + mod(g.x * g.y, 3.) * 3.) / 16.);
   // only what stands between the camera and the hero dissolves, or what the camera is about to poke through
-  vec2 A = cameraPosition.xz, B = uHero - A; float t = clamp(dot(vW.xz - A, B) / max(dot(B, B), .01), 0., 1.), side = length(vW.xz - A - B * t), d = length(vW - cameraPosition);
-  float keep = max(smoothstep(.5, .95, side), smoothstep(uSee - .5, uSee - .1, d));
-#if defined(LAND) && LAND > 1
-  keep = max(keep, smoothstep(.05, .25, vW.y - cameraPosition.y));      // a ceiling or the wall over a door hides nobody
+  vec2 A = cameraPosition.xz, B = uHero - A; float to = dot(vW.xz - A, B) / max(dot(B, B), .01), t = clamp(to, 0., 1.), side = length(vW.xz - A - B * t), d = length(vW - cameraPosition);
+  float wide = 0.;
+#ifdef WALL
+  if (uPool > .5) {                                                     // looking down into a dungeon: the near wall opens wide, down to its foot
+    wide = uOver * smoothstep(.25, .5, vW.y);
+  }
 #endif
+  float keep = max(smoothstep(.5 + 1.7 * wide, .95 + 2.2 * wide, side), mix(smoothstep(uSee - .5, uSee - .1, d), smoothstep(.85, 1., to), wide));
   keep *= smoothstep(.5, 1., d);
   if (keep < hole + .02) discard; }
 #include <map_fragment>`;
@@ -176,12 +186,12 @@ const FLAME = `
 if (color.r > 1.8) { float ph = vW.x * 3. + vW.z * 5.; gl_Position = projectionMatrix * viewMatrix * vec4(wp.xyz + vec3(sin(uTime * 9. + vW.y * 7. + ph), .8 * sin(uTime * 13. + ph), cos(uTime * 8. + vW.y * 6. + ph)) * .028, 1.); }
 #endif`;
 
-/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, land: 1 ground / 2 wall / 3 natural rock, lava: its layer} */
+/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, wall: bool (it opens wide with the dungeon wall it sits on), land: 1 ground / 2 wall / 3 natural rock, lava: its layer} */
 export function patch(mat, opts = {}) {
-  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}) };
+  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.wall || opts.land > 1 ? { WALL: 1 } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}) };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, opts.land ? { LAYER: { value: opts.layer }, MOSSK: { value: opts.moss } } : {});
-    s.vertexShader = VERT + (opts.land ? LANDV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT + (opts.land ? (opts.land === 3 ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2]))); }' : '\nvNw = mat3(instanceMatrix) * normal;') : '') + (opts.grain ? FLAME : ''));
+    s.vertexShader = VERT + (opts.land ? LANDV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT + (opts.land ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2]))); }' : '') + (opts.grain ? FLAME : ''));
     s.fragmentShader = FRAG + (opts.land ? LANDF : opts.lava ? MAPS : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
       .replace('#include <map_fragment>', (opts.see ? SEE : '#include <map_fragment>') + (opts.grain ? GRAIN : '') + (opts.land ? LANDC + POOL : '')).replace('#include <normal_fragment_maps>', opts.land ? LANDN : '#include <normal_fragment_maps>')
       .replace('#include <opaque_fragment>', (opts.water ? WATERF : opts.land ? LANDO : opts.lava ? LAVAF : '') + '\n#include <opaque_fragment>').replace('#include <emissivemap_fragment>', opts.grain ? 'if (vColor.r > 1.4) totalEmissiveRadiance += vColor.rgb;' : '#include <emissivemap_fragment>').replace('#include <fog_fragment>', FOG);

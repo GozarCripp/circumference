@@ -18,6 +18,7 @@
 import { canvas, makeSprite, outline, rect, px, shade, toRGB, toHex, grid } from './pixel.js';
 import { BOX } from '../../assets/manifest.js';
 import { slug } from '../core/util.js';
+import { LOOKS } from '../data/gearlook.js';
 
 // ---- data mirrored from game/loot.js (kept in sync by hand so art never imports gameplay) ---------------------------
 /** Armour materials in loot.js order: [name, colour]. Obsidian/Diamond/Space-Age get richer art colours below. */
@@ -29,9 +30,6 @@ const WEAPON_NAMES = ['Dagger', 'Straight Sword', 'Greatsword', 'Ultra Greatswor
   'Claws', 'Twinblade', 'Bow', 'Greatbow', 'Crossbow', 'Sorcery Staff', 'Pyromancy Flame'];
 const MAT_SLUGS = MATS.map(m => slug(m[0]));
 const WEP_SLUGS = WEAPON_NAMES.map(slug);
-/** Base colour each material is painted in (3-digit hex expanded; the dark/rich materials keep their own body colour). */
-const MAT_BODY = { leather: '#aa8866', iron: '#bbbbbb', bone: '#eeeedd', dog: '#cc9966', bureaucrat: '#9999aa', ghost: '#ccddff',
-  obsidian: '#2b1b4a', diamond: '#5decf5', 'space-age': '#e6edf5' };
 
 // ---- the shared body template (hero layers, 32 x 40, feet at y 36) ---------------------------------------------------
 const T = {
@@ -272,7 +270,7 @@ function overlayLegs(g, mat, m) {
 }
 
 function drawArmour(g, slot, mat) {
-  const col = MAT_BODY[mat];
+  const col = LOOKS[mat].col;
   const m = tone(col);
   if (mat === 'obsidian') { m.l = '#4a2f7c'; m.ll = '#6a45a8'; }
   if (mat === 'space-age') { m.d = '#bfcade'; m.dd = '#8fa0bc'; }
@@ -457,13 +455,12 @@ const ARMOUR_ICON = {
     '                ',
   ],
 };
-const TELL = { leather: GOLD, iron: '#ffffff', bone: '#6b5f45', dog: '#7a4a2a', bureaucrat: RED, ghost: '#1a1023', obsidian: LAVA, diamond: '#ffffff', 'space-age': GLOW };
 
 function drawArmourIcon(g, mat, slot) {
-  const body = MAT_BODY[mat], m = tone(body);
+  const body = LOOKS[mat].col, m = tone(body);
   if (mat === 'obsidian') { m.l = '#5a3d9a'; m.ll = '#a66bff'; }
   if (mat === 'space-age') { m.d = '#bfcade'; m.dd = '#8fa0bc'; }
-  const tell = TELL[mat];
+  const tell = LOOKS[mat].tell;
   const pal = { a: m.b, h: m.l, w: m.ll, d: m.d, e: m.dd, t: tell };
   if (mat === 'ghost') g.globalAlpha = 0.78;
   grid(g, 0, 0, ARMOUR_ICON[slot], pal);

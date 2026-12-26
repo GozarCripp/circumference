@@ -46,6 +46,15 @@ const dungeon = (t, k) => { const Q = { k, n: t.floors[0], d: 60, floors: [], i:
   assert.equal(seatOf(pal).dg, Q); assert.ok(Q.floors[0], 'the floor under a disconnected hero stays');
   withPlayer(pal, () => {});
 }
+{ // the way out opens for everyone in the hall, is announced to each, and stays for the second one through
+  const [me, pal] = start(), t = Object.values(DTYPE).find(q => !q.twist), Q = dungeon(t, '1,1'), last = Q.n - 1, home = [pal.x, pal.y], heard = () => [me, pal].map(h => withPlayer(h, () => G.log.filter(l => /way out/.test(l.msg)).length));
+  enter(me, Q, last); enter(pal, Q, last); seatOf(pal).outbox.length = 0; tick();
+  const f = Q.floors[last], y = f.map.findIndex(r => r.includes('portal')), x = f.map[y].indexOf('portal');
+  assert.deepEqual(heard(), [1, 1]); assert.ok(seatOf(pal).outbox.some(([e, p]) => e === 'terrain' && p.to === 'portal'), 'the guest is shown it');
+  const through = h => withPlayer(h, () => { h.x = x; h.y = y; D.dungeonStep(1, 0); });
+  through(pal); players.sync(); assert.equal(seatOf(pal).dg, null); assert.deepEqual([pal.x, pal.y], home); assert.equal(seatOf(me).dg, Q); assert.equal(f.map[y][x], 'portal');
+  through(me); players.sync(); assert.equal(seatOf(me).dg, null);
+}
 { // twists reach a guest who is there alone
   let [me, pal] = start(), Q = dungeon(twist('collapse'), '1,1');
   enter(pal, Q); tick(2); assert.ok(Q.tw.left > 0, 'it counts for the guest');

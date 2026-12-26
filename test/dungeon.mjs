@@ -11,8 +11,7 @@ const { TERRAIN } = await import('../mp/src/data/terrain.js');
 const { monAct } = await import('../mp/src/game/monsters.js');
 const { seatOf } = await import('../mp/src/game/players.js');
 turn.newGame();
-/** Rooms per floor and tiles per room before this generator (measured the same way). */
-const WAS = { up: [5.7, 26], hall: [5.7, 36], caves: [3.4, 133], maze: [5.3, 11], down: [6.3, 26] }, now = {};
+const now = {};
 const enter = (t, i, n) => { G.dg = { k: 'x', n, d: 120, floors: [], i, type: t.id, b: t.biome, dir: t.dir === 'down' ? -1 : 1, tw: {} }; return G.dg.floors[i] = D.genFloor(i); };
 let floors = 0, vents = 0;
 const crashed = []; const err = console.error; console.error = (...a) => { crashed.push(a.join(' ')); err(...a); };
@@ -37,11 +36,25 @@ for (const t of Object.values(DTYPE)) for (let round = 0; round < 2; round++) fo
     assert.ok(doors, what + ': the arena has no door');
     let inside = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { if (!solid(x, y)) inside++; assert.notEqual(f.map[y][x], 'deep', what + ': swimming in the arena'); } assert.ok(inside >= 13 * 13 - 6, what + ': a cluttered arena');
   }
-  const { room } = D.rooms(s, solid), o = now[t.layout] = now[t.layout] || { n: 0, rooms: 0, area: 0 }, q = [];
-  o.n++; for (let k = 0; k < s * s; k++) if (room[k] === 1) { o.rooms++; room[k] = 2; q.push(k); while (q.length) { const z = q.pop(); o.area++; for (const e of [1, -1, s, -s]) if (room[z + e] === 1) { room[z + e] = 2; q.push(z + e); } } }
+  // rooms with short halls between them: nothing narrower than two tiles, no hall longer than three, no small rooms
+  const open = (x, y) => !solid(x, y), { room } = D.rooms(s, solid), sizes = [], seen = new Uint8Array(s * s), beside = walk(() => true);
+  const flood = (k, ok) => { const out = [k], q = [k]; seen[k] = 1; while (q.length) { const z = q.pop(); for (const e of [1, -1, s, -s]) if (!seen[z + e] && ok(z + e)) { seen[z + e] = 1; q.push(z + e); out.push(z + e); } } return out; };
+  for (let k = 0; k < s * s; k++) {
+    const x = k % s, y = k / s | 0; if (!open(x, y)) continue;
+    assert.ok(beside[k], `${what}: cut off at ${x},${y}`);
+    assert.ok([[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([a, b]) => open(x + a, y + b) && open(x + a + 1, y + b) && open(x + a, y + b + 1) && open(x + a + 1, y + b + 1)), `${what}: a squeeze at ${x},${y}`);
+    if (!room[k]) assert.ok(!['deep', 'trap'].includes(f.map[y][x]), `${what}: ${f.map[y][x]} in a hall`);
+    if (seen[k]) continue;
+    if (room[k]) sizes.push(flood(k, z => room[z]).length);
+    else { const run = flood(k, z => !room[z] && open(z % s, z / s | 0)), span = g => Math.max(...run.map(g)) - Math.min(...run.map(g)); assert.ok(span(z => z % s) < 3 && span(z => z / s | 0) < 3, `${what}: a corridor at ${x},${y}`); }
+  }
+  assert.ok(sizes.length >= 3 && sizes.length <= 8 && Math.min(...sizes) >= 40, `${what}: rooms of ${sizes}`);
+  const o = now[t.layout] = now[t.layout] || { n: 0, rooms: 0, area: 0, kinds: new Set() };
+  o.n++; o.rooms += sizes.length; for (const a of sizes) { o.area += a; o.kinds.add(a); }
+  if (process.argv[2] === t.layout && !round) console.log(what + '\n' + f.map.map((r, y) => r.map((k, x) => (solid(x, y) ? '#' : k === f.map[f.up[1]][f.up[0]] && x === f.up[0] && y === f.up[1] ? 'X' : x === f.down[0] && y === f.down[1] ? '<' : k === 'torch' ? '!' : k === 'vent' ? '%' : f.mons.some(m => m.x === x && m.y === y) ? 'm' : room[y * s + x] ? '.' : ',')).join('')).join('\n'));
 }
 assert.ok(floors > 300 && !crashed.length); assert.ok(vents > floors * .5, 'vents on ' + vents + ' of ' + floors);
-for (const [k, o] of Object.entries(now)) assert.ok(o.rooms / o.n < WAS[k][0] && o.area / o.rooms > WAS[k][1], `${k}: ${(o.rooms / o.n).toFixed(1)} rooms of ${(o.area / o.rooms).toFixed(0)}`);
+for (const [k, o] of Object.entries(now)) assert.ok(o.kinds.size > 12, k + ': the rooms are all alike');
 
 // ---- the boss keeps to its hall ----
 {
@@ -49,6 +62,27 @@ for (const [k, o] of Object.entries(now)) assert.ok(o.rooms / o.n < WAS[k][0] &&
   G.mons = [m]; G.items = f.items; G.seen = f.seen; G.seenW = f.s; G.vis = new Uint8Array(f.s * f.s).fill(1); m.awake = true; P.x = f.down[0]; P.y = f.down[1]; P.hp = P.max = 1e6; seatOf(P).dg = G.dg;
   assert.ok(D.outside(m, P.x, P.y));
   for (let k = 0; k < 400; k++) { G.turn++; m.awake = true; m.ai = k % 40 < 20 ? 'chase' : 'flit'; monAct(m); assert.equal(D.outside(m, m.x, m.y), 0, 'the boss left its hall'); }
+}
+// ---- the way out: opens when the boss is gone, whoever or whatever did it, on new floors and old ones ----
+{
+  const { emit } = await import('../mp/src/core/bus.js'), save = await import('../mp/src/game/save.js'), P = G.P, portals = f => f.map.flatMap((r, y) => r.flatMap((k, x) => (k === 'portal' ? [[x, y]] : [])));
+  const visit = Q => { P.ow = { x: 5, y: 5, mons: [], items: new Map(), npcs: [], seen: new Uint8Array(0) }; P.hp = P.max = 1e6; G.over = false; G.dg = Q; D.gotoFloor(Q.n - 1, 'down'); return Q.floors[Q.n - 1]; };
+  const turn1 = () => { G.turn++; emit('turn', { turn: G.turn }); };
+  for (const t of Object.values(DTYPE)) {
+    const Q = { k: 'x', n: 2, d: 120, floors: [], i: 0, type: t.id, b: t.biome, dir: t.dir === 'down' ? -1 : 1, tw: {} }, f = visit(Q), boss = G.mons.find(m => m.leash);
+    turn1(); assert.equal(portals(f).length, 0, t.id + ': a way out past a living boss');
+    G.mons.splice(G.mons.indexOf(boss), 1); const lines = G.log.length; turn1(); turn1();
+    const at = portals(f); assert.equal(at.length, 1, t.id + ': portals'); assert.ok(!D.outside(boss, ...at[0]) && Math.max(Math.abs(at[0][0] - f.up[0]), Math.abs(at[0][1] - f.up[1])) <= 3);
+    if (t.twist === null) assert.equal(G.log.filter(l => /way out/.test(l.msg)).length, 1); G.log.length = 0;
+    [P.x, P.y] = at[0]; D.dungeonStep(1, 0);
+    assert.equal(G.dg, null, t.id); assert.deepEqual([P.x, P.y], [5, 5]); assert.ok(!f.looted && !Q.cl); assert.equal(portals(f).length, 1);
+  }
+  // floors saved by the first version: a narrow maze, walls as characters, the boss already dead
+  const old = ['#########', '#>#.....#', '#.#.###.#', '#.#.#C#.#', '#.#.#.#.#', '#.#.#.#.#', '#...#...#', '#########', '#########'];
+  const Q = save.unpackDungeon({ k: 'old', n: 1, d: 50, i: 0, floors: [{ s: 9, map: old, down: [1, 1], up: [5, 3], mons: [], items: [], seen: [0, 81] }] }), f = visit(Q);
+  assert.equal(f.map[3][5], 'chest'); turn1(); assert.deepEqual(portals(f), [[5, 5]], 'walking distance, not through a wall');
+  const again = save.unpackDungeon(JSON.parse(JSON.stringify(save.packDungeon(Q)))); visit(again); turn1(); assert.equal(portals(again.floors[0]).length, 1, 'one is enough');
+  D.gotoFloor(-1); enter(DTYPE.pyramid, 0, 1); G.dg.floors[0].mons = []; D.gotoFloor(0, 'down'); seatOf(P).dg = G.dg; G.over = false;
 }
 // ---- vents: four ticks of warning, one of fire, and a roll goes through ----
 {

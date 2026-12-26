@@ -3,6 +3,10 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { bloody } from './gore.js';
 import { U, ENV } from './mats.js';
+import { slug } from '../core/util.js';
+import { LOOKS } from '../data/gearlook.js';
+import { TRIMS as HARD } from './trims-hard.js';
+import { TRIMS as ODD } from './trims-odd.js';
 
 // ---- the figure: sculpted in Blender by docs/blender/hero.py, skinned to the joints below ------------------------------
 // If a file cannot load, this module fails to import and the game falls back to the 2.5D view.
@@ -18,25 +22,80 @@ function loadBin(buf, skinned) {
   }));
 }
 const GEOS = loadBin(await fetchBin('hero'), true);
-/** Skin, cloth and plate under real light. Colour alpha says how much of the armour's own colour to take; uMetal how much it mirrors. */
+/** Skin, cloth and armour under real light. kind 0: skin and cloth, in its own colours. 1: an armour shell, where colour alpha says how much of
+ *  the material's colour to take. 2: a trim in its own colours, where alpha is glow, and below 0 marks the quality gem. */
 const NOISE = 'float h3(vec3 p){ return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.5); }\nfloat n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0., 1.); return mix(mix(mix(h3(i), h3(i + e.yxx), f.x), mix(h3(i + e.xyx), h3(i + e.yyx), f.x), f.y), mix(mix(h3(i + e.xxy), h3(i + e.yxy), f.x), mix(h3(i + e.xyy), h3(i + e.yyy), f.x), f.y), f.z); }\n';
-function body(metal) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide }), tint = { value: new THREE.Color(1, 1, 1) };
-  m.userData.tint = tint.value;
+const BLACK = new THREE.Color(0, 0, 0);
+function body(kind) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide, forceSinglePass: true });
+  const u = { uTint: { value: new THREE.Color(1, 1, 1) }, uTell: { value: new THREE.Color() }, uRim: { value: new THREE.Color(0, 0, 0) }, uGem: { value: new THREE.Color() }, uGemGlow: { value: 0 }, uUnder: { value: 0 }, uSurf: { value: new THREE.Vector4() }, uCrack: { value: 0 } };
+  /** Take on a material's look; a = the piece worn. */
+  m.userData.wear = (L, a) => {
+    u.uTint.value.set(L.col); u.uTell.value.set(L.tell); L.glow ? u.uRim.value.set(L.glow) : u.uRim.value.copy(BLACK);
+    u.uGem.value.set(a.col); u.uGemGlow.value = a.q === 'Legendary' ? 1.6 : .12; u.uUnder.value = L.under; u.uCrack.value = L.crack; u.uSurf.value.set(L.metal, L.rough, L.facet, L.fur);
+    m.opacity = L.alpha; if (m.transparent !== L.alpha < 1) { m.transparent = L.alpha < 1; m.needsUpdate = true; }
+  };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTint: tint, uMetal: { value: metal }, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uZen: U.uZen });
+    Object.assign(s.uniforms, u, { uKind: { value: kind }, uTime: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uZen: U.uZen });
     s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
-    s.fragmentShader = ENV + NOISE + 'uniform vec3 uTint; uniform float uMetal; varying vec3 vO;\n' + s.fragmentShader.replace('#include <color_fragment>', `float grime = n3(vO * 26.) * .6 + n3(vO * 90.) * .4, worn = vColor.a * uMetal;
-      diffuseColor.rgb *= vColor.rgb * mix(vec3(1.), uTint * uTint * .75 + uTint * .2, vColor.a) * (.74 + .5 * grime) * mix(.72, 1., smoothstep(0., .45, vO.y));`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness + .2 * (grime - .5), .34 + .4 * grime, worn);')
+    s.fragmentShader = ENV + NOISE + 'uniform vec3 uTint, uTell, uRim, uGem; uniform float uGemGlow, uUnder, uCrack, uKind, uTime; uniform vec4 uSurf; varying vec3 vO;\n' + s.fragmentShader.replace('#include <color_fragment>', `float grime = n3(vO * 26.) * .6 + n3(vO * 90.) * .4, own = uKind < .5 ? 0. : uKind < 1.5 ? vColor.a : 1., gem = step(vColor.a, -.5), worn = own * uSurf.x;
+      float under = uKind > .5 && uKind < 1.5 ? uUnder * (1. - vColor.a) : 0., lum = dot(vColor.rgb, vec3(.3, .5, .2));
+      vec3 paint = mix(mix(vColor.rgb, uTint * min(1., .4 * smoothstep(.012, .03, lum) + lum * 2.4), under), uGem, gem) * mix(vec3(1.), uTint, uKind < 1.5 ? vColor.a : 0.);
+      if (under > 0. && vColor.r > vColor.g * 3.) paint = mix(uTint, uRim, .5) * (.35 + lum * 6.) * (1. - .6 * uCrack) + .3 * uSurf.x;                                   // the helm's red plume
+      paint *= 1. - .3 * worn;
+      if (uSurf.w > .5) paint *= .45 + n3(vO * vec3(260., 85., 260.) + n3(vO * 30.) * 3.) * .75 + n3(vO * vec3(110., 40., 110.)) * .4;                   // strands of fur
+      diffuseColor.rgb *= paint * (.74 + .5 * mix(grime, .5, own * (1. - uSurf.y) * (1. - uSurf.x))) * mix(.72, 1., smoothstep(0., .45, vO.y));
+      vec3 cut = floor(vec3(dot(vO, vec3(17., 9., -5.)), dot(vO, vec3(-8., 13., 14.)), dot(vO, vec3(6., -12., 16.))));`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness + .2 * (grime - .5), clamp(uSurf.y + .4 * grime * uSurf.x, .05, 1.), own);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (uKind > .5 && uKind < 1.5) normal = normalize(normal + (vec3(h3(cut), h3(cut + 7.1), h3(cut + 3.7)) - .5) * 1.1 * uSurf.z);      // cut stone: each cell leans its own way`)
       .replace('#include <opaque_fragment>', `vec3 V = normalize(vViewPosition), Nw = inverseTransformDirection(normal, viewMatrix), Rw = inverseTransformDirection(reflect(-V, normal), viewMatrix);
-      float fr = pow(1. - abs(dot(V, normal)), 4.);
-      outgoingLight = mix(outgoingLight, env(Rw) * (diffuseColor.rgb * 1.3 + .06), worn * (.6 - .35 * grime)) + uSky * fr * (.05 + .3 * worn) * (.5 + .5 * Nw.y);\n#include <opaque_fragment>`);
+      float fr = pow(1. - abs(dot(V, normal)), 4.), rim = pow(1. - abs(dot(V, normal)), 2.) * own, gloss = own * max(0., .5 - uSurf.y) * 2. * (1. - uSurf.x);
+      outgoingLight = mix(outgoingLight, env(Rw) * (diffuseColor.rgb * 1.3 + .06), worn * (.6 - .35 * grime)) + uSky * fr * (.05 + .3 * max(worn, gloss)) * (.5 + .5 * Nw.y);
+      outgoingLight += env(Rw) * gloss * (.07 + .4 * fr) + uRim * (rim * .3 + (1. - opacity) * own * .22);
+      outgoingLight += uSurf.z * own * (uRim + .1) * step(.93, h3(cut + 1.3)) * pow(.5 + .5 * sin(uTime * 1.7 + h3(cut) * 40.), 12.) * .5;       // a facet catches the light now and then
+      if (uCrack > .5 && uKind < 1.5) { float c = abs(n3(vO * 13. + 4.) - .5) + abs(n3(vO * 34.) - .5) * .12; outgoingLight += uTell * own * smoothstep(.035, .008, c) * (.9 + .4 * sin(uTime * 1.3 + vO.y * 9.)); }
+      if (uKind > 1.5) outgoingLight += paint * (gem > .5 ? uGemGlow : max(0., vColor.a) * 1.5);
+      diffuseColor.a = min(1., diffuseColor.a + rim * .5);\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'hero';
   return m;
 }
 const joint = (parent, x, y, z) => { const j = new THREE.Bone(); j.position.set(x, y, z); j.rotation.order = 'YXZ'; parent.add(j); return j; };
+
+// ---- trims: what makes a bone helm a bone helm (trims-hard.js, trims-odd.js), and the quality gem ----------------------------------------
+// A slot's pieces are baked into one mesh that rides the hero's own skeleton: one draw call a slot, shared by every hero.
+const SLOTS = ['head', 'body', 'arms', 'legs'], WAGS = 6;                              // WAGS: spare bones a slot has for pieces that swing
+const GEM = new THREE.OctahedronGeometry(1).scale(.015, .02, .011), GEMX = GEM.clone().rotateY(Math.PI / 2);
+const gems = (slot, h) => (slot === 'head' ? [['neck', 0, h ? 1.42 : 1.44, h ? -.124 : -.1]] : slot === 'body' ? [['chest', 0, h ? 1.17 : 1.1, h ? -.114 : -.12]]
+  : [-1, 1].map(s => (slot === 'arms' ? [s < 0 ? 'fL' : 'fR', .312 * s, .83, 0] : [s < 0 ? 'kL' : 'kR', (h ? .166 : .15) * s, .405, 0]))).map(([bone, x, y, z]) => ({ bone, x, y, z, geo: slot === 'arms' || slot === 'legs' ? GEMX : GEM }));
+const baked = new Map(), BONES = ['mid', 'hips', 'chest', 'neck', 'aL', 'fL', 'hL', 'aR', 'fR', 'hand', 'lL', 'kL', 'lR', 'kR', 'c1', 'c2'];
+/** rest[bone]: where that joint sits in the unposed figure. */
+function trims(mat, slot, heavy, rest) {
+  const key = mat + slot + heavy; if (baked.has(key)) return baked.get(key);
+  const pos = [], nor = [], col = [], si = [], sw = [], wag = [], C = new THREE.Color(), make = (HARD[mat] || ODD[mat] || {})[slot];
+  const add = (geo, bone, x, y, z, paint) => {
+    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position; if (!g.attributes.normal) g.computeVertexNormals();
+    const n = g.attributes.normal, c = g.attributes.color;
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i) + x, p.getY(i) + y, p.getZ(i) + z); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(...paint(c, i)); si.push(bone, 0, 0, 0); sw.push(1, 0, 0, 0); }
+  };
+  for (const it of (make ? make() : [])) {
+    const r = rest[it.bone]; if (!r) continue;
+    const at = it.at || [0, 0, 0], [x, y, z] = at.map((v, i) => v + r.getComponent(i)), moves = it.wag && wag.length < WAGS, tint = C.set(it.col || LOOKS[mat].col).toArray(), glow = +it.glow || 0;
+    add(it.geo, moves ? BONES.length + SLOTS.indexOf(slot) * WAGS + wag.length : BONES.indexOf(it.bone), x, y, z, (c, i) => [tint[0] * (c ? c.getX(i) : 1), tint[1] * (c ? c.getY(i) : 1), tint[2] * (c ? c.getZ(i) : 1), glow]);
+    if (moves) wag.push({ bone: it.bone, at, rest: [x, y, z], ax: it.ax || 'y', amp: it.wag });
+  }
+  const top = pos.length, [A, B, D] = [0, 0, 0].map(() => new THREE.Vector3()), ray = new THREE.Ray();
+  for (const g of gems(slot, heavy)) {                                               // set on top of whatever the trim put over that spot
+    const side = g.geo === GEMX, dir = ray.direction.set(side ? -Math.sign(g.x) : 0, 0, side ? 0 : 1); let far = 0;
+    ray.origin.set(g.x, g.y, g.z).addScaledVector(dir, -.4);
+    for (let i = 0; i < top; i += 9) { const h = ray.intersectTriangle(A.fromArray(pos, i), B.fromArray(pos, i + 3), D.fromArray(pos, i + 6), false, new THREE.Vector3()); if (h) far = Math.max(far, .4 - h.distanceTo(ray.origin)); }
+    add(g.geo, BONES.indexOf(g.bone), g.x - dir.x * far, g.y, g.z - dir.z * far, () => [1, 1, 1, -1]);
+  }
+  const geo = new THREE.BufferGeometry(), put = (n, a, s) => geo.setAttribute(n, new THREE.BufferAttribute(a, s));
+  put('position', new Float32Array(pos), 3); put('normal', new Float32Array(nor), 3); put('color', new Float32Array(col), 4); put('skinIndex', new Uint8Array(si), 4); put('skinWeight', new Float32Array(sw), 4);
+  const out = { geo, wag }; baked.set(key, out); return out;
+}
 
 // ---- weapons: forged in Blender by docs/blender/weapons.py -------------------------------------------------------------
 const WEPS = loadBin(await fetchBin('weapons'), false);
@@ -70,13 +129,11 @@ export function makeHero(scene) {
   const aL = joint(chest, -.235, .27, 0), fL = joint(aL, -.015, -.24, 0), hL = joint(fL, .004, -.22, 0), aR = joint(chest, .235, .27, 0), fR = joint(aR, .015, -.24, 0), hand = joint(fR, -.004, -.22, 0);
   const lL = joint(hips, -.1, -.04, 0), kL = joint(lL, 0, -.315, 0), lR = joint(hips, .1, -.04, 0), kR = joint(lR, 0, -.315, 0), c1 = joint(chest, 0, .3, .12), c2 = joint(c1, 0, -.38, .04);
   root.updateMatrixWorld(true);
-  const skel = new THREE.Skeleton([mid, hips, chest, neck, aL, fL, hL, aR, fR, hand, lL, kL, lR, kR, c1, c2]), parts = {};
-  for (const k in GEOS) {
-    const m = new THREE.SkinnedMesh(GEOS[k], body(k.endsWith('_h') ? 1 : 0)), g = parts[k] = new THREE.Group();
-    m.castShadow = m.receiveShadow = true;
-    m.frustumCulled = false; m.bind(skel, new THREE.Matrix4()); g.add(m);
-    g.tint = m.material.userData.tint; root.add(g);
-  }
+  const bones = [mid, hips, chest, neck, aL, fL, hL, aR, fR, hand, lL, kL, lR, kR, c1, c2], rest = Object.fromEntries(BONES.map((n, i) => [n, bones[i].getWorldPosition(new THREE.Vector3())]));
+  const swing = SLOTS.map(() => Array.from({ length: WAGS }, () => new THREE.Bone())), skel = new THREE.Skeleton([...bones, ...swing.flat()]), parts = {}, trim = {};
+  const skin = (geo, kind) => { const m = new THREE.SkinnedMesh(geo, body(kind)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.bind(skel, new THREE.Matrix4()); root.add(m); return m; };
+  for (const k in GEOS) parts[k] = skin(GEOS[k], k.includes('_') ? 1 : 0);
+  for (const s of SLOTS) trim[s] = Object.assign(skin(new THREE.BufferGeometry(), 2), { visible: false, wag: [] });
   root.scale.setScalar(.95);
   let look = '', walk = 0, still = 0;
   const grip = joint(hand, 0, -.06, 0), gripL = joint(hL, 0, -.06, 0), wmat = steel(), wu = wmat.userData.u;
@@ -91,12 +148,20 @@ export function makeHero(scene) {
   const back = joint(chest, 0, .1, .3);                                               // climbing, the weapon goes on the back
 
   function dress(P) {
-    const arm = P.arm || {}, w = P.wep || {}, k = ['head', 'body', 'arms', 'legs'].map(s => (arm[s] ? arm[s].mat + arm[s].col : '-')).join() + (w.fists ? '' : w.type);
+    const arm = P.arm || {}, w = P.wep || {}, k = SLOTS.map(s => (arm[s] ? arm[s].mat + arm[s].col : '-')).join() + (w.fists ? '' : w.type);
     if (k === look) return;
     look = k;
     const kind = p => arm[p] && (arm[p].heavy ? '_h' : '_l'), on = { body: 1, cloth: 1, head: kind('head') !== '_h', hair: !arm.head, scarf: !arm.body, tails: !arm.body, cape: !!arm.body };
-    for (const p of ['head', 'body', 'arms', 'legs']) if (arm[p]) on[p + kind(p)] = 1;
-    for (const p in parts) { parts[p].visible = !!on[p]; const a = arm[p.split('_')[0]]; if (a && p.includes('_')) parts[p].tint.set(a.col); }
+    for (const p in parts) parts[p].visible = false;
+    SLOTS.forEach((p, si) => {
+      const a = arm[p], t = trim[p]; t.visible = !!a; t.wag = [];
+      if (!a) return;
+      const mat = slug(a.mat), L = LOOKS[mat] || LOOKS.iron, shell = p + kind(p); on[shell] = 1;
+      parts[shell].material.userData.wear(L, a); t.material.userData.wear(L, a);
+      const b = trims(mat, p, a.heavy ? 1 : 0, rest); t.geometry = b.geo; t.wag = b.wag;
+      b.wag.forEach((w, i) => { const j = swing[si][i]; bones[BONES.indexOf(w.bone)].add(j); j.position.fromArray(w.at); j.rotation.set(0, 0, 0); skel.boneInverses[skel.bones.indexOf(j)].makeTranslation(-w.rest[0], -w.rest[1], -w.rest[2]); });
+    });
+    for (const p in on) if (on[p]) parts[p].visible = true;
     const g = !w.fists && WEPS[w.type];
     held = g ? carry(w.type) : 'worn'; two = !!g && TWO.test(w.type) && held !== 'bow'; wu.uBlood.value = 0;
     wep.visible = !!g; off.visible = !!g && PAIR.test(w.type);
@@ -119,7 +184,7 @@ export function makeHero(scene) {
     else Object.assign(T, { midX: -.3, midY: .34, chX: -.4 + .02 * e, neX: .45, aLx: 1.15, fLx: .25, aRx: 1, fRx: .3, lLx: 1.75, kLx: -2.1, lRx: 1.05, kRx: -2.05, lLz: -.25, lRz: .25 });
   }
   const ease = (o, ax, v, k) => { o.rotation[ax] += (v - o.rotation[ax]) * k; };
-  return { root, blood(k) { if (bloody()) wu.uBlood.value = Math.min(1, wu.uBlood.value + k); }, dispose() { scene.remove(root, trail); tgeo.dispose(); trail.material.dispose(); wmat.dispose(); skel.dispose(); for (const p in parts) parts[p].children[0].material.dispose(); }, update(P, st, dt) {
+  return { root, blood(k) { if (bloody()) wu.uBlood.value = Math.min(1, wu.uBlood.value + k); }, dispose() { scene.remove(root, trail); tgeo.dispose(); trail.material.dispose(); wmat.dispose(); skel.dispose(); for (const m of [...Object.values(parts), ...Object.values(trim)]) m.material.dispose(); }, update(P, st, dt) {
     dress(P);
     root.position.set(st.x, st.z, st.y); root.rotation.y = st.face;
     const run = Math.min(1, st.speed / 3.4), now = performance.now();
@@ -180,6 +245,7 @@ export function makeHero(scene) {
     // the cape: hangs, streams out with speed, and its lower half lags behind (jiggle)
     const fly = -.05 - .6 * run - .08 * Math.sin(now / 340) * (1 + run) - chest.rotation.x * (1 - run * .5);
     ease(c1, 'x', Math.min(.05, fly), 1 - Math.exp(-dt / 110)); ease(c2, 'x', -.06 - .35 * run + .16 * Math.sin(now / 210 - .9) * (.4 + run), 1 - Math.exp(-dt / 190)); ease(c1, 'z', sw * .1, 1 - Math.exp(-dt / 160));
+    SLOTS.forEach((p, si) => trim[p].wag.forEach((w, i) => { swing[si][i].rotation[w.ax] = Math.sin(now / 190 + i * 1.7) * w.amp; }));
     // a blade remembers its work for a while; a held blow heats it
     wu.uBlood.value = Math.max(0, wu.uBlood.value - dt / 40000);
     const hot = a && a.k === 'swing' ? (a.full ? 1 : a.ch > 0 ? Math.min(1, a.ch / 750) * .55 + (a.ch >= 750 ? .45 : 0) : 0) : 0; wu.uHot.value += (hot - wu.uHot.value) * (1 - Math.exp(-dt / 90));

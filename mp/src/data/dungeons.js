@@ -2,10 +2,10 @@
 //
 // Entry: { id, biome, name, enter, layout, dir, floors:[min,max], wall, floor, twist, boss:{name,title},
 //          loot:{gold:[a,b], gearBonus}, weight }
-//   layout  'up'    rooms and corridors, floors shrink as you climb (the classic pyramid generator)
-//           'down'  rooms and corridors, floors grow as you descend
-//           'maze'  a braided maze            'hall'  a pillared great hall with side chambers
-//           'caves' cellular-automaton caverns
+//   layout  every floor is rooms with short halls between them:
+//           'up'    seven rooms, fewer as you climb       'down'  four, more as you descend
+//           'maze'  seven smaller ones, one way through   'hall'  a long pillared hall with three side rooms
+//           'caves' four to six with rounded corners
 //   dir     'up' | 'down'  which way the next floor lies (only decides the stair art and the log lines)
 //   wall    solid terrain key for walls; floor: ground terrain key for floors (see data/terrain.js)
 //   twist   null or a key of TWISTS (implemented in world/dungeon.js)
