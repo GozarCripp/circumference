@@ -48,6 +48,9 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 ### Planet size (2026-12-26)
 - `WS` must be a multiple of 192 (chunks, dungeon sites, zones). 960 holds six biomes; 1152 holds 8 or 9; 1344 about 12. Changing it resets every map, so batch new biomes.
 
+### Climbing (2026-12-26)
+- Only between biomes. A fall lands on the nearest open ground, so nobody can be stuck.
+
 ### 3D look and touch (owner decision, 2026-12-25)
 - **Stylised and round:** scenery is real, plump 3D models; no black outlines, no crossed pictures.
 - **Touch controls float:** they come to wherever the thumbs land.
@@ -155,6 +158,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 - **3D monsters are still pictures with the black outline drawn in**, until the owner's drawings replace them.
 - **Balance leftovers:** a low-level boss's jab and heavy both hit the 30% cap, so they hurt the same; Firebolt isn't reduced against bosses; poison can finish a hero after three hits; on a laggy connection there is about 200 ms to react to the flash.
 - **Hell leftovers:** mountain and desert rock are still square blocks beside the round ridges; items and monsters can land in lava; frame rate beside big lava lakes is untested on an iPad (first cuts: haze, then the finer lava layer).
+- **Climbing leftovers:** a few ridges are wider than one stamina bar (find a pass); no tap-to-climb in 2.5D; no climbing sounds; hold time (`GRAB`) and stamina cost (`DRAIN`, both in `climb3d.js`) untested by hand.
 - **3D ideas next:** monsters from the owner's drawings, bladed grass, jiggle physics or Jolt, parry, poise for the hero.
 - **Handover rolls back** up to 5 s, because the new host restores the last snapshot.
 - **Room memory** restores the first returning player's own copy, not the newest copy among all returners.
@@ -188,6 +192,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Climbing** (owner's request): push into the rock between biomes to climb it, hand over hand, on stamina. No attacking up there. Three hits knock you off; the fall costs 10 to 32% of health by depth; Roll lets go. Never in dungeons. Condors, pigeons, goats, a hermit and a skeleton live on the ridges. In 2.5D, walk into rock for three ticks. The scythe's slash trail follows its blade. New: `game/climb.js`, `render3d/climb3d.js`, `node test/climb.mjs`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The Hellscape** (owner's request): glowing lava rivers with drifting crust, burnt rock in rounded columns, smoky red sky, embers, heat haze, a rumble. 20 lava dwellers (retired desert boomers) with a line each, five hell dungeons, the ember gate. Test: `node test/hell.mjs`.
   - Lava burns 12% of max HP twice a second, armour or not; crust is safe; two obsidian pieces make you immune.
   - Ridges are natural rounded rock with peaks and saddles (`render3d/rocks3d.js`), not brick. The 2.5D view has its own hell art.

@@ -243,8 +243,11 @@ function lava(key, x, y) {
   emit(x, y, .9, 'lava');
 }
 const STONE = [[1.25, 1.3, 1.1], [1.15, 1.2, 1.05], [1.4, 1.36, 1.32], [1.5, 1.6, 1.75], [2, 1.5, 1.08], [.85, .6, .58]];     // ridge rock takes after the land it stands in
+const girth = (key, x, y) => 1 + (key === 'crag' ? .5 : .16) * hashc(x, y, 62);
+/** How far a rock's side is from the middle of its tile: a boulder bulges out over its edge. */
+export const sideOf = (x, y) => { const { key } = terr(x, y); return ROCKY(key) ? .74 * girth(key, x, y) : .5; };
 function rock(key, x, y, tone) {
-  const top = solidTop(terr(x, y), x, y), m = meshFor(key), k = key === 'crag' ? STONE[biome(x, y)] : [2, 1.7, 1.75], foot = elevAt(x, y) * ZG, s = 1 + (key === 'crag' ? .5 : .16) * hashc(x, y, 62);
+  const top = solidTop(terr(x, y), x, y), m = meshFor(key), k = key === 'crag' ? STONE[biome(x, y)] : [2, 1.7, 1.75], foot = elevAt(x, y) * ZG, s = girth(key, x, y);
   place(BIOME_GROUND[biome(x, y)], x, y, -1, foot, .6);
   if (m.n >= m.cap) return;
   M4.compose(V3.set(x + .14 * (hashc(x, y, 63) - .5), (top - .2) / 2, y + .14 * (hashc(x, y, 64) - .5)), QY.setFromAxisAngle(UP, hashc(x, y, 65) * 6.28), SC.set(s, top + .2, s));

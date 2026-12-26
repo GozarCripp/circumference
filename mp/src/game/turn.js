@@ -18,6 +18,7 @@ import {
 } from '../world/world.js';
 import { enterPyr, dungeonStep } from '../world/dungeon.js';
 import { rushPhase } from './rush.js';
+import { mayClimb, hold } from './climb.js';
 import { spawnAround, maybeSpawnShark, monAct, AI_RANGE, shown, resetRares } from './monsters.js';
 import { attack, inRange, hurt, die, theName } from './combat.js';
 import { pickup, pieces } from './loot.js';
@@ -91,7 +92,7 @@ export function step(dx, dy) {
   if (m) { attack(m); return true; }
   const npc = npcAt(nx, ny);
   if (npc) { emit('hail', { npc }); return false; }
-  if (blocks(nx, ny)) return false;
+  if (blocks(nx, ny) && !mayClimb(nx, ny)) return false;
 
   const from = { x: P.x, y: P.y }, wasDeep = isDeep(P.x, P.y);
   P.x = nx; P.y = ny; P.steps++;
@@ -148,7 +149,7 @@ export function strike(m, a, code = 0) {
   const t = T(), now = ms();
   if (!validCode(code)) return false;
   pose(t, a, 's', code);
-  if (G.over || !m || !G.mons.includes(m) || !inRange(m) || now - (t.strikeT || -1e9) < minGap(G.P.wep, code)) return false;
+  if (G.over || hold() || !m || !G.mons.includes(m) || !inRange(m) || now - (t.strikeT || -1e9) < minGap(G.P.wep, code)) return false;
   t.strikeT = now; stopAuto(); t.mv = moveFor(G.P.wep, code);
   try { attack(m); } finally { t.mv = null; }
   return true;
@@ -156,7 +157,7 @@ export function strike(m, a, code = 0) {
 /** Dodge roll: nothing physical lands for dur ms (a little longer for heroes on another device, to cover the trip). */
 export function roll(dur, a) {
   const t = T(), now = ms();
-  if (G.over || now - (t.rollT || -1e9) < SOULS.rollGap) return false;
+  if (G.over || hold() || now - (t.rollT || -1e9) < SOULS.rollGap) return false;
   t.rollT = now; pose(t, a, 'r'); stopAuto();
   t.iUntil = now + Math.min(SOULS.iframes, Math.max(0, +dur || 0)) + (t.local ? 0 : 100);
   return true;
@@ -218,7 +219,7 @@ export function worldTick() {
 function retaliate(t) {
   const m = t.lastHit;
   t.lastHit = null;
-  if (!m || G.over || (G.P.buffs && G.P.buffs.feign > 0) || !G.mons.includes(m) || !(m.hp > 0) || !inRange(m)) return;
+  if (!m || G.over || hold() || (G.P.buffs && G.P.buffs.feign > 0) || !G.mons.includes(m) || !(m.hp > 0) || !inRange(m)) return;
   attack(m); endTurn();
 }
 
@@ -441,6 +442,7 @@ export function workHint(t) {
   const k = t && t.key;
   return k === 'tree' || k === 'dtree' ? 'A big enough axe would fix that.'
     : k === 'cactus' ? 'An axe would handle it. Hugging will not.'
+      : (k === 'crag' || k === 'basalt') && !G.dg ? 'Walk into it and keep walking, and you will climb it. Coming down is quicker.'
       : k === 'rock' || k === 'srock' ? 'A pickaxe would fix that. Eventually.'
         : k === 'crag' ? 'The bones of the ridge. No pickaxe has moved it. Hands and feet might get over it.'
         : k === 'basalt' ? 'Burnt rock, harder than any pickaxe. It will take a climber, though it will not enjoy one.'

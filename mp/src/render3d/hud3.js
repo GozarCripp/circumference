@@ -21,6 +21,7 @@ html.view3d #hud .hd-map canvas{transform:none}
 html.phone3d #log{pointer-events:none;left:calc(10px + var(--safe-l,0px));right:auto;top:158px;bottom:auto!important;width:min(420px,46vw)}
 html.phone3d #log button,html.phone3d #log .open{pointer-events:auto}
 .s3-btn:active{filter:brightness(1.25)}
+#s3-pads.climb .s3-btn:not(.roll){opacity:.3}
 /* sideways phone: thumbs own the two bottom corners, the menu sits between them, bars and map keep the top */
 @media (max-height:500px){
 html.phone3d #hotbar{left:50%;right:auto;width:300px;transform:translateX(-50%)}
@@ -52,7 +53,7 @@ export function initHud3(control) {
   pad = el('div', 's3-stick'); knob = document.createElement('b'); pad.appendChild(knob);
   pads = el('div', 's3-pads');
   for (const [what, txt, x, y, d] of BTN) {
-    const b = document.createElement('button'); b.className = 's3-btn'; b.textContent = txt; b.style.cssText = `left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px`; pads.appendChild(b);
+    const b = document.createElement('button'); b.className = 's3-btn ' + what; b.textContent = txt; b.style.cssText = `left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px`; pads.appendChild(b);
     let at = null;
     b.addEventListener('pointerdown', e => { e.preventDefault(); at = [e.clientX, e.clientY]; try { b.setPointerCapture(e.pointerId); } catch (_) { /* synthetic */ } if (what === 'attack') ctl.c.hold = true; ctl.press(what); });
     b.addEventListener('pointermove', e => { if (!at) return; ctl.look(e.clientX - at[0], e.clientY - at[1], LOOK); at = [e.clientX, e.clientY]; });      // a thumb that slides off a button still looks around
@@ -94,7 +95,8 @@ export function updateHud3(c, now) {
   if (arrow) arrow.style.transform = `rotate(${(-c.yaw * 180 / Math.PI).toFixed(1)}deg)`;
   if (now - lastUse < 150) return;
   lastUse = now;
-  const p = ctl.prompt(); if (use.dataset.p === p) return;
+  if (pads && pads.classList.contains('climb') !== !!c.cl) { pads.classList.toggle('climb', !!c.cl); pads.querySelector('.roll').textContent = c.cl ? 'Let go' : 'Roll'; }
+  const p = phone ? ctl.prompt().replace(' · Roll lets go', '') : ctl.prompt(); if (use.dataset.p === p) return;
   use.dataset.p = p; use.textContent = '';
   if (p) { if (p.startsWith('Talk')) { const b = document.createElement('b'); b.textContent = phone ? 'Use' : 'F'; use.appendChild(b); } use.append(p); }
 }

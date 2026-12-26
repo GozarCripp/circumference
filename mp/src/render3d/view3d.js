@@ -11,13 +11,13 @@ import { drawFx, shake, flashOf, setFx3d } from '../render/fx.js';
 import { itemShine } from '../render/ambience.js';
 import { shown } from '../game/monsters.js';
 import { con, theName } from '../game/combat.js';
-import { isVis, isDeep, biome } from '../world/world.js';
+import { isVis, isDeep, biome, climbable } from '../world/world.js';
 import { WS } from '../core/config.js';
 import { panelOpen } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
-import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
+import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
@@ -30,6 +30,7 @@ import { initLights, updateLights } from './lights3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
 export { touchStick, padsAt, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
+import { climbMove, climbAt } from './climb3d.js';
 import * as control from './control.js';
 
 const { c } = control;
@@ -401,16 +402,18 @@ function creatures(now, dt) {
 const layer = h => (h.seat && h.seat.dg ? h.seat.dg.k + '#' + h.seat.fi : 'ow');
 function heroes(now, dt) {
   const hz = standY(Math.round(c.x), Math.round(c.y)), swim = isDeep(Math.round(c.x), Math.round(c.y));
-  camZ += ((swim ? -.45 : hz) - camZ) * (1 - Math.exp(-dt / 65));
+  if (c.cl) camZ += (c.cl.z - camZ) * (1 - Math.exp(-dt / 25)); else camZ += ((swim ? -.45 : hz) - camZ) * (1 - Math.exp(-dt / 65));
   const frozen = performance.now() < c.stop ? 0 : dt;
   me.root.visible = camD > .75;
-  me.update(G.P, { x: c.x, y: c.y, z: camZ, face: c.face, speed: c.moving, act: c.act, swim, dead: !!G.over, hurt: Math.max(0, 1 - (performance.now() - hurtT) / 260) }, frozen);
+  me.update(G.P, { x: c.x, y: c.y, z: camZ, face: c.face, speed: c.moving, act: c.act, swim, cl: c.cl && c.cl.at, grab: c.grab, dead: !!G.over, hurt: Math.max(0, 1 - (performance.now() - hurtT) / 260) }, frozen);
   const seen = new Set(), key = G.dg ? G.dg.k + '#' + G.dg.i : 'ow';
   if (G.players && G.players.size > 1) for (const h of G.players.values()) {
     if (h === G.P || !h.seat || layer(h) !== key || !near(h, 32)) continue;
     seen.add(h);
     let o = others.get(h); if (!o) others.set(h, o = { fig: makeHero(scene), x: h.x, y: h.y, z: 0, face: 0, r: 0, s: 0, act: null });
-    const p = h.seat.pose || { a: 0, r: 0, s: 0 }, d = Math.hypot(h.x - o.x, h.y - o.y);
+    const p = h.seat.pose || { a: 0, r: 0, s: 0 };
+    if (climber(h, o, dt)) continue;
+    const d = Math.hypot(h.x - o.x, h.y - o.y);
     if (d > 4) { o.x = h.x; o.y = h.y; }
     const k = Math.min(1, Math.max(3.5, d * 4.5) * dt / 1000 / (d || 1)), mx = (h.x - o.x) * k, my = (h.y - o.y) * k; o.x += mx; o.y += my;
     if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, big: mv.big, full: p.m === 11 }; }
@@ -422,22 +425,41 @@ function heroes(now, dt) {
   for (const [h, o] of others) if (!seen.has(h)) { o.fig.dispose(); others.delete(h); }
 }
 
+/** Another hero on the rock: they climb the way you do. True while that is all there is to draw of them. */
+function climber(h, o, dt) {
+  const was = o.tx !== undefined && climbable(o.tx, o.ty), on = climbable(h.x, h.y), one = Math.max(Math.abs(h.x - o.tx), Math.abs(h.y - o.ty)) === 1;
+  if (h.x !== o.tx || h.y !== o.ty) { o.mv = (was || on) && one && Math.hypot(h.x - o.x, h.y - o.y) < 1.8 ? climbMove(o.x, o.y, o.z, h.x, h.y, standY, sideOf) : null; o.tx = h.x; o.ty = h.y; }
+  if (o.mv && (o.mv.t += dt) > o.mv.dur) o.mv = null;
+  if (!o.mv && !(on && Math.hypot(h.x - o.x, h.y - o.y) < .6)) return false;
+  const at = o.mv ? climbAt(o.mv) : { x: o.x, y: o.y, z: standY(h.x, h.y), k: 'rest', ph: 0, face: o.face };
+  o.x = at.x; o.y = at.y; o.z = at.z; o.face = at.face; o.act = null;
+  o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: 0, act: null, swim: false, cl: at, dead: h.seat.over || h.seat.collapsed, hurt: 0 }, dt);
+  return true;
+}
+
 // ---- camera: follows with a little lag, pulls in when something solid is in the way -------------------------------------
-let duel = 0;
+let duel = 0, tilt = 0, orbit = 0;
+const WALL_VIEW = 1.35;                                        // on a cliff: how far round the camera may go before the rock is in the way
 function cam(dt) {
+  // climbing it looks down over the hero's head; and facing out from a cliff it swings round to the side, not into the rock
+  const at = c.cl && c.cl.at, up = at && at.wall && c.cl.mv && Math.abs(c.cl.mv.bz - c.cl.mv.z) > 1.2, r = up ? Math.atan2(Math.sin(c.yaw - c.face), Math.cos(c.yaw - c.face)) : 0, sg = Math.abs(orbit) > .05 ? -Math.sign(orbit) : Math.sign(r) || 1;
+  tilt += ((up ? .3 : c.cl ? .15 : 0) - tilt) * (1 - Math.exp(-dt / 300));
+  orbit += ((Math.abs(r) > WALL_VIEW ? sg * WALL_VIEW - (r * sg < 0 ? r + sg * 2 * Math.PI : r) : 0) - orbit) * (1 - Math.exp(-dt / 240));
+  const yaw = c.yaw + orbit, pitch = Math.max(-1.25, c.pitch - tilt);
   const k = 1 - Math.exp(-dt / 70);
   if (Math.hypot(c.x - pivot.x, c.y - pivot.y) > 5) { pivot.x = c.x; pivot.y = c.y; }
   pivot.x += (c.x - pivot.x) * k; pivot.y += (c.y - pivot.y) * k;
   // close to a locked enemy the camera swings wider and higher, so the hero does not stand in front of it
   duel += ((c.lock && Math.hypot(c.lock.x - c.x, c.lock.y - c.y) < 4 ? 1 : 0) - duel) * (1 - Math.exp(-dt / 220));
-  const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), far = BACK * (1 - c.zoom * .13) + .35 * duel, side = (SHOULDER + .15 * duel) * c.side * Math.min(1, far / BACK);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), far = BACK * (1 - c.zoom * .13) + .35 * duel, side = (SHOULDER + .15 * duel) * c.side * Math.min(1, far / BACK);
   const h = camZ + HEAD + .12 + .2 * duel, bx = sy * cp, by = cy * cp, bz = -sp;           // backwards from the view direction
   let free = far;
-  for (let d = .2; d <= far; d += .12) { const f = d / far, x = pivot.x + bx * d + cy * side * f, y = pivot.y + by * d - sy * side * f; if (coverAt(x, y) > h + bz * d - .12) { free = Math.max(.35, d - .25); break; } }
+  for (let d = .2; d <= far; d += .12) { const f = d / far, x = pivot.x + bx * d + cy * side * f, y = pivot.y + by * d - sy * side * f; if (coverAt(x, y) > h + bz * d - .12) { free = Math.max(.08, d - .25); break; } }
+  if (c.cl && free < camD) camD = free;                        // never inside the rock, not even for a frame
   camD += (free - camD) * (free < camD ? 1 - Math.exp(-dt / 35) : 1 - Math.exp(-dt / 260));
   const f = camD / far, s = shake() || {}, sx = (s.x || 0) * .004, kick = Math.max(0, 1 - (performance.now() - kickT) / 170) ** 2;
   camera.position.set(pivot.x + bx * camD + cy * (side * f + sx), h + bz * camD + (s.y || 0) * .004, pivot.y + by * camD - sy * (side * f + sx));
-  camera.rotation.set(c.pitch + .02 * kick, c.yaw, .012 * kick * c.side);
+  camera.rotation.set(pitch + .02 * kick, yaw, .012 * kick * c.side);
   const fov = FOV + (c.sprinting ? 6 : 0) - 3 * kick + (camera.aspect < 1 ? 12 : 0); if (Math.abs(fov - camera.fov) > .02) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt / 120)); camera.updateProjectionMatrix(); }
 }
 
