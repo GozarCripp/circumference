@@ -8,7 +8,8 @@ import * as clock from '../core/clock.js';
 import { on, emit } from '../core/bus.js';
 import { run, isRemote } from '../game/verbs.js';
 import { workInfo } from '../game/turn.js';
-import { inRange } from '../game/combat.js';
+import { inRange, tagsOf } from '../game/combat.js';
+import { prey, wound } from './life3d.js';
 import { shown } from '../game/monsters.js';
 import { isKnown, potCount } from '../game/potions.js';
 import { blocks, isDeep, monAt, npcAt, terr } from '../world/world.js';
@@ -84,6 +85,7 @@ export function key(k, down, e) {
 }
 export function releaseAll() { held.clear(); c.hold = false; stick.x = stick.y = 0; sprintKey = false; pad.sprint = false; }
 export function setStick(x, y) { if ((x || y) && !stick.x && !stick.y) { wake(); popup.closePop(); if (G.auto) run('stop'); } stick.x = x; stick.y = y; }
+export const setSprint = on => { sprintKey = on; };
 function wake() { if (clock.isPaused() && !panelOpen()) { clock.setPaused(false); emit('pause', { paused: false }); } }
 
 export function press(what) {
@@ -150,10 +152,12 @@ function begin(what, w) {
   c.combo = now() - c.comboT < COMBO_MS ? (c.combo + 1) % movesOf(G.P.wep).chain.length : 0;
   const mv = moveFor(G.P.wep, c.combo);
   c.act = { k: 'swing', t: 0, dur: work ? 480 : mv.ms, at: work ? 230 : mv.hit * mv.ms, m, done: false, work: work ? [tx, ty] : null, style: work ? 'chop' : mv.style, code: c.combo, step: work ? 0 : mv.step, ch: 0, big: mv.big };
-  if (m) c.face = angle(m.x - c.x, m.y - c.y);
+  const z = !m && !work && prey(reach(), w ? c.face : c.yaw);
+  if (m || z) c.face = angle((m || z).x - c.x, (m || z).y - c.y);
   spend(movesOf(G.P.wep).stam);
   emit('swing', { heavy: mv.big, ms: mv.ms });
 }
+const reach = () => { const t = tagsOf(G.P.wep); return t.includes('ranged') ? 6 : t.includes('reach') ? 2.4 : 1.7; };
 /** Who a swing is meant for: the locked monster, else the best one in reach in front of the hero. */
 function target(w) {
   if (c.lock && inRange(c.lock)) return c.lock;
@@ -253,6 +257,7 @@ export function update(dt, t) {
       if (!a.work && !(a.m && G.mons.includes(a.m) && inRange(a.m))) a.m = target(w);
       if (a.m) { c.face = angle(a.m.x - c.x, a.m.y - c.y); run('strike', a.m, c.face, a.code); }
       else if (a.work) run('auto', { kind: 'work', x: a.work[0], y: a.work[1] });
+      else { const z = prey(reach() + .2, c.face); if (z) { wound(z, a.big ? 3 : 1); c.stop = t + 55; } }          // nobody in reach but the wildlife
     }
     if (a.t >= a.dur) c.act = null;
   }

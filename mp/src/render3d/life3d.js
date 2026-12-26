@@ -1,4 +1,4 @@
-// render3d/life3d.js — the wildlife. Scenery only: it never touches the game state and every player sees their own.
+// render3d/life3d.js — the wildlife. It never touches the game state and every player sees their own; you can hunt it.
 // Each animal follows a small routine: graze, sleep out its off hours, bolt from people and hunters; hunters stalk, sprint,
 // tire, eat and rest. Herds keep together (cohesion) and birds fly as a flock (separation, alignment, cohesion).
 import * as THREE from '../../../vendor/three.module.min.js';
@@ -7,6 +7,8 @@ import { blocks, terr, biome } from '../world/world.js';
 import { patch } from './mats.js';
 import { standY } from './world3d.js';
 import { c as hero } from './control.js';
+import { splash } from './gore.js';
+import { play } from '../audio/sfx.js';
 
 const S = (o) => ({ sz: 1, spd: 3.6, gait: 'run', herd: 1, ear: 0, tail: .5, legs: 1, ...o });
 const KIND = {
@@ -27,11 +29,17 @@ const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), V = new THREE.Vector3()
 export const zooList = () => zoo;
 export const setLife = k => { amount = k; };
 
+/** A block with its edges rounded off: limbs and bodies, not bricks. */
+function soft() {
+  const g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), p = g.attributes.position, nor = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); Z.copy(V).normalize(); nor.setXYZ(i, Z.x, Z.y, Z.z); V.lerp(Z.multiplyScalar(.62), .7); p.setXYZ(i, V.x, V.y, V.z); }
+  return g;
+}
 export function initLife3d(scene) {
-  mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), patch(new THREE.MeshLambertMaterial()), CAP);
+  mesh = new THREE.InstancedMesh(soft(), patch(new THREE.MeshLambertMaterial()), CAP);
   mesh.setColorAt(0, C.set('#fff')); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
 }
-const at = (x, y, z, yaw, pitch, s) => root.compose(V.set(x, z, y), Q.setFromEuler(E.set(pitch, yaw, 0)), Z.setScalar(s));
+const at = (x, y, z, yaw, pitch, s, roll = 0) => root.compose(V.set(x, z, y), Q.setFromEuler(E.set(pitch, yaw, roll)), Z.setScalar(s));
 /** One block in the animal's own space: centre, size, colour, optional swing about x. */
 function part(px, py, pz, w, h, d, col, rx = 0) {
   if (n >= CAP) return;
@@ -48,19 +56,36 @@ function spawn(night) {
   const herd = Math.random();
   for (let i = 0; i < k.herd && zoo.length < TARGET + 3; i++) {
     const hx = x + (i ? Math.round(rnd(-2, 2)) : 0), hy = y + (i ? Math.round(rnd(-2, 2)) : 0);
-    if (open(hx, hy)) zoo.push({ id, k, x: hx, y: hy, z: standY(hx, hy), a: rnd(0, 6.28), v: 0, st: 'graze', t: rnd(0, 3), herd, hunger: rnd(0, 1), wind: 1, ph: rnd(0, 9), sz: k.sz * rnd(.85, 1.1), hx, hy, tgt: null });
+    if (open(hx, hy)) zoo.push({ id, k, x: hx, y: hy, z: standY(hx, hy), a: i ? zoo[zoo.length - 1].a : rnd(0, 6.28), h: 0, v: 0, age: 0, hurt: 0, hp: k.sz < .6 ? 1 : k.sz < 1 ? 2 : 3, st: 'graze', t: rnd(0, 3), herd, hunger: rnd(0, 1), wind: 1, ph: rnd(0, 9), sz: k.sz * rnd(.85, 1.1), hx, hy, tgt: null });
   }
 }
 
+/** The animal a swing would land on: within r of the hero, roughly the way they face. */
+export function prey(r, dir) {
+  let b = null, bd = r;
+  for (const z of zoo) { if (z.st === 'dead') continue; const dx = z.x - hero.x, dy = z.y - hero.y, d = Math.hypot(dx, dy); if (d < bd && (d < .8 || Math.abs(wrap(Math.atan2(-dx, -dy) - dir)) < 1.1)) { bd = d; b = z; } }
+  return b;
+}
+export function wound(z, dmg) {
+  const dx = z.x - hero.x, dy = z.y - hero.y, L = Math.hypot(dx, dy) || 1;
+  z.hp -= dmg; z.hurt = 1; z.h = Math.atan2(-dx, -dy); z.st = 'flee'; z.t = 3; alarm = 1;
+  splash(z.x, z.y, z.z + .35 * z.sz, dx / L, dy / L, z.hp > 0 ? 14 : 34, .8);
+  if (z.hp <= 0) { z.st = 'dead'; z.t = 14; z.v = 0; }
+  play(z.hp > 0 ? 'hit' : 'kill');
+}
+const clear = (x, y) => open(Math.round(x), Math.round(y));
+
 function think(z, dt, night) {
+  z.age += dt; z.hurt = Math.max(0, z.hurt - dt * 3);
+  if (z.st === 'dead') { z.t -= dt; return; }
   z.t -= dt;
   const k = z.k, dh = Math.hypot(hero.x - z.x, hero.y - z.y), sleepy = k.night ? !night : night;
-  const scare = hero.sprinting || (hero.act && hero.act.k !== 'cast') ? 6.5 : hero.moving > .5 ? 4 : 2;
+  const scare = hero.sprinting || (hero.act && hero.act.k !== 'cast') ? 5 : hero.moving > .5 ? 4 : 2;
   let from = null, near = 1e9;
   if (dh < (k.hunt ? scare * .6 : z.st === 'sleep' ? scare * .55 : scare)) { from = hero; near = dh; }
-  if (!k.hunt) for (const o of zoo) if (o.k.hunt && o.st !== 'sleep' && o.st !== 'eat') { const d = Math.hypot(o.x - z.x, o.y - z.y); if (d < (o.st === 'stalk' ? 3 : 6) && d < near) { from = o; near = d; } }
-  if (!from && !k.hunt) { const mate = zoo.find(o => o !== z && o.herd === z.herd && o.st === 'flee' && o.t > .8); if (mate) { z.st = 'flee'; z.t = 1; z.a = mate.a + rnd(-.3, .3); } }   // one bolts, the herd bolts
-  if (from) { z.st = 'flee'; z.t = rnd(1.4, 2.4); z.tgt = null; const away = Math.atan2(-(z.x - from.x), -(z.y - from.y)); z.a += wrap(away + Math.sin(z.ph + z.t * 5) * .5 - z.a) * .3; if (from === hero) alarm = 1; }
+  if (!k.hunt) for (const o of zoo) if (o.k.hunt && !/sleep|eat|dead/.test(o.st)) { const d = Math.hypot(o.x - z.x, o.y - z.y); if (d < (o.st === 'stalk' ? 3 : 6) && d < near) { from = o; near = d; } }
+  if (!from && !k.hunt) { const mate = zoo.find(o => o !== z && o.herd === z.herd && o.st === 'flee' && o.t > .8); if (mate) { z.st = 'flee'; z.t = 1; z.h = mate.h + rnd(-.3, .3); } }   // one bolts, the herd bolts
+  if (from) { if (z.st !== 'flee') z.t = rnd(1.4, 2.4); z.st = 'flee'; z.t = Math.max(z.t, .6); z.tgt = null; const away = Math.atan2(-(z.x - from.x), -(z.y - from.y)); z.h = away + Math.sin(z.age * 2 + z.hunger * 6) * .35; if (from === hero) alarm = 1; }
   let want = 0;
   switch (z.st) {
     case 'flee': want = k.spd; if (z.t <= 0) { z.st = 'graze'; z.t = 1; } break;
@@ -68,7 +93,7 @@ function think(z, dt, night) {
     case 'stalk': case 'chase': {
       const p = z.tgt; if (!p || !zoo.includes(p)) { z.st = 'graze'; break; }
       const d = Math.hypot(p.x - z.x, p.y - z.y);
-      z.a += wrap(Math.atan2(-(p.x - z.x), -(p.y - z.y)) - z.a) * .16;
+      z.h = Math.atan2(-(p.x - z.x), -(p.y - z.y));
       if (z.st === 'stalk') { want = 1.1; if (d < 4.5) { z.st = 'chase'; z.wind = 1; } }
       else { want = k.spd; z.wind -= dt / 5; if (d < .65) { zoo.splice(zoo.indexOf(p), 1); z.st = 'eat'; z.t = 6; z.hunger = 0; } else if (z.wind <= 0) { z.st = 'graze'; z.t = 5; z.hunger = .3; } }
       break;
@@ -77,27 +102,30 @@ function think(z, dt, night) {
     case 'walk': want = k.gait === 'hop' ? 1.6 : 1; if (z.t <= 0) { z.st = 'graze'; z.t = rnd(1.5, 5); } break;
     default:
       if (sleepy && Math.random() < dt * .25) { z.st = 'sleep'; break; }
-      if (k.hunt && (z.hunger += dt / 45) > 1) { let b = null, bd = 14; for (const o of zoo) if (!o.k.hunt) { const d = Math.hypot(o.x - z.x, o.y - z.y); if (d < bd) { bd = d; b = o; } } if (b) { z.tgt = b; z.st = 'stalk'; break; } }
+      if (k.hunt && (z.hunger += dt / 45) > 1) { let b = null, bd = 14; for (const o of zoo) if (!o.k.hunt && o.st !== 'dead') { const d = Math.hypot(o.x - z.x, o.y - z.y); if (d < bd) { bd = d; b = o; } } if (b) { z.tgt = b; z.st = 'stalk'; break; } }
       if (z.t <= 0) {                                              // wander, but drift back to the herd
-        const mates = zoo.filter(o => o !== z && o.herd === z.herd); let gx = z.hx, gy = z.hy;
+        const mates = zoo.filter(o => o !== z && o.herd === z.herd && o.st !== 'dead'); let gx = z.hx, gy = z.hy;
         if (mates.length) { gx = mates.reduce((s, o) => s + o.x, 0) / mates.length; gy = mates.reduce((s, o) => s + o.y, 0) / mates.length; }
-        z.a = Math.hypot(gx - z.x, gy - z.y) > 3 ? Math.atan2(-(gx - z.x), -(gy - z.y)) + rnd(-.4, .4) : rnd(0, 6.28);
+        z.h = Math.hypot(gx - z.x, gy - z.y) > 3 ? Math.atan2(-(gx - z.x), -(gy - z.y)) + rnd(-.4, .4) : rnd(0, 6.28);
         z.st = 'walk'; z.t = rnd(.8, 2.2);
       }
   }
-  z.v += (want - z.v) * Math.min(1, dt * 6);
+  z.v += (want - z.v) * (1 - Math.exp(-dt * 5));
   if (z.v > .05) {
-    const hop = k.gait === 'hop' ? .4 + .9 * Math.abs(Math.sin(z.ph)) : 1, nx = z.x - Math.sin(z.a) * z.v * hop * dt, ny = z.y - Math.cos(z.a) * z.v * hop * dt;
-    if (open(Math.round(nx), Math.round(ny))) { z.x = nx; z.y = ny; } else { z.a += rnd(1, 2); if (z.st === 'walk') z.t = 0; }
+    // look ahead and turn toward the nearest clear heading, instead of bouncing off things
+    for (const o of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) { const q = z.h + o; if (clear(z.x - Math.sin(q) * .9, z.y - Math.cos(q) * .9)) { z.h = q; break; } }
+    const turn = wrap(z.h - z.a), most = (3 + z.v * 1.6) * dt; z.a = wrap(z.a + Math.max(-most, Math.min(most, turn * (1 - Math.exp(-dt * 9)))));
+    const hop = k.gait === 'hop' ? .4 + .9 * Math.abs(Math.sin(z.ph)) : 1, st = z.v * hop * dt * (1 - Math.min(.7, Math.abs(turn) * .35)), nx = z.x - Math.sin(z.a) * st, ny = z.y - Math.cos(z.a) * st;
+    if (clear(nx, z.y)) z.x = nx; if (clear(z.x, ny)) z.y = ny;
     z.ph += dt * (4 + z.v * 3.2) / Math.sqrt(k.sz);
   }
-  z.z += (standY(Math.round(z.x), Math.round(z.y)) - z.z) * Math.min(1, dt * 12);
+  z.z += (standY(Math.round(z.x), Math.round(z.y)) - z.z) * (1 - Math.exp(-dt * 9));
 }
 
 function drawAnimal(z, now) {
-  const k = z.k, asleep = z.st === 'sleep', eat = z.st === 'eat' || (z.st === 'graze' && Math.sin(now / 900 + z.sz * 40) > -.2), run = Math.min(1, z.v / 3);
+  const k = z.k, dead = z.st === 'dead', asleep = z.st === 'sleep', eat = !dead && (z.st === 'eat' || (z.st === 'graze' && Math.sin(now / 900 + z.sz * 40) > -.2)), run = Math.min(1, z.v / 3);
   const hop = k.gait === 'hop' && z.v > .1 ? Math.abs(Math.sin(z.ph)) * .5 : 0, leg = k.flat ? .08 : asleep ? .04 : .3, bh = k.flat ? .15 : .28, y = leg + bh / 2 + hop + (run && k.gait === 'run' ? Math.abs(Math.sin(z.ph)) * .06 : 0) + (asleep ? Math.sin(now / 700) * .01 : 0);
-  at(z.x, z.y, z.z, z.a, k.gait === 'hop' && z.v > .1 ? Math.cos(z.ph) * .25 : 0, z.sz * .92);
+  at(z.x, z.y, z.z + (dead ? .13 * z.sz : 0), z.a, k.gait === 'hop' && z.v > .1 ? Math.cos(z.ph) * .25 : 0, z.sz * .92 * Math.min(1, z.age * 2.5) * (dead ? Math.min(1, z.t) : 1) * (1 + .12 * z.hurt), dead ? 1.45 * Math.min(1, (14 - z.t) * 4) : 0);
   part(0, y, 0, .26, bh, .56, k.col); part(0, y - bh * .32, 0, .22, bh * .4, .5, k.belly);
   const hy = asleep ? y - .05 : eat && !k.flat ? y - .08 : k.flat ? y : y + .2, hz = -.36;
   part(0, hy, hz, .2, .19, k.flat ? .3 : .22, k.col); part(0, hy - .03, hz - (k.flat ? .2 : .14), .12, .1, .1, k.belly);
@@ -145,11 +173,11 @@ function leap(dt) {
 
 export function updateLife(dtMs, now, night) {
   if (!mesh) return;
-  const dt = Math.min(.05, dtMs / 1000), key = G.dg ? G.dg.k + G.dg.i : 'ow';
+  const dt = Math.min(.06, dtMs / 1000), key = G.dg ? G.dg.k + G.dg.i : 'ow';
   if (key !== layer) { layer = key; zoo = []; birds = []; flies = []; fish = null; }
   n = 0; alarm = Math.max(0, alarm - dt);
   if (!G.dg && zoo.length < TARGET * amount && now > nextSpawn) { nextSpawn = now + 250; spawn(night); }
-  zoo = zoo.filter(z => Math.hypot(z.x - hero.x, z.y - hero.y) < FAR);
+  zoo = zoo.filter(z => (z.st !== 'dead' || z.t > 0) && Math.hypot(z.x - hero.x, z.y - hero.y) < FAR);
   for (const z of [...zoo]) { if (!zoo.includes(z)) continue; think(z, dt, night); drawAnimal(z, now); }
   flock(dt, night, now); flutter(dt, night, now); if (!G.dg) leap(dt);
   mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;

@@ -15,7 +15,7 @@ const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind; varying ve
 export const ENV = `uniform vec3 uSun, uSunCol, uSky, uZen;
 vec3 env(vec3 r){ return mix(uSky, uZen, smoothstep(0., .7, r.y)) + uSunCol * (pow(max(dot(r, uSun), 0.), 90.) * 3. + pow(max(dot(r, uSun), 0.), 9.) * .18); }
 `;
-const FRAG = ENV + `uniform float uTime, uMist, uSee; varying vec3 vW;
+const FRAG = ENV + `uniform float uTime, uMist, uSee; uniform vec2 uHero; varying vec3 vW;
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 289.);
   #define H2(q) fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5)
   return mix(mix(H2(i), H2(i + vec2(1., 0.)), f.x), mix(H2(i + vec2(0., 1.)), H2(i + vec2(1., 1.)), f.x), f.y); }
@@ -92,7 +92,7 @@ if (uFine < .5) {                                                               
       s[i] = texture(uTex, vec3(vW.xz * .5, l)); w[i] = m.g; vec2 q = mix(1. - f, f, o); k[i] = q.x * q.y; k[i] = k[i] > .001 ? k[i] + s[i].a * .38 : 0.; top = max(top, k[i]); }
     vec4 c = vec4(0.); float sum = 0.; for (int i = 0; i < 4; i++) { float q = max(0., k[i] - top + .16); c += s[i] * q; wet += w[i] * q; sum += q; }
     c /= sum; wet /= sum; lh = c.a; diffuseColor.rgb *= c.rgb * (.86 + .28 * grain);
-    wet *= smoothstep(.5, .64, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
+    wet *= smoothstep(.56, .7, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
     if (vW.y < -.13) diffuseColor.rgb *= 1. + 1.5 * caustic(vW.xz) * uSunCol;                                 // light nets on a river bed
   } else { vec4 c = texture(uTex, vec3((abs(nw.x) > .5 ? vW.zy : vW.xy) * .5, 1.)); lh = c.a; diffuseColor.rgb *= c.rgb * .8; }
 #else
@@ -110,12 +110,18 @@ const LANDN = `#include <normal_fragment_maps>
 if (uFine > .5) normal = bump(normal, -vViewPosition, lh * .05 * smoothstep(16., 5., vViewPosition.z) * (1. - wet * .8));`;
 const LANDO = `
 if (wet > .01) { vec3 V = normalize(cameraPosition - vW), N = nw.y > .5 ? normalize(vec3(n2(vW.xz * 6. + uTime * .3) * .05 - .025, 1., .02 * sin(uTime + vW.x * 5.))) : normalize(nw + (lh - .5) * .3); float f = .04 + .96 * pow(1. - max(dot(N, V), 0.), 5.);
-  outgoingLight = mix(outgoingLight * (1. - .5 * wet), env(reflect(-V, N)), wet * clamp(f + .1, 0., .85)); }`;
+  outgoingLight = mix(outgoingLight * (1. - .5 * wet), env(reflect(-V, N)), wet * clamp(f + .04, 0., .45)); }`;
 // see-through: anything nearer the camera than the hero dissolves in a checker of holes (screen-door dithering)
 const SEE = `
 { vec2 g = mod(floor(gl_FragCoord.xy), 4.); float hole = fract((g.x * 5. + g.y * 7. + mod(g.x * g.y, 3.) * 3.) / 16.);
-  if (smoothstep(uSee - .2, uSee + .5, length(vW - cameraPosition)) < hole + .02) discard; }
+  // only what stands between the camera and the hero dissolves, or what the camera is about to poke through
+  vec2 A = cameraPosition.xz, B = uHero - A; float t = clamp(dot(vW.xz - A, B) / max(dot(B, B), .01), 0., 1.), side = length(vW.xz - A - B * t), d = length(vW - cameraPosition);
+  float keep = max(smoothstep(.5, .95, side), smoothstep(uSee - .5, uSee - .1, d)) * smoothstep(.5, 1., d);
+  if (keep < hole + .02) discard; }
 #include <map_fragment>`;
+// models with painted colours: a little wear, and anything painted brighter than white glows
+const GRAIN = `
+diffuseColor.rgb *= .72 + .26 * n2(vW.xz * 7. + vW.y * 5.) + .24 * n2(vec2(vW.x + vW.z, vW.y) * 34.);`;
 const FOG = `
 #ifdef USE_FOG
   float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
@@ -130,8 +136,8 @@ export function patch(mat, opts = {}) {
     Object.assign(s.uniforms, U, opts.land ? { LAYER: { value: opts.layer }, MOSSK: { value: opts.moss } } : {});
     s.vertexShader = VERT + (opts.land ? LANDV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT + (opts.land ? '\nvNw = normal;' : ''));
     s.fragmentShader = FRAG + (opts.land ? LANDF : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
-      .replace('#include <map_fragment>', (opts.see ? SEE : '#include <map_fragment>') + (opts.land ? LANDC : '')).replace('#include <normal_fragment_maps>', opts.land ? LANDN : '#include <normal_fragment_maps>')
-      .replace('#include <opaque_fragment>', (opts.water ? WATERF : opts.land ? LANDO : '') + '\n#include <opaque_fragment>').replace('#include <fog_fragment>', FOG);
+      .replace('#include <map_fragment>', (opts.see ? SEE : '#include <map_fragment>') + (opts.grain ? GRAIN : '') + (opts.land ? LANDC : '')).replace('#include <normal_fragment_maps>', opts.land ? LANDN : '#include <normal_fragment_maps>')
+      .replace('#include <opaque_fragment>', (opts.water ? WATERF : opts.land ? LANDO : '') + '\n#include <opaque_fragment>').replace('#include <emissivemap_fragment>', opts.grain ? 'if (vColor.r > 1.4) totalEmissiveRadiance += vColor.rgb;' : '#include <emissivemap_fragment>').replace('#include <fog_fragment>', FOG);
   };
   mat.customProgramCacheKey = () => 'circ' + JSON.stringify({ ...opts, layer: 0, moss: 0 });
   return mat;

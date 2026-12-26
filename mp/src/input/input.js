@@ -84,9 +84,33 @@ export function initInput(canvas) {
 
   const zoom = d => renderer.zoomBy(d);
 
+  // ---- 3D by touch: left thumb moves, right thumb looks; both may be down at once ---------------------------------
+  const thumbs = new Map();                                         // pointerId -> { x, y, lx, ly, t, moved, stick }
+  const free3d = e => renderer.is3d() && e.pointerType !== 'mouse';
+  function thumbDown(e) {
+    if (inputBlocked()) return;
+    const stick = e.clientX < innerWidth * .45 && ![...thumbs.values()].some(q => q.stick);
+    thumbs.set(e.pointerId, { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: now(), moved: false, stick });
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* synthetic */ }
+    if (stick) renderer.touchStick('down', e.clientX, e.clientY); else renderer.padsAt(e.clientX, e.clientY);
+  }
+  function thumbMove(e) {
+    const q = thumbs.get(e.pointerId); if (!q) return;
+    if (!q.moved && Math.hypot(e.clientX - q.x, e.clientY - q.y) > MOVE_SLOP) { q.moved = true; if (!q.stick) renderer.padsDim(true); }
+    if (q.stick) renderer.touchStick('move', e.clientX, e.clientY); else if (q.moved) renderer.panBy(e.clientX - q.lx, e.clientY - q.ly);
+    q.lx = e.clientX; q.ly = e.clientY;
+  }
+  function thumbUp(e) {
+    const q = thumbs.get(e.pointerId); if (!q) return;
+    thumbs.delete(e.pointerId);
+    if (q.stick) renderer.touchStick('up'); else { renderer.padsDim(false); renderer.padsAt(q.lx, q.ly); }
+    if (e.type !== 'pointercancel' && !q.moved && now() - q.t < TAP_MAX_MS) handleTap(e.clientX, e.clientY, now() - q.t >= LONG_MS);
+  }
+
   // ---- pointer events -------------------------------------------------------------------------------------------
   canvas.addEventListener('pointerdown', guard('pointerdown', e => {
     if (renderer.is3d() && e.pointerType === 'mouse') { if (!inputBlocked()) renderer.mouseDown(e); return; }   // 3D: mouse look and combat
+    if (free3d(e)) { thumbDown(e); return; }
     if (e.pointerType === 'mouse' && e.button !== 0) return;       // ignore secondary buttons
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* synthetic or already-gone pointers */ }
@@ -99,6 +123,7 @@ export function initInput(canvas) {
   }));
 
   canvas.addEventListener('pointermove', guard('pointermove', e => {
+    if (thumbs.has(e.pointerId)) { thumbMove(e); return; }
     const p = ptrs.get(e.pointerId);
     if (!p) return;
     p.x = e.clientX; p.y = e.clientY;
@@ -125,6 +150,7 @@ export function initInput(canvas) {
   }));
 
   const release = guard('pointerup', e => {
+    if (thumbs.has(e.pointerId)) { thumbUp(e); return; }
     const wasDown = down && down.id === e.pointerId ? down : null;
     const had = ptrs.delete(e.pointerId);
     try { canvas.releasePointerCapture(e.pointerId); } catch (_) { /* not captured */ }
@@ -148,6 +174,7 @@ export function initInput(canvas) {
   canvas.addEventListener('pointerup', release);
 
   canvas.addEventListener('pointercancel', guard('pointercancel', e => {
+    if (thumbs.has(e.pointerId)) { thumbUp(e); return; }
     try { canvas.releasePointerCapture(e.pointerId); } catch (_) { /* not captured */ }
     resetGesture();
   }));
@@ -175,6 +202,7 @@ export function initInput(canvas) {
     if (!long && renderer.is3d()) {                                 // 3D: a tap on a monster locks on to it
       const m = fightTarget(tile.x, tile.y);
       if (m) { popup.closePop(); renderer.lockOn(m); return; }
+      if (!world.npcAt(tile.x, tile.y) && !G.items.has(WK(tile.x, tile.y)) && !world.terr(tile.x, tile.y).dd) { popup.closePop(); return; }      // bare ground: no card in the way of a fight; hold to inspect
     } else if (!long) {
       const m = fightTarget(tile.x, tile.y);
       if (m) { lastTap = null; popup.closePop(); verbs.run('auto', { kind: 'go', mon: m, hunt: true }); return; }
