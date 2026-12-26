@@ -42,7 +42,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N12. Real fire: coal traps that smoulder, flare and die down, embers and smoke; the same fire on torches, braziers and campfires (live)
 - [x] N13. Animation audit: `docs/audits/2026-12-26-animation.md`, 61 findings
 - [x] N15. All 61 animation items (owner: "swarm all 61"): done, merged and tested together and live on `main` with the owner's OK (2026-12-26)
-- [x] N16. Close the known gaps before the owner play-tests: friends' spells and bottles seen in the air, a friend walking into a dungeon, rain under treetops, a sound for boss roars
+- [x] N16. Close the known gaps before the owner play-tests: friends' spells and bottles seen in the air, a friend walking into a dungeon, rain under treetops, a sound for boss roars. Live on `main`, waiting for the owner's play test
 - [x] N14. Touch buttons, from the owner's red marks: Roll as big as Hit and further left, Use bigger in the gap between them, no Lock button (live)
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
