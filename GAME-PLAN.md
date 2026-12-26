@@ -33,7 +33,7 @@ Then open `http://localhost:8000`. To test multiplayer in one browser, add `?net
 
 ## 2. The original brief (as asked)
 
-> 2.5D should have multiplayer, so we can play with Ken and up to 6 others for an 8-player rampage. All enemies spawn with a multiplier based on the number of players. What server do we need, and can it be free?
+> 2.5D should have multiplayer, so we can play with a friend and up to 6 others for an 8-player rampage. All enemies spawn with a multiplier based on the number of players. What server do we need, and can it be free?
 
 The answer was: **no server, and free.** One player's browser hosts the game, and the others connect peer to peer over WebRTC. They're introduced via free public relays (Trystero over Nostr), and the game is served by GitHub Pages.
 
@@ -197,6 +197,9 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Privacy and co-op**: first names out of the files, `TODO.md` kept off the site, a host only gives way to another host just after opening or waking (`net.js` `mayYield`, tested). App Store on hold; the goal is an app on the owner's iPad (TODO N17 to N19).
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **App Store plan, draft 1** (`docs/APP-STORE-PLAN.md`): a native shell around the game, solo first, no engine change. Co-op safety hole noted (TODO N18).
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **New goal: App Store by 2027-01-03** (owner); a planning council started, nothing built yet (TODO N17).
 - 2026-12-26 · `main` · **Published: the known gaps closed** (owner: "of course send it").
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The known gaps closed** (owner: "Fix up those other unknown gaps"): friends' spells and bottles are seen in the air; a friend walks into and out of dungeons and stairs, or goes in a flash by magic (`view3d.js`: `portal`, `goOut`, `theirMagic`); rain and snow stay out from under treetops but for drips (`weather3d.js`: `leaves`); bosses roar aloud (`audio/ambient.js`: `roar`).
 - 2026-12-26 · `main` · **Published: all 61 animation upgrades** (owner: "Yes publish"). Undo: revert the merge commit on `main`.

@@ -11,7 +11,7 @@
 //   * Everything is deterministic: rng('enemy/' + id) drives proportions; Math.random() is never called.
 //   * Missing archetypes are inferred from the creature's name, unknown ids give a generic outlined blob.
 //   * A fit loop shrinks a creature until it clears the canvas border, so nothing is ever clipped.
-//   * Dave's hand-drawn PNGs replace all of this through assets/manifest.js (no code change).
+//   * the owner's hand-drawn PNGs replace all of this through assets/manifest.js (no code change).
 import { enemyById, ARCHETYPES } from '../data/bestiary.js';
 import { canvas, makeSprite, outline, rect, px, hsl, shade, ramp, mix, rng } from './pixel.js';
 import { BOX } from '../../assets/manifest.js';
