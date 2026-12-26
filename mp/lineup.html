@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Circumference: armour line-up (dev only)</title>
+<link rel="icon" href="data:,">
+<style>html, body { margin: 0; height: 100%; background: #6f86a4; overflow: hidden; } canvas { display: block; } #tip { position: fixed; left: 8px; bottom: 8px; color: #fff; font: 13px sans-serif; }</style>
+</head>
+<body>
+<div id="tip"></div>
+<script type="module">
+// Dev only: heroes in full armour, seen the way the game lights them. window.ready turns true once drawn.
+//   ?set=dog,bone     only these materials, or mixed, naked   (default: all nine, then the mixed set)
+//   &angle=front      front, back, side or degrees            (default: front row and back row)
+//   &pose=idle        idle, run, chop, right, thrust, slam, roll, climb, dead
+//   &slot=head        close-up: head, body, arms, legs
+//   &q=Fine           quality of every piece                  &dungeon=1   torchlight       &live=1   keep moving
+import * as THREE from '../vendor/three.module.min.js';
+import { makeHero } from './src/render3d/hero3d.js';
+import { U } from './src/render3d/mats.js';
+import { MATERIALS, QUALITIES, SLOTS } from './src/game/loot.js';
+import { slug } from './src/core/util.js';
+const o = new URLSearchParams(location.search), $ = (k, d) => o.get(k) || d;
+const piece = (mat, slot, q) => ({ slot, mat, heavy: !!MATERIALS.find(m => m.name === mat).heavy, q, col: QUALITIES.find(x => x.name === q).col });
+const full = m => Object.fromEntries(SLOTS.map(s => [s.slot, piece(m.name, s.slot, $('q', 'Plain'))]));
+const sets = { ...Object.fromEntries(MATERIALS.map(m => [slug(m.name), full(m)])), naked: {},
+  mixed: { head: piece('Diamond', 'head', 'Fine'), body: piece('Bone', 'body', 'Masterwork'), arms: piece('Obsidian', 'arms', 'Legendary'), legs: piece('Dog', 'legs', 'Rusty') } };
+const names = $('set', [...MATERIALS.map(m => slug(m.name)), 'mixed'].join()).split(',').filter(n => sets[n]);
+const ANG = { front: 180, back: 0, side: 90 }, angles = o.has('angle') ? [ANG[$('angle')] ?? +$('angle')] : [180, 0];
+
+const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), cave = o.has('dungeon');
+gl.setPixelRatio(Math.min(2, devicePixelRatio)); gl.setSize(innerWidth, innerHeight); gl.shadowMap.enabled = true; document.body.append(gl.domElement);
+const sky = new THREE.Color(cave ? 0x1c1628 : 0x9ec4ea), dir = new THREE.Vector3(-.45, .75, .5).normalize();
+scene.background = cave ? sky : new THREE.Color(0x7f92a8);
+const hemi = new THREE.HemisphereLight(cave ? 0xa294c8 : 0xcfe2f7, cave ? 0x4a3a56 : 0x6a5a48, cave ? 1.7 : 1.35), sun = new THREE.DirectionalLight(0xfff0d0, cave ? 0 : 2.6); sun.position.copy(dir).multiplyScalar(12); sun.castShadow = !cave;
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0012; sun.shadow.normalBias = .03; scene.add(hemi, sun);
+if (cave) { const t = new THREE.PointLight(0xffc48a, 9, 16, 1.1); t.position.set(1, 2, 3); scene.add(t); }
+U.uSun.value.copy(dir); U.uSunCol.value.copy(sun.color).multiplyScalar(cave ? .15 : 1); U.uSky.value.copy(sky); U.uZen.value.set(cave ? 0x1c1628 : 0x3f78c8);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: cave ? 0x4a4058 : 0x6d7a5c })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const GAP = .86, figs = angles.flatMap((a, r) => names.map((n, i) => ({ h: makeHero(scene), P: { arm: sets[n], wep: { fists: 1 } }, x: (i - (names.length - 1) / 2) * GAP, y: -r * 2.4, face: a * Math.PI / 180 })));
+const pose = $('pose', 'idle'), swing = /^(chop|right|left|thrust|slam|up|spin)$/.test(pose);
+const st = { speed: pose === 'run' ? 3.4 : 0, act: swing ? { k: 'swing', style: pose, dur: 500, t: 260 } : pose === 'roll' ? { k: 'roll', dur: 500, t: 190 } : null, cl: pose === 'climb' ? { k: 'face', ph: .3 } : null, dead: pose === 'dead', hurt: 0 };
+const step = dt => { for (const f of figs) f.h.update(f.P, { x: f.x, y: f.y, z: 0, face: f.face, ...st }, dt); };
+for (let i = 0; i < 40; i++) step(30);
+
+const cam = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, .05, 100), LOOK = { head: [1.33, .34], body: [1, .5], arms: [.75, .6], legs: [.35, .6] }[$('slot')] || [angles.length > 1 ? 1.1 : .72, 1.65];
+const wide = (names.length - 1) * GAP + (o.has('slot') ? LOOK[1] : 1), tall = angles.length > 1 ? 3.1 : LOOK[1], tan = Math.tan(cam.fov * Math.PI / 360), d = Math.max(tall / 2 / tan, wide / 2 / tan / cam.aspect) + .3;
+cam.position.set(0, LOOK[0] + d * (angles.length > 1 ? .32 : .12), d); cam.lookAt(0, LOOK[0], angles.length > 1 ? -.6 : 0);
+const draw = () => { U.uTime.value = performance.now() / 1000; gl.render(scene, cam); };
+draw(); Object.assign(window, { gl, scene, figs, sets, step, draw, ready: true });
+document.getElementById('tip').textContent = names.join('  |  ') + `   (${gl.info.render.calls} draws)`;
+if (o.has('live')) { let t = performance.now(); (function loop(n) { requestAnimationFrame(loop); step(Math.min(60, n - t) || 0); t = n; draw(); })(t); }
+</script>
+</body>
+</html>

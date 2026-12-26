@@ -31,7 +31,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [ ] N1. Dungeons: rooms joined by short halls of 2 to 3 squares. No mazes, no long winding corridors, nothing so tight Plan: `docs/plans/dungeon-rooms.md`
 - [ ] N2. Dungeon ceiling higher or invisible, so you can look down
 - [ ] N3. After the boss dies, something in its room takes you outside
-- [ ] N4. Armour on the hero looks like what it is (the diamond helm was green: it showed the quality colour, not the material); real dogs on the dog armour. Plan: `docs/plans/gear-looks.md`
+- [x] N4. (on the branch, not live) Armour on the hero looks like what it is (the diamond helm was green: it showed the quality colour, not the material); real dogs on the dog armour. Plan: `docs/plans/gear-looks.md`
 - [ ] N5. Dungeon entrances outside a little grander (small, "I like it just fine")
 - [x] N6. Touch buttons covered the Gear panel: hidden while a panel is open
 
