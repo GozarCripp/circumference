@@ -25,6 +25,7 @@ import { moveFor } from '../game/moves.js';
 import { tell } from '../game/souls.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { heatAt } from './land.js';
+import { roofAt } from './dungeon3d.js';
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
@@ -233,13 +234,14 @@ const SKY_DAY = new THREE.Color(0xa9cdee), ZEN_DAY = new THREE.Color(0x3f7fd0), 
 let night = 0, hell = 0, haze = 0, lastLight = 0;                              // hell, haze: 0..1, eased, so the sky turns as you cross the ridge
 function updateLight(now) {
   const a = ambient(), L = a.light ?? 1, bio = biome(Math.round(c.x), Math.round(c.y)), flick = 1 + .07 * Math.sin(now / 90) + .05 * Math.sin(now / 37);
+  gl.shadowMap.autoUpdate = !G.dg;                       // no sun underground, so nothing to draw shadows for
   night = G.dg ? 1 : Math.max(0, Math.min(1, (1 - L) / .5));
   dome.visible = !G.dg;
   const dt = Math.min(1000, now - lastLight); lastLight = now;
   hell += ((!G.dg && bio === 5 ? 1 : 0) - hell) * (1 - Math.exp(-dt / 900)); haze += (Math.max(hell * .3, G.dg ? 0 : heatAt(Math.round(c.x), Math.round(c.y))) - haze) * (1 - Math.exp(-dt / 400));
   if (G.dg) {
-    sky.copy(TOMB); hemi.color.set(0x8a7ab0); hemi.groundColor.set(0x30243c); hemi.intensity = 1.7; sun.intensity = 0;
-    torch.intensity = 4.6 * flick; torch.distance = (a.radius || 9) + 7; U.uMist.value = .25;
+    sky.copy(TOMB); hemi.color.set(0xa294c8); hemi.groundColor.set(0x4a3a56); hemi.intensity = 1.7; sun.intensity = 0;
+    torch.intensity = 3.2 * flick; torch.distance = (a.radius || 9) + 7; U.uMist.value = .25;
     scene.fog.near = 3; scene.fog.far = (a.radius || 9) + 8;
   } else {
     tint.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255);
@@ -438,7 +440,7 @@ function climber(h, o, dt) {
 }
 
 // ---- camera: follows with a little lag, pulls in when something solid is in the way -------------------------------------
-let duel = 0, tilt = 0, orbit = 0;
+let duel = 0, tilt = 0, orbit = 0, squeeze = 1;
 const WALL_VIEW = 1.35;                                        // on a cliff: how far round the camera may go before the rock is in the way
 function cam(dt) {
   // climbing it looks down over the hero's head; and facing out from a cliff it swings round to the side, not into the rock
@@ -451,14 +453,17 @@ function cam(dt) {
   pivot.x += (c.x - pivot.x) * k; pivot.y += (c.y - pivot.y) * k;
   // close to a locked enemy the camera swings wider and higher, so the hero does not stand in front of it
   duel += ((c.lock && Math.hypot(c.lock.x - c.x, c.lock.y - c.y) < 4 ? 1 : 0) - duel) * (1 - Math.exp(-dt / 220));
-  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), far = BACK * (1 - c.zoom * .13) + .35 * duel, side = (SHOULDER + .15 * duel) * c.side * Math.min(1, far / BACK);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), far = BACK * (1 - c.zoom * .13) + .35 * duel; let side = (SHOULDER + .15 * duel) * c.side * Math.min(1, far / BACK);
   const h = camZ + HEAD + .12 + .2 * duel, bx = sy * cp, by = cy * cp, bz = -sp;           // backwards from the view direction
+  if (G.dg) {                                                                    // in a narrow passage the camera comes in behind the hero's head
+    const tight = [-1, 1].some(e => [.6, camD].some(d => coverAt(pivot.x + cy * .75 * e + bx * d, pivot.y - sy * .75 * e + by * d) > h)); squeeze += ((tight ? .3 : 1) - squeeze) * (1 - Math.exp(-dt / 160)); side *= squeeze;
+  }
   let free = far;
-  for (let d = .2; d <= far; d += .12) { const f = d / far, x = pivot.x + bx * d + cy * side * f, y = pivot.y + by * d - sy * side * f; if (coverAt(x, y) > h + bz * d - .12) { free = Math.max(.08, d - .25); break; } }
+  for (let d = .2; d <= far; d += .12) { const f = d / far, x = pivot.x + bx * d + cy * side * f, y = pivot.y + by * d - sy * side * f; if ([0, G.dg ? .26 : 0].some(e => coverAt(x + cy * e * c.side, y - sy * e * c.side) > h + bz * d - .12)) { free = Math.max(.08, d - .25); break; } }
   if (c.cl && free < camD) camD = free;                        // never inside the rock, not even for a frame
   camD += (free - camD) * (free < camD ? 1 - Math.exp(-dt / 35) : 1 - Math.exp(-dt / 260));
   const f = camD / far, s = shake() || {}, sx = (s.x || 0) * .004, kick = Math.max(0, 1 - (performance.now() - kickT) / 170) ** 2;
-  camera.position.set(pivot.x + bx * camD + cy * (side * f + sx), h + bz * camD + (s.y || 0) * .004, pivot.y + by * camD - sy * (side * f + sx));
+  camera.position.set(pivot.x + bx * camD + cy * (side * f + sx), Math.min(h + bz * camD, G.dg ? roofAt(pivot.x + bx * camD, pivot.y + by * camD) - .3 : 1e9) + (s.y || 0) * .004, pivot.y + by * camD - sy * (side * f + sx));
   camera.rotation.set(pitch + .02 * kick, yaw, .012 * kick * c.side);
   const fov = FOV + (c.sprinting ? 6 : 0) - 3 * kick + (camera.aspect < 1 ? 12 : 0); if (Math.abs(fov - camera.fov) > .02) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt / 120)); camera.updateProjectionMatrix(); }
 }
@@ -475,7 +480,7 @@ export function render(now) {
   creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
-  gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
+  gl.info.reset(); U.uPool.value = G.dg ? 1 : 0; U.uFine.value = tier === 'low' ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
   if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
   overlay();

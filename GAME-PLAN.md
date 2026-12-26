@@ -44,6 +44,7 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 ### Dungeons and bosses (owner decision, 2026-12-26)
 - Fewer, bigger rooms with tight corridors between; torches everywhere; own style per type; stairs, ledges and pits; no climbing inside; the boss door doesn't seal.
 - A boss needs at least 4 hits to kill a full-health hero, and its big attacks wind up for 1 second. Dying is game over.
+- The hall is stored on the boss (`leash`). Vents hurt only in 3D. No deep water in boss halls.
 
 ### Planet size (2026-12-26)
 - `WS` must be a multiple of 192 (chunks, dungeon sites, zones). 960 holds six biomes; 1152 holds 8 or 9; 1344 about 12. Changing it resets every map, so batch new biomes.
@@ -159,6 +160,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 - **Balance leftovers:** a low-level boss's jab and heavy both hit the 30% cap, so they hurt the same; Firebolt isn't reduced against bosses; poison can finish a hero after three hits; on a laggy connection there is about 200 ms to react to the flash.
 - **Hell leftovers:** mountain and desert rock are still square blocks beside the round ridges; items and monsters can land in lava; frame rate beside big lava lakes is untested on an iPad (first cuts: haze, then the finer lava layer).
 - **Climbing leftovers:** a few ridges are wider than one stamina bar (find a pass); no tap-to-climb in 2.5D; no climbing sounds; hold time (`GRAB`) and stamina cost (`DRAIN`, both in `climb3d.js`) untested by hand.
+- **Dungeon leftovers:** pits and ledges are only for looks; the boss can probably be shot from outside its hall; the boss-hall line repeats after a reload; low graphics draws about 3x the old triangles in dungeons, untested on an iPad.
 - **3D ideas next:** monsters from the owner's drawings, bladed grass, jiggle physics or Jolt, parry, poise for the hero.
 - **Handover rolls back** up to 5 s, because the new host restores the last snapshot.
 - **Room memory** restores the first returning player's own copy, not the newest copy among all returners.
@@ -192,6 +194,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeons built up** (owner's interview): fewer, bigger rooms joined by low passages; a hall of at least 13x13 on every last floor that the boss keeps to, its door open; torches everywhere with dark between; fire vents that glow 1 s before they burn and can be rolled through; six 3D styles (temple, timber, castle, cave, tomb, hell) with ceilings, arches, columns and stairs; new floor and boss-hall lines. New: `render3d/dungeon3d.js`, `node test/dungeon.mjs`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **No more black lines along small steps in the ground (3D):** a step's side now has the same ground as its top and takes light like a slope.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Climbing** (owner's request): push into the rock between biomes to climb it, hand over hand, on stamina. No attacking up there. Three hits knock you off; the fall costs 10 to 32% of health by depth; Roll lets go. Never in dungeons. Condors, pigeons, goats, a hermit and a skeleton live on the ridges. In 2.5D, walk into rock for three ticks. The scythe's slash trail follows its blade. New: `game/climb.js`, `render3d/climb3d.js`, `node test/climb.mjs`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The Hellscape** (owner's request): glowing lava rivers with drifting crust, burnt rock in rounded columns, smoky red sky, embers, heat haze, a rumble. 20 lava dwellers (retired desert boomers) with a line each, five hell dungeons, the ember gate. Test: `node test/hell.mjs`.

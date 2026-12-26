@@ -1,11 +1,12 @@
 // world/dungeon.js — every dungeon on the planet: 75 named types (data/dungeons.js), five layout families, ten
-// twists, the classic pyramid kept as-is. Port of classic enterPyr / gotoFloor / genFloor / openChest, adapted to G:
+// twists, and the great pyramids. Port of classic enterPyr / gotoFloor / genFloor / openChest, adapted to G:
 //   DG -> G.dg   PYR -> G.pyr (Map<WK(entrance), Dungeon>)   mons/items/seen -> G.mons/G.items/G.seen   P -> G.P
 //
 // Dungeon: { k, n, d, i, floors:[Floor|null…], type, b, dir, tw:{…twist state}, cl? }
 //   type  dungeon type id (old saves without one are 'pyramid')     b  biome index   dir  +1 up / -1 down
 //   cl    1 once the final chest was opened
-// Floor:   { s, map:string[][], down:[x,y], up:[x,y], mons, items:Map<WK,Item>, seen:Uint8Array(s*s), looted?, keyed? }
+// Floor:   { s, map:string[][], down:[x,y], up:[x,y], mons, items:Map<WK,Item>, seen:Uint8Array(s*s), looted?, keyed?, met? }
+//   met   1 once the hero has walked into the boss's hall (the last floor's arena: ARENA x ARENA, four columns, no lock)
 //   `down` is always the stairs BACK toward the entrance and `up` the way ON (or the chest on the last floor),
 //   whatever the stair art says: in a descending dungeon the way back is drawn as 'up' and the way on as 'down'.
 // Entering stashes the overworld in G.P.ow = { x, y, mons, items, npcs, seen, seenW, vis } and swaps the live
@@ -17,6 +18,7 @@
 // itself), swarm (more monsters, and more keep arriving out of sight), cursed (resting heals nothing), hoard (extra
 // loot, extra guards, a richer chest), icy (you slide on ice until something stops you), trapped (hidden spike
 // plates), toll (each staircase onward charges gold, or HP when you are broke).
+// Every floor also has torches, and most have a strip of floor vents (ventHeat) that all fire on the same beat.
 //
 // The per-turn twist work is one listener on 'turn' that does nothing outside a dungeon and O(1) inside one
 // (the swarm spawn tries a few random tiles once every 8 turns). Listeners are wired at import (bus only; no G access).
@@ -31,6 +33,7 @@ import { mkMon } from '../game/monsters.js';
 import { genGear, gearItem, scrollItem, potionItem, goldItem, pickup, pieces } from '../game/loot.js';
 import { randomSpell } from '../game/spells.js';
 import { hurt } from '../game/combat.js';
+import { living, seatOf, withPlayer } from '../game/players.js';
 import { DTYPE, TWISTS } from '../data/dungeons.js';
 
 const warned = new Set();
@@ -127,106 +130,135 @@ export function gotoFloor(i, arrive) {
   const at = f[arrive === 'up' ? 'up' : 'down'];
   P.x = at[0]; P.y = at[1];
   const t = typeOf(D);
-  if (t.id === 'pyramid') {
-    if (i === D.n - 1) say('The top floor. Something expensive is up here, and something is guarding it.');
-    else if (arrive === 'down') say(`Floor ${i + 1}. The ceiling is lower. So are your expectations.`);
-  } else if (i === D.n - 1) {
-    say(dirOf(D) > 0 ? `The top floor. ${t.boss.name} keeps an office up here, and a chest.`
-      : `The bottom. ${t.boss.name} lives down here, with a chest and no plans to share it.`);
-  } else if (arrive === 'down' && i > 0) {
-    say(dirOf(D) > 0 ? `Floor ${i + 1} of ${D.n}. Higher up, and nobody has made it any nicer.`
-      : `Level ${i + 1} of ${D.n}. Deeper, darker, and with worse management.`);
-  }
+  const at1 = `${dirOf(D) > 0 ? 'Floor' : 'Level'} ${i + 1} of ${D.n}.`;
+  if (i === D.n - 1) say(`${at1} The last one. There is a gate ahead, and it is not shut. Nobody has ever needed it to be.`);
+  else if (arrive === 'down' && i > 0) say(`${at1} ${FLOOR_LINES[(i + D.k.length) % FLOOR_LINES.length]}`);
   if (t.twist === 'locked' && !f.keyed && i > 0 && arrive === 'down') say('The way on is locked. The key is somewhere on this floor.', 'sys');
   calcVis();
   emit('floor', { dg: D, i });
 }
 
+const FLOOR_LINES = [
+  'The steps are worn hollow in the middle, and only in the one direction.',
+  'Names are cut into the lintel, a long column of them. The last is not finished.',
+  'The torches are lit. You have not yet met anyone who lights torches.',
+  'There is a draught in the passage. It goes in, and stops, and goes out again.',
+  'Somebody kept count of the days on this wall, in fives, and then in ones, and then in no order at all.',
+  'The dust lies thick here except along one wall, where something walks.',
+];
+/** Said once, on crossing into the boss's hall. Keyed by what the walls are made of. */
+const HALL_LINES = {
+  jwall: 'The roots stop at the door, all in one line. Whatever they were growing away from is still in here.',
+  swall: 'The boards are dry in this hall. Nothing else in the marsh has been dry for two hundred years.',
+  wall: 'This was the great hall. The feast is over, the banners are down, and one guest never left.',
+  cwall: 'They built this hall first, and the prison around it afterwards, in a hurry.',
+  mwall: 'No pick made this cavern. The miners broke into it finished, and swept, and went home by another road.',
+  rock: 'The mountain is hollow here. The old maps mark the place with a small drawing of an ear.',
+  srock: 'The wind made this place, and then something shut the wind out. The sand has not moved since.',
+  pwall: 'Forty masons carved this hall, and were paid by being left in it. One name on the wall has been kept clean.',
+  hwall: 'The stone has melted and set, melted and set, once for every visitor. It is still warm.',
+};
+
 // =====================================================================================================================
 // Generation
 // =====================================================================================================================
 
-/** Generate floor i of G.dg. The pyramid keeps the classic generator; every other type goes through genTyped. */
+/** Generate floor i of G.dg. */
 export function genFloor(i) {
   const t = typeOf(G.dg);
-  if (t.id === 'pyramid') return genPyramidFloor(i);
-  const f = guard('genTyped', () => genTyped(i, t));
-  return f || genPyramidFloor(i, t);          // a generator bug must never leave the hero without a floor
+  return guard('genTyped', () => genTyped(i, t)) || plainFloor(i, t);
+}
+/** One square room with both stairs in it: a generator bug must never leave the hero without a floor. */
+function plainFloor(i, t) {
+  const s = 15, up = dirOf(G.dg) > 0, top = i === G.dg.n - 1;
+  const map = Array.from({ length: s }, (_, y) => Array.from({ length: s }, (_, x) => (x && y && x < s - 1 && y < s - 1 ? t.floor : t.wall)));
+  map[2][2] = up ? 'down' : 'up'; map[12][12] = top ? 'chest' : up ? 'up' : 'down';
+  return { s, map, down: [2, 2], up: [12, 12], mons: [], items: new Map(), seen: new Uint8Array(s * s) };
 }
 
-/** Classic rooms-and-corridors carve on an s x s grid of `wall`. Returns { g, rooms }. */
-function carveRooms(s, wall, floor) {
-  const g = Array.from({ length: s }, () => Array(s).fill(wall)), rooms = [];
-  const maxRooms = Math.max(3, Math.floor(s * s / 130));
-  for (let t = 0; t < 200 && rooms.length < maxRooms; t++) {
-    const w = 3 + R(Math.min(6, s - 5)), h = 3 + R(Math.min(4, s - 5)), x = 1 + R(s - w - 1), y = 1 + R(s - h - 1);
-    if (rooms.some(r => x < r.x + r.w + 1 && x + w + 1 > r.x && y < r.y + r.h + 1 && y + h + 1 > r.y)) continue;
-    for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) g[b][a] = floor;
-    const c = [x + (w >> 1), y + (h >> 1)];
-    if (rooms.length) {
-      let [px, py] = rooms[rooms.length - 1].c;
-      while (px !== c[0] || py !== c[1]) {
-        if (px !== c[0] && (R(2) || py === c[1])) px += Math.sign(c[0] - px); else py += Math.sign(c[1] - py);
-        g[py][px] = floor;
-      }
+/** The last floor's hall, side to side. Four columns, one door, one boss. */
+export const ARENA = 13;
+const ARCHED = 11;                        // a room this wide gets columns, and may get vents
+
+// ---- layout carvers. Each returns { u, a }: u = Uint8Array grid (1 wall, 0 floor), a = the arena { x, y, w, h } of a top floor ------
+const dig = (u, s, r, v = 0) => { for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (x > 0 && y > 0 && x < s - 1 && y < s - 1) u[y * s + x] = v; };
+/** Free-standing columns two tiles in from the walls: a hall, not a hole. */
+function columns(u, s, { x, y, w, h }, inset = 2) {
+  const at = n => (n >= 13 && inset === 2 ? [inset, n >> 1, n - 1 - inset] : [inset, n - 1 - inset]);
+  for (const j of [inset, h - 1 - inset]) for (const i of at(w)) u[(y + j) * s + x + i] = 1;
+}
+/** Few, big rooms (one of them a great hall, or the arena) joined by straight, narrow passages. */
+function carveRooms(s, top) {
+  let u, rooms;
+  for (let tries = 0; tries < 12; tries++) {
+    u = new Uint8Array(s * s).fill(1); rooms = [];
+    const most = Math.max(2, Math.floor(s * s / 260));
+    const fit = (w, h, corner) => {
+      const x = corner ? pick([1, s - w - 1]) : 1 + R(s - w - 1), y = corner ? pick([1, s - h - 1]) : 1 + R(s - h - 1);
+      if (rooms.some(o => x < o.x + o.w + 2 && x + w + 2 > o.x && y < o.y + o.h + 2 && y + h + 2 > o.y)) return;
+      rooms.push({ x, y, w, h });
+    };
+    if (top) fit(ARENA, ARENA, true); else fit(ARCHED + R(4), 9 + R(3), true);
+    for (let t = 0; t < 60 && rooms.length < most; t++) fit(7 + R(4), 7 + R(3));
+    if (rooms.length > 1) break;
+  }
+  for (const r of rooms) dig(u, s, r);
+  // from each room to the nearest one not yet joined, and one way round, so there is more than one path (never into the arena)
+  const left = rooms.slice(1), mid = r => [r.x + (r.w >> 1), r.y + (r.h >> 1)], far = (p, q) => Math.hypot(mid(p)[0] - mid(q)[0], mid(p)[1] - mid(q)[1]);
+  let from = rooms[0]; const order = [from], hall = top ? rooms[0] : null;
+  while (left.length) { left.sort((p, q) => far(from, p) - far(from, q)); const to = left.shift(); link(u, s, from, to, hall); order.push(from = to); }
+  if (order.length > 3) link(u, s, order[order.length - 1], order[1], hall);
+  for (const r of rooms) if (r !== hall && r.w >= ARCHED && r.h >= 9) columns(u, s, r);
+  if (hall) columns(u, s, hall, 3);
+  return { u, a: hall };
+}
+/** A passage with one bend from room p to room q: the best of a few tries, where good means short and not scraping along another room. */
+function link(u, s, p, q, hall) {
+  let best = null, bc = Infinity;
+  for (let t = 0; t < 14; t++) {
+    const at = r => [r.x + 1 + R(r.w - 2), r.y + 1 + R(r.h - 2)], [x0, y0] = at(p), [x1, y1] = at(q), path = [], flat = R(2);
+    let x = x0, y = y0, cost = 0;
+    while (x !== x1 || y !== y1) {
+      if (flat ? x !== x1 : y === y1) x += Math.sign(x1 - x); else y += Math.sign(y1 - y);
+      path.push([x, y]);
     }
-    rooms.push({ x, y, w, h, c });
-  }
-  if (!rooms.length) { // vanishingly unlikely; guarantee a playable floor
-    const w = Math.min(5, s - 2), h = Math.min(5, s - 2), x = 1, y = 1;
-    for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) g[b][a] = floor;
-    rooms.push({ x, y, w, h, c: [x + (w >> 1), y + (h >> 1)] });
-  }
-  return { g, rooms };
-}
-
-/** The classic pyramid floor (shrinking rooms-and-corridors map; boss + chest on the top floor). Behaviour as v0.2.
- *  `t` is only passed by the emergency fallback for other types (their tiles, same shape). */
-function genPyramidFloor(i, t = null) {
-  const D = G.dg, n = D.n, W = t ? t.wall : 'pwall', F = t ? t.floor : 'pfloor';
-  const s = Math.max(11, 45 - Math.round(i * 34 / Math.max(1, n - 1)));
-  const { g, rooms } = carveRooms(s, W, F);
-  const top = i === n - 1, last = rooms[rooms.length - 1], a = rooms[0].c, b = rooms.length > 1 ? last.c : [last.x, last.y];
-  const up = dirOf(D) > 0;
-  g[a[1]][a[0]] = up ? 'down' : 'up'; g[b[1]][b[0]] = top ? 'chest' : up ? 'up' : 'down';
-  const f = { s, map: g, down: a, up: b, mons: [], items: new Map(), seen: new Uint8Array(s * s) };
-  const used = new Set([a + '', b + '']);
-  const spot = rs => {
-    for (let k = 0; k < 40; k++) {
-      const r = pick(rs), x = r.x + R(r.w), y = r.y + R(r.h);
-      if (g[y][x] === F && !used.has(x + ',' + y)) { used.add(x + ',' + y); return [x, y]; }
+    for (const [a, b] of path) {
+      if (hall && p !== hall && q !== hall && a >= hall.x - 1 && b >= hall.y - 1 && a <= hall.x + hall.w && b <= hall.y + hall.h) cost += 200;
+      if (u[b * s + a]) cost += 1 + 4 * [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([i, j]) => !u[(b + j) * s + a + i]).length;
     }
-    return null;
-  };
-  const d = depth(D, i);
-  const walk1 = (x, y) => { const k = f.map[y] && f.map[y][x]; return !!k && !WALLISH.test(k); };
-  for (let k = 0, n = spawnCount(2 + Math.floor(s * s / 240)); k < n; k++) {      // MULTIPLAYER: 1.3x..3.9x, half-full cap
-    const p = spot(rooms.length > 1 ? rooms.slice(1) : rooms);
-    const m = p && !crowded(p[0], p[1], f.mons, walk1, 4) && mkMon(p[0], p[1], d);
-    if (m) f.mons.push(m);
+    if (cost < bc) { bc = cost; best = path; }
   }
-  if (top) {
-    const p = spot([last]), m = p && mkMon(p[0], p[1], d, 24);
-    if (m) { if (t) nameBoss(m, t); f.mons.push(m); }
-  }
-  if (R(2) === 0) {
-    const p = spot(rooms);
-    if (p) f.items.set(WK(p[0], p[1]), potionItem());
-  }
-  if (R(3) === 0) {
-    const p = spot(rooms);
-    if (p) f.items.set(WK(p[0], p[1]), gearItem(genGear(Math.floor(d / 30), 0)));
-  }
-  return f;
+  for (const [x, y] of best) u[y * s + x] = 0;
 }
-
-// ---- layout carvers: Uint8Array grids, 1 = wall, 0 = floor --------------------------------------------------------
-function gridFromRooms(s) {
-  const { g } = carveRooms(s, 1, 0), u = new Uint8Array(s * s);
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) u[y * s + x] = g[y][x];
-  return u;
+/** Set an arena into a floor that is already carved: its own four walls, one door (`door`, or wherever the floor outside is closest). */
+function setArena(u, s, x, y, door) {
+  const a = { x, y, w: ARENA, h: ARENA };
+  dig(u, s, { x: x - 1, y: y - 1, w: ARENA + 2, h: ARENA + 2 }, 1); dig(u, s, a);
+  if (door) dig(u, s, door);
+  else {
+    let best = null;
+    for (let i = 1; i < ARENA - 1; i++) for (const [px, py, dx, dy] of [[x - 1, y + i, -1, 0], [x + ARENA, y + i, 1, 0], [x + i, y - 1, 0, -1], [x + i, y + ARENA, 0, 1]]) {
+      let n = 1; const inside = k => px + dx * k > 0 && py + dy * k > 0 && px + dx * k < s - 1 && py + dy * k < s - 1;
+      while (inside(n) && u[(py + dy * n) * s + px + dx * n]) n++;
+      if (inside(n) && (!best || n + Math.random() < best[4])) best = [px, py, dx, dy, n + Math.random()];
+    }
+    if (best) for (let k = 0; k < Math.floor(best[4]); k++) u[(best[1] + best[3] * k) * s + best[0] + best[2] * k] = 0;
+  }
+  // the arena cut parts of the floor off: open one wall into each of them, and whatever is still cut off is rock again
+  const own = (i, j) => i >= x - 1 && j >= y - 1 && i <= x + ARENA && j <= y + ARENA;
+  let reach;
+  for (let found = true; found;) {
+    found = false; reach = bfs(s, (i, j) => !u[j * s + i], x + 6, y + 6);
+    for (let j = 1; j < s - 1 && !found; j++) for (let i = 1; i < s - 1 && !found; i++) {
+      const at = (a, b) => (u[b * s + a] ? 0 : reach[b * s + a] < 0 ? 1 : own(a, b) ? 0 : 2);
+      if (u[j * s + i] && !own(i, j) && (at(i - 1, j) + at(i + 1, j) === 3 || at(i, j - 1) + at(i, j + 1) === 3)) { u[j * s + i] = 0; found = true; }
+    }
+  }
+  for (let i = 0; i < s * s; i++) if (reach[i] < 0) u[i] = 1;
+  columns(u, s, a, 3);
+  return a;
 }
-function carveMaze(s) {
+function carveMaze(s, top) {
   const u = new Uint8Array(s * s).fill(1), cw = (s - 1) >> 1;
   const seen = new Uint8Array(cw * cw), stack = [[R(cw), R(cw)]];
   seen[stack[0][1] * cw + stack[0][0]] = 1;
@@ -248,31 +280,32 @@ function carveMaze(s) {
     const h = u[y * s + x - 1] === 0 && u[y * s + x + 1] === 0, v = u[(y - 1) * s + x] === 0 && u[(y + 1) * s + x] === 0;
     if ((h || v) && R(100) < 9) u[y * s + x] = 0;
   }
-  // two or three small chambers, so fights have somewhere to happen
-  for (let k = 0, n = 2 + R(2); k < n; k++) {
-    const x0 = 1 + 2 * R(Math.max(1, cw - 2)), y0 = 1 + 2 * R(Math.max(1, cw - 2));
-    for (let y = y0; y < Math.min(s - 1, y0 + 3); y++) for (let x = x0; x < Math.min(s - 1, x0 + 3); x++) u[y * s + x] = 0;
-  }
-  return u;
+  if (top) { const at = () => pick([1, s - ARENA - 1]); return { u, a: setArena(u, s, at(), at()) }; }
+  // a great hall and a chamber, so the maze has a heart and fights have somewhere to happen
+  const at = n => 1 + 2 * R(((s - 1 - n) >> 1) + 1), great = { x: at(11), y: at(9), w: 11, h: 9 };
+  dig(u, s, great); if (s > 24) dig(u, s, { x: at(7), y: at(7), w: 7, h: 7 });
+  columns(u, s, great);
+  return { u, a: null };
 }
-function carveHall(s) {
-  const u = new Uint8Array(s * s).fill(1), c = s >> 1, set = (x, y, v) => { if (x > 0 && y > 0 && x < s - 1 && y < s - 1) u[y * s + x] = v; };
-  for (let y = c - 2; y <= c + 2; y++) for (let x = 2; x < s - 2; x++) set(x, y, 0);
-  for (let x = 4; x < s - 4; x += 4) { set(x, c - 1, 1); set(x, c + 1, 1); }          // two colonnades
-  for (let x0 = 3; x0 + 4 < s - 2; x0 += 6) for (const side of [-1, 1]) {
-    if (R(4) === 0) continue;
-    const w = 3 + R(2), h = 2 + R(4), door = x0 + 1 + R(w - 1);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) set(x0 + i, c + side * (4 + j), 0);
-    set(door, c + side * 3, 0);
+function carveHall(s, top) {
+  const u = new Uint8Array(s * s).fill(1), c = s >> 1;
+  dig(u, s, { x: 2, y: c - 3, w: s - 4, h: 7 });
+  for (let x = 4; x < s - 4; x += 4) u[(c - 2) * s + x] = u[(c + 2) * s + x] = 1;        // two colonnades
+  for (let x0 = 3; x0 + 7 < s - 1; x0 += 9) for (const side of [-1, 1]) {
+    if (R(5) === 0) continue;
+    const w = 7, h = Math.min(5 + R(3), c - 6);
+    dig(u, s, { x: x0, y: side < 0 ? c - 4 - h : c + 5, w, h });
+    u[(c + side * 4) * s + x0 + 1 + R(w - 2)] = 0;
   }
+  const a = top ? setArena(u, s, s - ARENA - 1, c - 6, { x: s - ARENA - 2, y: c - 1, w: 1, h: 3 }) : null;
   if (R(2)) {                                                                          // stand the hall the other way
     const v = new Uint8Array(s * s);
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) v[x * s + y] = u[y * s + x];
-    return v;
+    return { u: v, a: a && { x: a.y, y: a.x, w: a.w, h: a.h } };
   }
-  return u;
+  return { u, a };
 }
-function carveCaves(s) {
+function carveCaves(s, top) {
   for (let tries = 0; tries < 6; tries++) {
     let u = new Uint8Array(s * s);
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) u[y * s + x] = (x === 0 || y === 0 || x === s - 1 || y === s - 1 || Math.random() < .45) ? 1 : 0;
@@ -286,24 +319,33 @@ function carveCaves(s) {
       u = v;
     }
     // keep only the largest open region
-    const lab = new Int32Array(s * s).fill(-1), q = new Int32Array(s * s);
+    const lab = new Int32Array(s * s).fill(-1);
     let best = -1, bestN = 0;
     for (let i = 0; i < s * s; i++) {
       if (u[i] || lab[i] >= 0) continue;
-      let qn = 0, qi = 0; q[qn++] = i; lab[i] = i;
-      while (qi < qn) {
-        const c = q[qi++], x = c % s, y = (c / s) | 0;
-        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-          const nx = x + a, ny = y + b; if (nx < 0 || ny < 0 || nx >= s || ny >= s) continue;
-          const ni = ny * s + nx; if (u[ni] || lab[ni] >= 0) continue;
-          lab[ni] = i; q[qn++] = ni;
-        }
-      }
-      if (qn > bestN) { bestN = qn; best = i; }
+      const d = bfs(s, (x, y) => !u[y * s + x], i % s, (i / s) | 0); let n = 0;
+      for (let k = 0; k < s * s; k++) if (d[k] >= 0) { lab[k] = i; n++; }
+      if (n > bestN) { bestN = n; best = i; }
     }
-    if (bestN >= s * s * .28) { for (let i = 0; i < s * s; i++) if (lab[i] !== best) u[i] = 1; return u; }
+    if (bestN < s * s * .28) continue;
+    for (let i = 0; i < s * s; i++) if (lab[i] !== best) u[i] = 1;
+    if (top) { const at = () => pick([1, s - ARENA - 1]); return { u, a: setArena(u, s, at(), at()) }; }
+    // one great cavern where the cave was already open
+    let c = best; for (let t = 0; t < 40; t++) { const k = (6 + R(s - 12)) * s + 7 + R(s - 14); if (!u[k]) { c = k; break; } }
+    for (let y = -5; y <= 5; y++) for (let x = -6; x <= 6; x++) if ((x / 6.4) ** 2 + (y / 5.4) ** 2 <= 1) dig(u, s, { x: c % s + x, y: ((c / s) | 0) + y, w: 1, h: 1 });
+    return { u, a: null };
   }
-  return gridFromRooms(s);
+  return carveRooms(s, top);
+}
+
+/** Which floor tiles are room and which are passage. solid(x, y): is it wall? Returns { room, column }: room 1 = part of an open 3 x 3
+ *  (0 on a floor tile = a passage), column 1 = a wall tile standing on its own. The 3D view builds high and low from the same answer. */
+export function rooms(s, solid) {
+  const room = new Uint8Array(s * s), column = new Uint8Array(s * s), out = (x, y) => x < 0 || y < 0 || x >= s || y >= s || solid(x, y);
+  const all = (x, y, ok) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (!ok(x + a, y + b, a || b)) return false; return true; };
+  for (let y = 1; y < s - 1; y++) for (let x = 1; x < s - 1; x++) if (solid(x, y) && all(x, y, (a, b, side) => !side || !out(a, b))) column[y * s + x] = 1;
+  for (let y = 1; y < s - 1; y++) for (let x = 1; x < s - 1; x++) if (all(x, y, (a, b) => !out(a, b) || column[b * s + a])) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) room[(y + b) * s + x + a] = 1;
+  return { room, column };
 }
 
 /** 8-way BFS distances over a walk predicate, from (x, y). -1 = unreachable. */
@@ -322,12 +364,12 @@ function bfs(s, ok, x, y) {
 }
 
 function floorSize(t, i, n) {
-  const k = Math.min(i, 4);
+  const k = Math.min(i, 4), shrink = (big, small) => big - Math.round(i * (big - small) / Math.max(1, n - 1));
   switch (t.layout) {
-    case 'up': { const base = Math.min(45, 21 + 3 * n); return Math.max(11, base - Math.round(i * (base - 11) / Math.max(1, n - 1))); }
-    case 'down': return Math.min(45, 23 + i * 4);
-    case 'maze': return t.dir === 'up' ? 33 - 4 * Math.min(i, 3) : 21 + 4 * Math.min(i, 3);   // always odd
-    case 'hall': return 29 + 2 * k;
+    case 'up': return shrink(t.id === 'pyramid' ? 45 : Math.min(45, 25 + 3 * n), 27);
+    case 'down': return Math.min(45, 27 + i * 4);
+    case 'maze': return t.dir === 'up' ? 35 - 2 * Math.min(i, 3) : 29 + 2 * Math.min(i, 3);   // always odd
+    case 'hall': return 31 + 2 * k;
     case 'caves': return 30 + 3 * Math.min(i, 3);
     default: return 31;
   }
@@ -342,10 +384,10 @@ function nameBoss(m, t) {
   m.dboss = t.id;
 }
 
-/** Any non-pyramid floor: carve by layout, then stairs, twist features, monsters, items, boss + chest. */
+/** Any floor: carve by layout, then stairs, twist features, vents, torches, monsters, items, boss + chest. */
 function genTyped(i, t) {
   const D = G.dg, n = D.n, top = i === n - 1, up = dirOf(D) > 0, s = floorSize(t, i, n);
-  const u = t.layout === 'maze' ? carveMaze(s) : t.layout === 'hall' ? carveHall(s) : t.layout === 'caves' ? carveCaves(s) : gridFromRooms(s);
+  const { u, a: arena } = ({ maze: carveMaze, hall: carveHall, caves: carveCaves }[t.layout] || carveRooms)(s, top);
   const W = t.wall, rough = ROUGH[t.biome] || 'pfloor';
   const icy = t.twist === 'icy', patch = new Map();
   const floorAt = (x, y) => {
@@ -358,15 +400,27 @@ function genTyped(i, t) {
   const cells = [];
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if (!u[y * s + x]) cells.push([x, y]);
 
-  // stairs: back = a random open cell, onward = the farthest reachable cell from it
-  const back = pick(cells);
-  const open = (x, y) => !u[y * s + x];
-  let dist = bfs(s, open, back[0], back[1]);
-  let onward = back, far = 0;
-  for (const [x, y] of cells) { const dd = dist[y * s + x]; if (dd > far) { far = dd; onward = [x, y]; } }
-  if (onward === back) {                                     // a one-cell floor: make a neighbour walkable
-    const x = Math.min(s - 2, back[0] + 1); u[back[1] * s + x] = 0; g[back[1]][x] = t.floor; onward = [x, back[1]];
+  // stairs stand against a wall in a room, clear of its doors; the way on is as far from the way back as the floor allows.
+  // On the last floor the chest stands at the back of the arena, and the way in is as far from it as possible.
+  const open = (x, y) => !u[y * s + x], { room, column } = rooms(s, (x, y) => !open(x, y)), SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const passage = (x, y) => open(x, y) && !room[y * s + x], walls = (x, y) => SIDES.filter(([a, b]) => !open(x + a, y + b) && !column[(y + b) * s + x + a]);
+  const inArena = (x, y) => arena && x >= arena.x && y >= arena.y && x < arena.x + arena.w && y < arena.y + arena.h;
+  let halls = cells.filter(([x, y]) => room[y * s + x] && !inArena(x, y) && walls(x, y).length === 1 && !SIDES.some(([a, b]) => passage(x + a, y + b)));
+  if (halls.length < 2) halls = cells.filter(([x, y]) => !inArena(x, y));
+  const farthest = (list, d) => list.reduce((p, q) => (d[q[1] * s + q[0]] > d[p[1] * s + p[0]] ? q : p));
+  let back, onward, dist, bossAt = null;
+  if (arena) {
+    const cx = arena.x + (arena.w >> 1), cy = arena.y + (arena.h >> 1);
+    back = farthest(halls, bfs(s, open, cx, cy));
+    dist = bfs(s, open, back[0], back[1]);
+    const [a, b] = farthest(SIDES.map(([p, q]) => [cx + 4 * p, cy + 4 * q]), dist);
+    onward = [a, b]; bossAt = [cx + Math.sign(a - cx) * 2, cy + Math.sign(b - cy) * 2];
+  } else {
+    back = pick(halls);
+    dist = bfs(s, open, back[0], back[1]);
+    onward = farthest(halls, dist);
   }
+  const far = dist[onward[1] * s + onward[0]];
   g[back[1]][back[0]] = up ? 'down' : 'up';
   g[onward[1]][onward[0]] = top ? 'chest' : up ? 'up' : 'down';
   const isStair = (x, y) => (x === back[0] && y === back[1]) || (x === onward[0] && y === onward[1]);
@@ -378,14 +432,14 @@ function genTyped(i, t) {
 
   // ---- twists that reshape the floor -----------------------------------------------------------------------------
   if (tw === 'flooded') {
-    const nb = 2 + Math.floor(cells.length / 150);
+    const nb = 2 + Math.floor(cells.length / 75);
     for (let k = 0; k < nb; k++) {
       const c = pick(cells), rad = 2 + R(2);
       if (near(c[0], c[1], back, 3) || near(c[0], c[1], onward, 2)) continue;
       for (let y = c[1] - rad; y <= c[1] + rad; y++) for (let x = c[0] - rad; x <= c[0] + rad; x++) {
         if (x < 1 || y < 1 || x >= s - 1 || y >= s - 1 || !plain(x, y) || near(x, y, back, 1) || near(x, y, onward, 1)) continue;
         const r = Math.hypot(x - c[0], y - c[1]);
-        if (r <= rad * .6) g[y][x] = 'deep'; else if (r <= rad + .3) g[y][x] = 'water';
+        if (r <= rad * .6 && !inArena(x, y)) g[y][x] = 'deep'; else if (r <= rad + .3) g[y][x] = 'water';
       }
     }
   }
@@ -408,7 +462,7 @@ function genTyped(i, t) {
     const maxd = Math.max(1, far);
     for (const [x, y] of cells) {
       const dd = reach[y * s + x];
-      if (dd < 3 || !plain(x, y) || g[y][x] === 'trap') continue;
+      if (dd < 3 || !plain(x, y) || inArena(x, y)) continue;
       const score = dd >= maxd * .45 ? dd + Math.random() * maxd * .6 : dd * .3;
       if (score > bd) { bd = score; best = [x, y]; }
     }
@@ -416,8 +470,30 @@ function genTyped(i, t) {
     else for (let b = 0; b < s; b++) for (let a = 0; a < s; a++) if (g[b][a] === 'dlock') g[b][a] = 'dopen';   // nowhere to put a key
   }
 
+  // ---- vents: two rows of grates straight across a big room. They all fire together; there is a way round at each end ----------
+  const ways = [];
+  for (const [x, y] of cells) for (const [a, b] of [[1, 0], [0, 1]]) {
+    if (open(x - a, y - b)) continue;                                     // start at a wall and look across
+    let n = 0; const ok = k => [0, 1].every(e => { const i = x + a * k + b * e, j = y + b * k + a * e; return plain(i, j) && room[j * s + i] && !inArena(i, j) && !near(i, j, back, 2) && !near(i, j, onward, 2); });
+    while (ok(n)) n++;
+    if (n >= 7 && n <= 14 && !open(x + a * n, y + b * n)) ways.push([x, y, a, b, n]);
+  }
+  if (ways.length) { const [x, y, a, b, n] = pick(ways); for (let k = 1; k < n - 1; k++) for (const e of [0, 1]) g[y + b * k + a * e][x + a * k + b * e] = 'vent'; }
+
+  // ---- torches: by every door, then along the walls with dark between, and never fewer than one to 60 tiles --------------------
+  const lit = [], light = (x, y, gap) => { if (!plain(x, y) || used.has(x + ',' + y) || lit.some(p => near(x, y, p, gap - 1))) return; g[y][x] = 'torch'; lit.push([x, y]); };
+  if (arena) {
+    for (const i of [0, arena.w - 1]) for (const j of [0, arena.h - 1]) light(arena.x + i, arena.y + j, 1);                    // braziers
+    for (const i of [3, arena.w - 4]) for (const j of [3, arena.h - 4]) light(arena.x + i + (i === 3 ? 1 : -1), arena.y + j, 1);   // and one on each column
+  }
+  const wall1 = cells.filter(([x, y]) => walls(x, y).length === 1 && !inArena(x, y)).sort(() => Math.random() - .5);
+  const byDoor = ([x, y]) => { const [[a, b]] = walls(x, y); return [1, -1].some(k => passage(x + a + b * k, y + b + a * k)); };
+  for (const p of wall1) if (room[p[1] * s + p[0]] && byDoor(p)) light(p[0], p[1], 4);
+  for (const [x, y] of wall1) light(x, y, room[y * s + x] ? 6 : 8);
+  for (const gap of [4, 2]) for (const [x, y] of [...wall1, ...cells]) if (lit.length * 60 < cells.length) light(x, y, gap);
+
   // ---- inhabitants ----------------------------------------------------------------------------------------------------
-  const spots = cells.filter(([x, y]) => reach[y * s + x] >= 4 && plain(x, y) && !used.has(x + ',' + y));
+  const spots = cells.filter(([x, y]) => reach[y * s + x] >= 4 && plain(x, y) && !inArena(x, y) && !used.has(x + ',' + y));
   const spot = () => {
     for (let k = 0; k < 30 && spots.length; k++) {
       const j = R(spots.length), p = spots[j];
@@ -427,7 +503,8 @@ function genTyped(i, t) {
     return null;
   };
   const d = depth(D, i);
-  let nm = 2 + Math.floor(cells.length / 110);
+  const per = t.id === 'pyramid' ? 65 : t.layout === 'caves' || t.layout === 'maze' ? 130 : 205;            // floor tiles to a monster: the rooms grew, the crowd did not
+  let nm = 2 + Math.floor(cells.length / per);
   if (tw === 'swarm') nm = Math.round(nm * 1.5) + 2;
   if (tw === 'hoard') nm += 2;
   const walk2 = (x, y) => { const k = f.map[y] && f.map[y][x]; return !!k && !WALLISH.test(k); };
@@ -436,21 +513,18 @@ function genTyped(i, t) {
   if (f.key) {                                                // someone is minding the key
     for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1]]) {
       const x = f.key[0] + a, y = f.key[1] + b;
-      if (x > 0 && y > 0 && x < s - 1 && y < s - 1 && plain(x, y) && !used.has(x + ',' + y)) {
+      if (x > 0 && y > 0 && x < s - 1 && y < s - 1 && plain(x, y) && !inArena(x, y) && !used.has(x + ',' + y)) {
         used.add(x + ',' + y); const m = mkMon(x, y, d + 15); if (m) f.mons.push(m); break;
       }
     }
   }
   if (top) {
-    const fromChest = bfs(s, (x, y) => !u[y * s + x] && g[y][x] !== 'dlock', onward[0], onward[1]);
-    let bp = null;
-    for (const r of [2, 3, 1, 4, 5, 6]) {
-      const c = cells.filter(([x, y]) => (fromChest[y * s + x] === r || (tw === 'locked' && reach[y * s + x] >= 0 && near(x, y, onward, r + 1)))
-        && plain(x, y) && !used.has(x + ',' + y));
-      if (c.length) { bp = pick(c); break; }
+    const m = mkMon(bossAt[0], bossAt[1], d, 24);
+    if (m) {
+      if (t.id !== 'pyramid') nameBoss(m, t);
+      m.leash = [arena.x, arena.y, arena.x + arena.w - 1, arena.y + arena.h - 1];                    // it never leaves its hall: the door is a real breather
+      f.mons.push(m);
     }
-    if (!bp) bp = spot();
-    if (bp) { used.add(bp + ''); const m = mkMon(bp[0], bp[1], d, 24); if (m) { nameBoss(m, t); f.mons.push(m); } }
   }
 
   // ---- items ----------------------------------------------------------------------------------------------------------
@@ -475,12 +549,17 @@ export function dungeonStep(dx, dy) {
   const t = typeOf(D);
   if (t.twist === 'icy' && (dx || dy)) guard('slide', () => slide(dx, dy));
   if (G.over || G.dg !== D) return;
+  const f = curFloor(), boss = f && !f.met && D.i === D.n - 1 && G.mons.find(m => m.leash && !outside(m, P.x, P.y));
+  if (boss) { f.met = 1; say(`${HALL_LINES[t.wall] || HALL_LINES.cwall} ${boss.name} turns round.`, 'bad'); }
   const tk = terrKey(P.x, P.y);
   if (tk === 'trap') guard('trap', springTrap);
   else if (tk === 'dkey') guard('key', takeKey);
   else if (tk === 'up' || tk === 'down') guard('stairs', () => useStairs(tk));
   else if (tk === 'chest') guard('chest', openChest);
 }
+
+/** How many tiles (x, y) lies outside the hall monster m is bound to. */
+export const outside = (m, x, y) => (m.leash ? Math.max(0, m.leash[0] - x, x - m.leash[2], m.leash[1] - y, y - m.leash[3]) : 0);
 
 /** Icy floors: keep going in (dx, dy) until something that is not ice, or something solid, stops you. */
 function slide(dx, dy) {
@@ -607,6 +686,20 @@ const CHEST_NOTES = [
 // =====================================================================================================================
 // Twists that act every turn
 // =====================================================================================================================
+/** Floor vents all breathe together: 12 ticks round, the last four glowing hotter and hotter, then one tick of fire.
+ *  Returns 0 (cold) up to 1, and 2 while they burn. */
+export const VENT = 12;
+export function ventHeat(turn = G.turn) { const n = turn % VENT; return n === 0 ? 2 : Math.max(0, (n - VENT + 5) / 4); }
+/** Only heroes in the 3D view are burned: the 2.5D view has no way to show the warning. A roll goes through the fire. */
+function ventTick() {
+  if (ventHeat() < 2) return;
+  for (const h of living()) withPlayer(h, () => {
+    if (!G.dg || G.over || !seatOf(h).souls || terrKey(h.x, h.y) !== 'vent') return;
+    if (seatOf(h).iUntil > performance.now()) emit('miss', { x: h.x, y: h.y, why: 'dodged' });
+    else hurt({ name: 'a floor vent', col: '#ff8a30', flat: 1 }, Math.max(1, Math.round(h.max * .15)), 'The grate under you breathes out.', 'burn');
+  });
+}
+
 let lastHp = -1, lastTurn = -1, cursedSaid = -999, curD = null;
 
 function onTurn(e) {
@@ -683,7 +776,7 @@ let wired = false;
 export function initDungeons() {
   if (wired) return;
   wired = true;
-  on('turn', e => guard('turn', () => onTurn(e)));
+  on('turn', e => { guard('vents', ventTick); guard('turn', () => onTurn(e)); });
   on('floor', e => guard('floor', () => onFloor(e)));
   on('loaded', () => { curD = G.dg || null; lastTurn = -1; });
   on('newgame', () => { curD = null; lastTurn = -1; });
@@ -739,6 +832,8 @@ export function featureNote(k) {
   if (k === 'dlock') return 'Locked. The key is somewhere on this floor, being looked after by someone with a grudge.';
   if (k === 'dopen') return 'Unlocked, and slightly ajar, as if embarrassed.';
   if (k === 'dkey') return 'A key. Step on it to take it. It opens the locked doors on this floor.';
+  if (k === 'vent') return 'An iron grate. It glows before it breathes fire. Cross while it is dark, or roll through.';
+  if (k === 'torch') return 'A torch, burning steadily. Somebody comes round to see to it.';
   if (k === 'trapd') return 'A sprung spike trap. It has done its job and is now harmless, like most retirees.';
   return '';
 }

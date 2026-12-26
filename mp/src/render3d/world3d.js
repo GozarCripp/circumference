@@ -8,10 +8,11 @@ import { TERRAIN, BIOME_GROUND } from '../data/terrain.js';
 import { terr, isSeen, heightAt, elevAt, groundKey, biome, fbm } from '../world/world.js';
 import * as assets from '../art/assets.js';
 import { patch, crisp, hashc } from './mats.js';
-import { landMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm } from './land.js';
+import { landMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm, shine } from './land.js';
 import { ROCKY, rockGeometry } from './rocks3d.js';
 import { emit as light, clearEmitters } from './lights3d.js';
 import { propKind, propMesh } from './props3d.js';
+import { initDungeon3d, updateDungeon, wall, floor, wallTop, floorAt, torchlight } from './dungeon3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 
 const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 17;
@@ -25,7 +26,14 @@ export const WATER_LAYER = 1;                                          // drawn 
 let scene = null;
 const meshes = new Map(), props = new Map();         // terrain key / art sprite -> { mesh, n, tiles }
 const boxGeo = new THREE.BoxGeometry(1, 1, 1), lavaGeo = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);   // wider than its tile: the bank is cut in the shader
-export function initWorld3d(s) { scene = s; }
+export function initWorld3d(s) { scene = s; initDungeon3d({ shape, put, emit, model: propFor }); }
+/** An instanced mesh of its own for a shape used only in dungeons (dungeon3d.js). */
+function shape(id, geo, mat) {
+  let m = meshes.get('#' + id);
+  if (!m) { const mesh = new THREE.InstancedMesh(geo(), mat(), PROP_CAP); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; scene.add(mesh); meshes.set('#' + id, m = batch(mesh, PROP_CAP)); }
+  return m;
+}
+function put(m, x, y, px, h, py, sx, sy, sz, turn, col) { if (m.n >= m.cap) return; M4.compose(V3.set(px, h, py), QY.setFromAxisAngle(UP, turn), SC.set(sx, sy, sz)); add(m, x, y, col); }
 
 const EXTRA = { bed: { key: 'bed', color: '#a89a6c', kind: 'ground' }, doorway: { key: 'doorway', color: '#0b0614', kind: 'ground' } };
 function meshFor(key) {
@@ -145,34 +153,23 @@ function beam(x, y, top, color, h) {
   box('beam', x, y, x, y, top, 0.22, h, 0.22, true, BEAM_COL);
   box('beam', x, y, x, y, top, 0.5, h * 0.35, 0.5, true, BEAM_COL);
 }
-// inside dungeons: the way out up is a stone arch in a shaft of light; the way down a dark pit with a glow
-function stairs(d, x, y, top, vis) {
-  if (d.key === 'up') {
-    const k = 'pwall';
-    box(k, x, y, x - 0.42, y, top, 0.16, 1.4, 0.3, vis); box(k, x, y, x + 0.42, y, top, 0.16, 1.4, 0.3, vis); box(k, x, y, x, y, top + 1.4, 1.0, 0.2, 0.3, vis);
-    beam(x, y, top, '#fff3b0', 6);
-  } else {
-    box('doorway', x, y, x, y, top - 0.02, 0.8, 0.05, 0.8, vis);
-    beam(x, y, top - 0.5, '#ffd23f', 1.6);
-  }
-}
-
 /** Surface height (world units) a creature stands on at tile (x, y). */
 export function standY(x, y) {
   if (G.dg && !isSeen(x, y)) return 0;
   const d = terr(x, y);
   if (d.kind === 'liquid') return -0.12;
   if (d.kind === 'solid') return solidTop(d, x, y);
-  return Math.max(0, heightAt(x, y)) * ZG;
+  return Math.max(0, heightAt(x, y)) * ZG + (G.dg ? floorAt(x, y) : 0);
 }
 function solidTop(d, x, y) {
-  if (G.dg || d.key === 'wall') return WALL_H + (G.dg ? 0 : elevAt(x, y) * ZG);
+  if (G.dg) return wallTop(x, y);
+  if (d.key === 'wall') return WALL_H + elevAt(x, y) * ZG;
   return Math.max(1.1, heightAt(x, y) * ZS) + (d.key === 'crag' ? 2.4 * (fbm((x % WS + WS) % WS, (y % WS + WS) % WS, 6, 98) - .5) + .35 * hashc(x, y, 69) : 0);     // peaks and saddles along a ridge
 }
 
 
 /** What a tile's ground is made of. */
-const under = (d, x, y) => (d.hot ? 'lava' : ROCKY(d.key) ? BIOME_GROUND[biome(x, y)] : d.kind === 'solid' ? 'dirt' : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
+const under = (d, x, y) => (d.hot ? 'lava' : ROCKY(d.key) ? BIOME_GROUND[biome(x, y)] : d.kind === 'solid' ? (G.dg ? groundKey(x, y) : 'dirt') : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.key === 'vent' ? groundKey(x, y) : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
 let work = null, built = '', cx = 0, cy = 0, grassAt = '';
 const SPAN = 2 * DRAW_R + 3, tall = new Uint8Array(SPAN * SPAN);
 let lit = [];                                        // lights found while building; they change over with the meshes
@@ -181,6 +178,7 @@ export const invalidate = (now) => { built = ''; if (now === true) work = null; 
 
 /** Rebuild when needed: a few rows a frame while the old land stays up (all at once for the first look at a place). */
 export function updateWorld(px, py, artVer) {
+  if (G.dg) updateDungeon(performance.now());
   const P = G.P, sig = [G.dg ? G.dg.k + G.dg.i + '|' + (G.turn >> 2) : 'ow', artVer, P.camp ? P.camp.x + ',' + P.camp.y : ''].join('|');
   if (sig === built && Math.max(Math.abs(px - cx), Math.abs(py - cy)) < (G.dg ? 1 : REBUILD) && !work) { grow(px, py); return; }
   if (!work) {
@@ -200,7 +198,7 @@ function* build() {
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) m.n = 0;
   tall.fill(0); lit = [];
-  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && !isSeen(cx + x, cy + y) ? '' : under(d, cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
+  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && !isSeen(cx + x, cy + y) ? '' : under(d, cx + x, cy + y)); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
   yield;
   for (let j = -R; j <= R; j++) { if (j % 3 === 0) yield; for (let i = -R; i <= R; i++) {
@@ -208,19 +206,21 @@ function* build() {
     if (dd > R * R || (G.dg && !isSeen(x, y))) continue;
     const d = terr(x, y);
     if (d.kind === 'none') continue;
+    if (G.dg && (d.hot || d.kind === 'liquid')) floor(d, x, y, 1);                // the ceiling over a pool
     if (d.hot) { lava(d.key, x, y); continue; }
     if (d.kind === 'liquid') { place(d.key, x, y, -1, -0.12, d.deep ? .9 : 1); place('bed', x, y, -1.5, d.deep ? -.98 : -.5, d.deep ? .7 : .95); continue; }
     // ambient occlusion: ground tucked in beside tall things is darker; broad patches of tone break up the flatness
     const o = (j + DRAW_R + 1) * SPAN + i + DRAW_R + 1;
     const ao = 1 - .055 * (tall[o - 1] + tall[o + 1] + tall[o - SPAN] + tall[o + SPAN]) - .025 * (tall[o - SPAN - 1] + tall[o - SPAN + 1] + tall[o + SPAN - 1] + tall[o + SPAN + 1]);
     const tone = .9 + .1 * Math.sin(x * .31 + Math.sin(y * .23) * 1.7) + .06 * hashc(x, y, 17);
-    if (ROCKY(d.key)) { rock(d.key, x, y, tone); continue; }
-    if (d.kind === 'solid') { place(d.key, x, y, -1, solidTop(d, x, y), tone); continue; }
-    const top = Math.max(0, heightAt(x, y)) * ZG;
-    place(d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key, x, y, -1, top, Math.max(.45, ao) * tone);
+    if (ROCKY(d.key) && !G.dg) { rock(d.key, x, y, tone); continue; }
+    if (d.kind === 'solid') { const own = G.dg && wall(d, x, y, tone); if (own !== 'none') place(own ? groundKey(x, y) : d.key, x, y, -1, own ? 0 : solidTop(d, x, y), tone); continue; }
+    const top = G.dg ? standY(x, y) : Math.max(0, heightAt(x, y)) * ZG, dim = Math.max(.45, ao) * tone;
+    place(under(d, x, y), x, y, -1, top, dim);
+    if (G.dg) floor(d, x, y, tone);
     if (d.key === 'ash' && dd < LOW_FAR * LOW_FAR && hashc(x, y, 61) > .9) rubble(x, y, top);
     if (d.dd) { entrance(d, x, y, top, true); continue; }
-    if (d.key === 'up' || d.key === 'down') { stairs(d, x, y, top, true); continue; }
+    if (d.key === 'up' || d.key === 'down' || d.key === 'torch') continue;
     if (d.kind === 'prop' && dd <= (d.tall ? PROP_FAR * PROP_FAR : LOW_FAR * LOW_FAR)) (/^[db]?tree$/.test(d.key) ? tree : prop)(d.key, x, y, top, dd);
   } }
   yield;
@@ -304,7 +304,7 @@ function grow(px, py) {
 }
 
 /** Solid height at a point, for the camera: walls, rocks, or the ground itself. */
-export function coverAt(x, y) { const tx = Math.round(x), ty = Math.round(y), d = terr(tx, ty); return d.kind === 'solid' ? solidTop(d, tx, ty) : d.kind === 'none' ? WALL_H : standY(tx, ty); }
+export function coverAt(x, y) { const tx = Math.round(x), ty = Math.round(y), d = terr(tx, ty); return d.kind === 'solid' ? (G.dg ? wallTop(tx, ty, true) : solidTop(d, tx, ty)) : d.kind === 'none' ? WALL_H : standY(tx, ty); }
 
 /** Tile hit by a ray (phones: tap to inspect). */
 export function pickWorld(ray) {

@@ -391,6 +391,15 @@ function chest(k, r, v) {
   }
 }
 
+/** A standing iron brazier (dungeons). */
+function torch(k) {
+  const I = '#4A434C';
+  k.line(18, 56, 23, 40, I, 1); k.line(30, 56, 25, 40, shade(I, -1), 1); k.R(23, 38, 3, 16, shade(I, -1));
+  k.R(17, 36, 15, 2, shade(I, 2)); k.R(18, 38, 13, 2, I); k.R(20, 40, 9, 1, shade(I, -1));
+  for (const [y, w, c] of [[24, 1, '#D0312D'], [26, 3, '#D0312D'], [29, 5, '#FF6A00'], [32, 9, '#FF6A00'], [34, 11, '#FF6A00']]) k.R(24 - (w >> 1), y, w, 36 - y, c);
+  k.R(22, 32, 5, 4, '#FFD23F'); k.R(24, 29, 1, 4, '#FFD23F');
+}
+
 function campfire(k, r, v, f) {
   const stoneC = PAL.stone;
   const stone = (x, y, i) => {
@@ -573,7 +582,7 @@ const DRAWERS = {
   tree, bush, stump, dtree, btree, reed, pillar, cactus, pdoor, chest,
   ddoor0: ddoorJungle, ddoor1: ddoorSwamp, ddoor2: ddoorCastle, ddoor3: ddoorMountain, ddoor4: ddoorDesert, ddoor5: ddoorHell,
   dlock: (k, r, v) => dlockDoor(k, r, v, false), dopen: (k, r, v) => dlockDoor(k, r, v, true),
-  dkey, trap: trapPlate, trapd: trapSpikes,
+  torch, dkey, trap: trapPlate, trapd: trapSpikes,
   up: (k, r, v) => stairs(k, r, v, true), down: (k, r, v) => stairs(k, r, v, false),
 };
 

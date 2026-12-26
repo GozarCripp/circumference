@@ -18,6 +18,7 @@ import { biome, tdist, dist0, free, mfree, isVis, isDeep, los as sight, climbabl
 import { hurt, damageMon, theName } from './combat.js';
 import { gearItem, genGear, potionItem, goldItem, scrollItem } from './loot.js';
 import { spawnNPCs } from './quests.js';
+import { outside } from '../world/dungeon.js';
 import { randomSpell } from './spells.js';
 import { SOULS, moveOf, blowDamage } from './souls.js';
 import { seatOf, layerOf, heroesOn, withPlayer } from './players.js';
@@ -268,7 +269,8 @@ const dot = (m, d) => (m.boss && seatOf(G.P).souls ? Math.max(1, Math.round(Math
 /** One step, sliding along whatever is in the way. */
 function stepBy(m, dx, dy) {
   for (const [a, b] of [[dx, dy], [dx, 0], [0, dy]]) {
-    if ((a || b) && mfree(m, m.x + a, m.y + b)) { m.x += a; m.y += b; return true; }
+    const out = m.leash ? outside(m, m.x + a, m.y + b) : 0;                 // a boss keeps to its hall (world/dungeon.js)
+    if ((a || b) && !(out && out >= outside(m, m.x, m.y)) && mfree(m, m.x + a, m.y + b)) { m.x += a; m.y += b; return true; }
   }
   return false;
 }

@@ -7,8 +7,8 @@ import { U, patch, hashc } from './mats.js';
 
 const N = 128, MAP = 128;                              // texels per layer (two tiles wide); tiles across the splat map
 export const LAYERS = ['', 'dirt', 'bed', 'silt', 'lava', ...Object.values(TERRAIN).filter(d => d.kind === 'ground' || d.kind === 'solid').map(d => d.key), 'reed', 'tree', 'dtree'];
-const OWN = { dirt: '#6b5238', bed: '#a89a6c', silt: '#4c4a34', lava: '#4a3030' };
-const MOSS = { jwall: 1, swall: .7, wall: .75, cwall: .45, mwall: .25, rock: .3, pyr: .06, pwall: .05, srock: .04, crag: .55, basalt: 0 };          // for natural rock (rocks3d.js): how strongly its layers show
+const OWN = { dirt: '#6b5238', bed: '#a89a6c', silt: '#4c4a34', lava: '#4a3030', hwall: '#544040', hfloor: '#665250', jwall: '#77806c', jfloor: '#72775c', pwall: '#c2b08e', pfloor: '#94815f' };
+const MOSS = { jwall: .7, swall: .7, wall: .75, cwall: .45, mwall: .25, rock: .3, pyr: .06, pwall: .05, srock: .04, crag: .55, basalt: 0 };          // for natural rock (rocks3d.js): how strongly its layers show
 const WET = { mud: 1, stone: .8, rubble: .5, grass: .3, jfloor: .6, ice: 1, pfloor: .35, dirt: .5 };
 const layer = k => Math.max(0, LAYERS.indexOf(k));
 
@@ -64,6 +64,8 @@ const mod = v => ((v % MAP) + MAP) % MAP;
 export function splat(x, y, key) { const o = (mod(y) * MAP + mod(x)) * 4; map[o] = layer(key); map[o + 1] = (WET[key] || 0) * 255; map[o + 2] = map[o + 3] = 0; }
 /** How hot tile (x, y) looks (0..1), and for lava which way it flows. */
 export function warm(x, y, k, flow) { const o = (mod(y) * MAP + mod(x)) * 4; map[o + 2] = Math.max(map[o + 2], k * 255); if (flow !== undefined) map[o + 3] = ((flow / 6.2832 % 1 + 1) % 1) * 255; }
+/** How much torchlight falls on tile (x, y), 0..1.5 (dungeons only: outdoors this channel is the flow of lava). */
+export function shine(x, y, k) { map[(mod(y) * MAP + mod(x)) * 4 + 3] = Math.min(255, k * 170); }
 export const heatAt = (x, y) => map[(mod(y) * MAP + mod(x)) * 4 + 2] / 255;
 export const splatDone = () => { mapTex.needsUpdate = true; };
 /** Molten rock: its own light, no lamps. Drawn flush over the ground, with a ragged bank instead of square tiles. */
