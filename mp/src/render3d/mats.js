@@ -134,7 +134,7 @@ const LANDN = `#include <normal_fragment_maps>
 if (uFine > .5) normal = bump(normal, -vViewPosition, lh * .05 * smoothstep(16., 5., vViewPosition.z) * (1. - wet * .8));`;
 const LANDO = `
 #if LAND > 1
-if (uPool > .5 && max(abs(nw.x), abs(nw.z)) > .999 && texelFetch(uMap, ivec2(mod(floor(vW.xz + nw.xz * .1 + .5), 128.)), 0).r < .002) outgoingLight = fogColor;      // a cut wall is dark inside: no joints between its blocks
+if (uPool > .5 && max(abs(nw.x), abs(nw.z)) > .999 && texelFetch(uMap, ivec2(mod(floor(vW.xz + nw.xz * .1 + .5), 128.)), 0).r < .002) outgoingLight = fogColor * .08;      // a cut wall is dark inside: no joints between its blocks
 #endif
 if (wet > .01) { vec3 V = normalize(cameraPosition - vW), N = nw.y > .5 ? normalize(vec3(n2(vW.xz * 6. + uTime * .3) * .05 - .025, 1., .02 * sin(uTime + vW.x * 5.))) : normalize(nw + (lh - .5) * .3); float f = .04 + .96 * pow(1. - max(dot(N, V), 0.), 5.);
   outgoingLight = mix(outgoingLight * (1. - .5 * wet), env(reflect(-V, N)), wet * clamp(f + .04, 0., .45)); }
