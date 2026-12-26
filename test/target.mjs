@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { pick, fade, TARGET } from '../mp/src/render3d/target.js';
+const A = 'a', B = 'b';
+assert.equal(pick([]), null);
+assert.equal(pick([{ m: A, d: 3 }, { m: B, d: 1.5 }]), B, 'the closest');
+assert.equal(pick([{ m: A, d: 7 }]), null, 'a stranger across the field is left alone');
+assert.equal(pick([{ m: A, d: 7, hurt: .1 }]), A, 'unless it shoots you');
+assert.equal(pick([{ m: A, d: 1.5 }, { m: B, d: 3, hurt: .35 }]), B, 'whoever hurts most beats whoever is a bit closer');
+assert.equal(pick([{ m: A, d: 2, current: true }, { m: B, d: 3, off: Math.PI, hurt: .3 }]), B, 'also from behind');
+assert.equal(pick([{ m: A, d: 10, boss: true }]), A, 'a boss as you walk into its hall');
+assert.equal(pick([{ m: A, d: 4, boss: true }, { m: B, d: 2 }]), A, 'the boss before its company');
+assert.equal(pick([{ m: A, d: 8, boss: true }, { m: B, d: 1 }]), B, 'but not while something bites your leg');
+assert.equal(pick([{ m: A, d: 2, current: true }, { m: B, d: 1.5 }]), A, 'no flapping between two that are about as close');
+assert.equal(pick([{ m: A, d: 6, current: true }]), A, 'one you are on may step back a little');
+assert.ok(fade(1, 0) === 1 && fade(1, TARGET.fades / 2) === .5 && fade(1, 1e9) === 0);
+console.log('target ok');

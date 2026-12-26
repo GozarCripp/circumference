@@ -38,6 +38,10 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N8. Coloured-pencil sky for 3D: hatched dawn, day, dusk and night over paper, clouds drifting on their own, same day/night timing. Mock-up: `docs/plans/pencil-sky.html`, code: `render3d/sky3d.js`
 - [x] N9. Touch: Hit and Roll bigger, all buttons static, only the movement stick floats
 - [x] N10. Walking and running cost no stamina
+- [ ] N11. Auto-target: the game faces the closest or most dangerous enemy, bosses as you walk in; the player attacks and rolls. Smoother tracking (on the branch, being tested)
+- [ ] N12. Real fire: coal beds that smoulder and at times flare up (gas, grease), fading in and out, embers and smoke. Traps first, then torches, braziers and campfires
+- [ ] N13. Animation audit: every asset and action; list what is choppy or not fully animated in `docs/audits/`, for a later round
+- [ ] N14. Ask the owner about the red marks on Hit and Roll in the phone screenshot (2026-12-26)
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
 - [x] All 18 ponytail audit findings (`docs/audits/2026-12-26-ponytail.md`)

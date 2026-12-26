@@ -132,7 +132,7 @@ export const isAnimating = () => true;
 export const renderStats = () => ({ ...stats, calls: gl.info.render.calls, tris: gl.info.render.triangles, animals: zooList().map(z => z.id + ':' + z.st) });
 export const mouseDown = e => control.mouseDown(e, ov);
 export const key = control.key, releaseAll = control.releaseAll;
-export const lockOn = m => { c.lock = c.lock === m ? null : m; };
+export const lockOn = m => { c.lock = c.lock === m ? null : m; c.auto = false; };
 export const lockedOn = () => c.lock;
 export const debug = { control: c, press: control.press, setStick: control.setStick, get scene() { return scene; }, get camera() { return camera; } };
 
