@@ -12,12 +12,13 @@ import { itemShine } from '../render/ambience.js';
 import { shown } from '../game/monsters.js';
 import { con, theName } from '../game/combat.js';
 import { isVis, isDeep, biome, climbable } from '../world/world.js';
-import { WS } from '../core/config.js';
+import { WS, dayInfo } from '../core/config.js';
+import { WK } from '../core/util.js';
 import { panelOpen } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
-import { initWorld3d, updateWorld, invalidate, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
+import { initWorld3d, updateWorld, invalidate, changed, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
@@ -25,6 +26,7 @@ import { moveFor } from '../game/moves.js';
 import { tell } from '../game/souls.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { heatAt } from './land.js';
+import { ease, bounce } from './parts3d.js';
 import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js';
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
@@ -72,7 +74,7 @@ export function init(canvas2d) {
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); setFx3d(true);
   const t = () => performance.now(), hold = ms => { c.stop = Math.max(c.stop, t() + ms); };
-  on('asset', () => { artVer++; }); on('terrain', invalidate);
+  on('asset', () => { artVer++; }); on('terrain', changed);
   for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; clearGore(); });
   const spill = (m, n, force) => { const r = disp.get(m) || m, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1; splash(r.x - dx / L * .15, r.y - dy / L * .15, standY(m.x, m.y) + .55 * size(m), dx / L, dy / L, n, force); };
   on('hit', e => {
@@ -92,13 +94,15 @@ export function init(canvas2d) {
   on('miss', e => { if (e && e.why === 'dodged' && e.by && react.has(e.by)) react.set(e.by, { k: 'lunge', t0: t() }); });
   on('kill', e => {
     const m = e && e.mon; if (!m || !Number.isFinite(m.x)) return;
-    const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
+    outOf(m.x, m.y); const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
     // how it dies depends on what killed it: blades cut it in two, heavy blunt blows flatten it, the rest topple
     const how = !bloody() || !a ? 'fall' : blunt ? (a.big ? 'crush' : 'fall') : /thrust|shot|punch/.test(a.style) ? 'fall' : 'cut';
     ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, h: r?.h ?? c.yaw, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
     if (a) spill(m, how === 'fall' ? 26 : 70, how === 'crush' ? 1.8 : 1.4);
     react.delete(m); hold(how === 'fall' ? 90 : 140);
   });
+  on('drop', e => { if (e && Number.isFinite(e.x)) dropped(e.x, e.y); });
+  on('chest', () => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (G.items.has(WK(G.P.x + a, G.P.y + b))) dropped(G.P.x + a, G.P.y + b); outOf(c.x, c.y); });
   on('death', () => { deadT = t(); }); on('newgame', () => { deadT = 0; });
   autoTier = phone ? 'medium' : 'high';
   resize();
@@ -144,11 +148,14 @@ export const debug = { control: c, press: control.press, setStick: control.setSt
 // =====================================================================================================================
 const SKY_DAY = new THREE.Color(0xa9cdee), ZEN_DAY = new THREE.Color(0x3f7fd0), SKY_NIGHT = new THREE.Color(0x1a1a44), ZEN_NIGHT = new THREE.Color(0x070618), TOMB = new THREE.Color(0x0a0710), HELL = [new THREE.Color(0xa8583a), new THREE.Color(0x33222a)], HELL_N = [new THREE.Color(0x46160f), new THREE.Color(0x0e0508)], tint = new THREE.Color(), sky = new THREE.Color(), zen = new THREE.Color();
 let night = 0, hell = 0, haze = 0, lastLight = 0;                              // hell, haze: 0..1, eased, so the sky turns as you cross the ridge
-function updateLight(now) {
-  const a = ambient(), L = a.light ?? 1, bio = biome(Math.round(c.x), Math.round(c.y)), flick = 1 + .07 * Math.sin(now / 90) + .05 * Math.sin(now / 37);
+/** The hour of the day, gliding: the game's clock moves only 4 times a second, and the sun would jump with it. */
+let clockT = 0;
+function hourNow(dt) { clockT += Math.abs(G.turn - clockT) > 40 ? G.turn - clockT : (G.turn - clockT) * (1 - Math.exp(-dt / 2000)); return G.dg ? ambient() : dayInfo(clockT); }
+function updateLight(now, a) {
+  const L = a.light ?? 1, bio = biome(Math.round(c.x), Math.round(c.y)), flick = 1 + .07 * Math.sin(now / 90) + .05 * Math.sin(now / 37);
   gl.shadowMap.autoUpdate = !G.dg;                       // no sun underground, so nothing to draw shadows for
   night = G.dg ? 1 : Math.max(0, Math.min(1, (1 - L) / .5));
-  const dt = Math.min(1000, now - lastLight); lastLight = now;
+  const dt = Math.min(1000, now - lastLight), slow = 1 - Math.exp(-dt / 700); lastLight = now;
   hell += ((!G.dg && bio === 5 ? 1 : 0) - hell) * (1 - Math.exp(-dt / 900)); haze += (Math.max(hell * .3, G.dg ? 0 : heatAt(Math.round(c.x), Math.round(c.y))) - haze) * (1 - Math.exp(-dt / 400));
   if (G.dg) {
     sky.copy(TOMB); hemi.color.set(0xa294c8); hemi.groundColor.set(0x4a3a56); hemi.intensity = 1.7; sun.intensity = 0;
@@ -160,7 +167,7 @@ function updateLight(now) {
     if (hell > .004) { sky.lerp(COL.copy(HELL[0]).lerp(HELL_N[0], night), hell); zen.lerp(COL.copy(HELL[1]).lerp(HELL_N[1], night), hell); }
     const up = sunDir.y > .02, dir = up ? sunDir : moonDir, low = up ? Math.min(1, sunDir.y * 2.6) : 1;
     sun.color.set(up ? 0xfff0d0 : 0x8fa8ff); if (up) sun.color.lerp(COL.set(0xff8a3a), 1 - low);
-    sun.intensity = up ? .5 + 2.3 * Math.min(1, sunDir.y * 3) : .75;
+    sun.intensity = (up ? .5 + 2.3 * Math.min(1, sunDir.y * 3) : .75) * Math.min(1, Math.abs(sunDir.y - .02) * 9);     // sun and moon change places in the dark between them
     // the light never sinks below ~17 degrees, or its shadows would cross the whole map
     sun.position.copy(dir); sun.position.y = Math.max(.3, dir.y); sun.position.normalize().multiplyScalar(45);
     const gx = Math.round(c.x / 2) * 2, gy = Math.round(c.y / 2) * 2;
@@ -168,14 +175,14 @@ function updateLight(now) {
     hemi.color.copy(sky).lerp(COL.set(0xffffff), .35); hemi.groundColor.set(0x6a5a48).lerp(COL.set(0x1c1a34), night); hemi.intensity = 1.35 - .55 * night;
     torch.intensity = 2.8 * night * flick; torch.distance = 9;
     if (hell > .004) { sun.color.lerp(COL.set(0xff9a5a), .7 * hell); sun.intensity *= 1 - .3 * hell; hemi.color.lerp(COL.set(0xd88a70), .6 * hell); hemi.groundColor.lerp(COL.set(0xd8401a), .75 * hell); hemi.intensity += .35 * hell; }   // smoke above, fire below
-    const dawn = a.t < .36 ? 1 : 0; U.uMist.value = Math.max(bio === 1 ? .6 : 0, dawn * .55 * (1 - Math.abs((a.t || 0) - .28) * 9 > 0 ? 1 : .4), night * .35);
+    const dawn = a.t < .36 ? 1 : 0; U.uMist.value += slow * (Math.max(bio === 1 ? .6 : 0, dawn * .55 * (1 - Math.abs((a.t || 0) - .28) * 9 > 0 ? 1 : .4), night * .35) - U.uMist.value);
     scene.fog.near = 9; scene.fog.far = VIEW_FAR - 1 - (16 - 7 * hell) * night;
   }
   scene.fog.color.copy(sky); gl.setClearColor(sky);
   if (!G.dg) paintSky(a, sky, night, hell);
   torch.position.set(pivot.x + Math.cos(c.yaw) * .7 * c.side + Math.sin(c.yaw) * .7, camZ + 1.65, pivot.y - Math.sin(c.yaw) * .7 * c.side + Math.cos(c.yaw) * .7);   // over the shoulder, so it lights the hero's back too
   U.uSky.value.copy(sky).lerp(zen, .35); U.uZen.value.copy(G.dg ? sky : zen); U.uSun.value.copy(sunDir.y > .02 ? sunDir : moonDir).normalize(); U.uSunCol.value.copy(sun.color).multiplyScalar(G.dg ? .15 : sunDir.y > .02 ? 1 : .35);
-  U.uSee.value = Math.max(1.6, camD + .1); U.uOver.value = open; U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); U.uWind.value = G.dg ? 0 : bio === 3 ? 1.6 : 1;
+  U.uSee.value = Math.max(1.6, camD + .1); U.uOver.value = open; U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); U.uWind.value += ((G.dg ? 0 : bio === 3 ? 1.6 : 1) - U.uWind.value) * slow;
 }
 const COL2 = new THREE.Color();
 
@@ -185,18 +192,22 @@ function initDust() {
   const N = 420, p = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) p[i] = Math.random() * 22;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
   dust = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-    uniforms: { cam: { value: new THREE.Vector3() }, t: { value: 0 }, vel: { value: new THREE.Vector2() }, col: { value: new THREE.Color() }, size: { value: 4 }, fly: { value: 0 }, amt: { value: 1 } },
-    vertexShader: `uniform vec3 cam; uniform float t, size, fly; uniform vec2 vel; varying float a;
-      void main(){ vec3 q = position + vec3(vel.x * t + sin(t * .7 + position.y) * .5, vel.y * t + sin(t * .9 + position.x) * .3, cos(t * .6 + position.x) * .5);
+    uniforms: { cam: { value: new THREE.Vector3() }, t: { value: 0 }, off: { value: new THREE.Vector2() }, col: { value: new THREE.Color() }, size: { value: 4 }, fly: { value: 0 }, amt: { value: 1 } },
+    vertexShader: `uniform vec3 cam; uniform float t, size, fly; uniform vec2 off; varying float a;
+      void main(){ vec3 q = position + vec3(off.x + sin(t * .7 + position.y) * .5, off.y + sin(t * .9 + position.x) * .3, cos(t * .6 + position.x) * .5);
         q = mod(q - cam + 11., 22.) - 11. + cam; vec4 m = viewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * m;
         float tw = max(0., sin(t * 2. + position.x * 9.)); a = (1. - smoothstep(6., 11., length(m.xyz))) * smoothstep(.6, 1.6, -m.z) * mix(.75, tw * 1.6, fly);
         gl_PointSize = clamp(size * 9. / max(.5, -m.z), 1., 6.); }`,
     fragmentShader: 'uniform vec3 col; uniform float fly, amt; varying float a; void main(){ gl_FragColor = vec4(col * (1. + fly * 2.5), a * amt);\n#include <colorspace_fragment>\n}' }));
   dust.frustumCulled = false; dust.renderOrder = 3; scene.add(dust);
 }
-function updateDust(now) {
+const DUST_COL = new THREE.Color(), blow = { x: 0, y: 0 };
+function updateDust(now, dt) {
   const b = biome(Math.round(c.x), Math.round(c.y)), m = MOTES[b] || MOTES[2], u = dust.material.uniforms, ff = !G.dg && night > .5 && b < 3;
-  u.cam.value.copy(camera.position); u.t.value = now / 1000; u.col.value.set(ff ? 0xc8ff5a : G.dg ? 0xffc890 : m[0]); u.vel.value.set(G.dg ? .05 : ff ? .1 : m[1], G.dg ? .03 : ff ? .02 : m[2]); u.size.value = ff ? 5 : m[3]; u.fly.value = ff ? 1 : b === 5 && !G.dg ? .75 : 0; u.amt.value = ff || b === 5 ? 1 : .6;
+  const k = 1 - Math.exp(-dt / 700), to = (q, v) => q.value += (v - q.value) * k;                  // crossing a border, one kind turns into the other
+  u.cam.value.copy(camera.position); u.t.value = now / 1000; u.col.value.lerp(DUST_COL.set(ff ? 0xc8ff5a : G.dg ? 0xffc890 : m[0]), k);
+  blow.x += ((G.dg ? .05 : ff ? .1 : m[1]) - blow.x) * k; blow.y += ((G.dg ? .03 : ff ? .02 : m[2]) - blow.y) * k; u.off.value.x = (u.off.value.x + blow.x * dt / 1000) % 22; u.off.value.y = (u.off.value.y + blow.y * dt / 1000) % 22;
+  to(u.size, ff ? 5 : m[3]); to(u.fly, ff ? 1 : b === 5 && !G.dg ? .75 : 0); to(u.amt, ff || b === 5 ? 1 : .6);
 }
 
 // =====================================================================================================================
@@ -222,12 +233,12 @@ function card(spr, x, y, z, sc, tag, shadow = true, yaw) {
   return m;
 }
 /** Smooth position: spreads each hop over the time the creature has been taking between hops, so walking looks continuous. */
-function track(e, now) {
+function track(e, now, most = 520) {
   let r = disp.get(e);
   if (!r) disp.set(e, r = { x: e.x, y: e.y, sx: e.x, sy: e.y, tx: e.x, ty: e.y, t0: 0, dur: 300, last: now, born: now });
   if (e.x !== r.tx || e.y !== r.ty) {
     if (Math.abs(e.x - r.x) > 2.6 || Math.abs(e.y - r.y) > 2.6) { r.x = r.sx = e.x; r.y = r.sy = e.y; } else { r.sx = r.x; r.sy = r.y; }
-    r.dur = Math.max(160, Math.min(520, (now - r.last) * 1.04)); r.last = r.t0 = now; r.tx = e.x; r.ty = e.y;
+    r.dur = Math.max(160, Math.min(most, (now - r.last) * 1.04)); r.last = r.t0 = now; r.tx = e.x; r.ty = e.y;
   }
   const k = Math.min(1, (now - r.t0) / r.dur); r.x = r.sx + (r.tx - r.sx) * k; r.y = r.sy + (r.ty - r.sy) * k; r.go = k < 1;
   return r;
@@ -245,20 +256,27 @@ function heading(q, r, dt) {
   return r.h;
 }
 const near = (e, r) => Math.abs(e.x - c.x) < r && Math.abs(e.y - c.y) < r;
+/** Something was just dropped at (x, y): it pops up out of the body or chest it was in, bounces and settles. */
+const drops = new Map(), DROP = .95;
+const dropped = (x, y) => drops.set(WK(x, y), { t: 0, x, y, dx: 0, dy: 0 });
+const outOf = (x, y) => { for (const d of drops.values()) if (!d.t && Math.hypot(x - d.x, y - d.y) < 3) { d.dx = x - d.x; d.dy = y - d.y; } };
 function creatures(now, dt) {
   used = 0;
+  for (const [k, d] of drops) if ((d.t += dt / 1000) > DROP) drops.delete(k);
   G.items.forEach((it, k) => {
     const i = k.indexOf(','); let x = +k.slice(0, i), y = +k.slice(i + 1);
     if (!G.dg) { x += Math.round((c.x - x) / WS) * WS; y += Math.round((c.y - y) / WS) * WS; }
     if (Math.abs(x - c.x) > 24 || Math.abs(y - c.y) > 24 || !isVis(x, y)) return;
-    const m = card(assets.sprite(assets.itemSpriteId(it)), x, y, standY(x, y) + .16 + .06 * Math.sin(now / 420 + x), .75, { x, y }), s = itemShine(it);
+    const d = drops.get(k), q = d ? d.t : DROP, f = d ? (1 - Math.min(1, q / .62)) : 0, rest = ease(.6, DROP, q);
+    const m = card(assets.sprite(assets.itemSpriteId(it)), x + (d ? d.dx * f : 0), y + (d ? d.dy * f : 0), standY(x, y) + .16 + bounce(q, .75, .45) + rest * .06 * Math.sin(now / 420 + x), .75 * (.35 + .65 * ease(0, .16, q)), { x, y }), s = itemShine(it); if (d) m.rotation.z = 5 * f * f * (d.dx + d.dy < 0 ? -1 : 1);
     m.material.emissiveIntensity = .25; if (s) { m.material.emissive.set(s); m.material.emissiveIntensity = 1.3 + .5 * Math.sin(now / 260); }
   });
   for (const n of G.npcs) {
     if (!near(n, 30)) continue;
-    const r = track(n, now); if (!isVis(n.x, n.y)) continue;
-    const m = card(assets.sprite('npc/' + (n.look || n.id)), r.x, r.y, standY(n.x, n.y) + (r.go ? Math.abs(Math.sin(now / 90)) * .05 : 0), 1.02, { x: n.x, y: n.y });
-    m.scale.y *= 1 + .015 * Math.sin(now / 480 + n.x); m.material.emissiveIntensity = flashOf(n);
+    const r = track(n, now, 950); if (!isVis(n.x, n.y)) continue;                                        // they stroll: a tile takes them most of a second
+    const z = standY(Math.round(r.x), Math.round(r.y)), step = now / 165 + n.x; r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * (1 - Math.exp(-dt / 110)); r.w = (r.w || 0) + ((r.go ? 1 : 0) - (r.w || 0)) * (1 - Math.exp(-dt / 120));
+    const m = card(assets.sprite('npc/' + (n.look || n.id)), r.x, r.y, r.z + r.w * Math.abs(Math.sin(step)) * .055, 1.02, { x: n.x, y: n.y });
+    m.scale.y *= 1 + .015 * Math.sin(now / 480 + n.x); m.rotation.z = r.w * .06 * Math.sin(step); m.material.emissiveIntensity = flashOf(n);
   }
   for (const q of G.mons) {
     if (!near(q, 30)) continue;
@@ -393,9 +411,9 @@ export function render(now) {
   const t0 = performance.now();
   if (document.pointerLockElement === ov && (panelOpen() || popOpen() || titleVisible() || G.over)) document.exitPointerLock();
   control.update(dt, t0);
-  updateWorld(Math.round(c.x), Math.round(c.y), artVer);
+  updateWorld(Math.round(c.x), Math.round(c.y), artVer, now);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
-  updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now);
+  const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now, dt);
   creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   aim(dt);
   gl.info.reset(); U.uPool.value = G.dg ? 1 : 0; U.uFine.value = tier === 'low' ? 0 : 1;

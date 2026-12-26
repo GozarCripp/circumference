@@ -100,15 +100,25 @@ const MAKE = {
   },
   chest() {
     const m = model(6), G = '#c79a3c'; m.box('#6e4526', 0, .18, 0, .66, .34, .42);
-    m.put(new THREE.CylinderGeometry(.21, .21, .66, 18, 1, false, 0, Math.PI), '#7d5230', 0, .35, 0, { r: [0, 0, Math.PI / 2] });
-    for (const x of [-.26, 0, .26]) m.box(G, x, .18, 0, .05, .36, .44).put(new THREE.CylinderGeometry(.22, .22, .05, 18, 1, false, 0, Math.PI), G, x, .35, 0, { r: [0, 0, Math.PI / 2] });
-    m.box(G, 0, .35, 0, .68, .035, .44).box('#e8c25a', 0, .32, .225, .11, .14, .03).box('#1c1410', 0, .31, .243, .025, .05, .01); return m.done();
+    for (const x of [-.26, 0, .26]) m.box(G, x, .17, 0, .05, .34, .44);
+    m.box('#140d0a', 0, .352, 0, .58, .004, .34); return m.done();                        // the dark inside
   },
-  dlock() { const m = model(7); frame(m); planks(m, -.41, .82, 1.76, 0, '#d8a93c'); m.box('#d8a93c', .27, .72, .06, .14, .18, .05).box('#1c1410', .27, .7, .09, .03, .07, .01); return m.done(); },
-  dopen() { const m = model(8); frame(m); const p = model(8); planks(p, 0, .82, 1.76, 0, '#8a8a94'); m.put(p.done(), '#6e4a2c', -.41, 0, 0, { r: [0, -1.75, 0] }); return m.done(); },
+  /** The parts that move (parts3d.js), each built round its hinge: the chest's lid, a door's leaf and lock, the spikes; and dust. */
+  lid() {
+    const m = model(16), G = '#c79a3c'; m.put(new THREE.CylinderGeometry(.21, .21, .66, 18, 1, false, 0, Math.PI), '#7d5230', 0, 0, .21, { r: [0, 0, Math.PI / 2] });
+    for (const x of [-.26, 0, .26]) m.put(new THREE.CylinderGeometry(.22, .22, .05, 18, 1, false, 0, Math.PI), G, x, 0, .21, { r: [0, 0, Math.PI / 2] });
+    for (const s of [-1, 1]) m.box(G, 0, .012, .21 + s * .205, .68, .035, .03).box(G, s * .325, .012, .21, .03, .035, .42);
+    return m.box('#e8c25a', 0, -.03, .435, .11, .14, .03).box('#1c1410', 0, -.04, .453, .025, .05, .01).done();
+  },
+  leaf() { const m = model(8); planks(m, 0, .82, 1.76, 0, '#d8a93c'); return m.done(); },
+  lock() { return model(7).box('#d8a93c', 0, 0, 0, .14, .14, .05).box('#1c1410', 0, -.01, .03, .03, .06, .01).put(new THREE.TorusGeometry(.045, .012, 6, 12, Math.PI), '#b8bcc4', 0, .07, 0).done(); },
+  spikes() { const m = model(11); for (let i = 0; i < 9; i++) m.put(new THREE.ConeGeometry(.04, .42, 7), i % 4 ? '#b8bcc4' : '#8a4a44', (i % 3 - 1) * .26, .22, (Math.floor(i / 3) - 1) * .26); return m.done(); },
+  puff() { return model(17).ball('#b9ad9c', 0, 0, 0, 1, .8, 1).done(); },
+  dlock() { const m = model(7); frame(m); return m.done(); },
+  dopen() { return MAKE.dlock(); },
   dkey() { const m = model(9), G = [1.35, .85, .2]; m.put(new THREE.TorusGeometry(.09, .025, 8, 20), G, 0, .62, 0).box(G, 0, .4, 0, .035, .3, .035).box(G, .05, .3, 0, .08, .035, .03).box(G, .045, .37, 0, .06, .03, .03); return m.done(); },
   trap() { return model(10).box('#a08a62', 0, .008, 0, .84, .03, .84).done(); },
-  trapd() { const m = model(11).box('#5a4a36', 0, .008, 0, .84, .03, .84); for (let i = 0; i < 9; i++) m.put(new THREE.ConeGeometry(.04, .42, 7), i % 4 ? '#b8bcc4' : '#8a4a44', (i % 3 - 1) * .26, .22, (Math.floor(i / 3) - 1) * .26); return m.done(); },
+  trapd() { const m = model(11).box('#5a4a36', 0, .008, 0, .84, .03, .84); for (let i = 0; i < 9; i++) m.put(new THREE.CylinderGeometry(.055, .055, .004, 9), '#17100c', (i % 3 - 1) * .26, .025, (Math.floor(i / 3) - 1) * .26); return m.done(); },
   pdoor() {
     const m = model(12), S = '#c7a86a', G = [1.3, .95, .35]; for (const s of [-1, 1]) m.box(S, s * .42, .75, 0, .22, 1.5, .5).box(G, s * .42, .12, 0, .24, .05, .52).box(G, s * .42, 1.35, 0, .24, .05, .52);
     m.box(S, 0, 1.6, 0, 1.2, .24, .6).box(S, 0, 1.76, 0, .9, .12, .5).box('#0b0614', 0, .74, 0, .64, 1.48, .1).put(new THREE.CylinderGeometry(.11, .11, .05, 24), G, 0, 1.6, .31, { r: [Math.PI / 2, 0, 0] }); return m.done();

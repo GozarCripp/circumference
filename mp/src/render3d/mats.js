@@ -7,7 +7,7 @@ export const CURVE = Math.PI / WS;                     // ground at distance d s
 export const U = {
   uHero: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCurve: { value: CURVE }, uWind: { value: 1 }, uMist: { value: 0 },
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSee: { value: 0 }, uOver: { value: 0 },
-  uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uPool: { value: 0 },                        // land.js: material layers, which tile has which
+  uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uPool: { value: 0 }, uLit: { value: null },                        // land.js: material layers, which tile has which
   uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Matrix4() }, uRefr: { value: 0 },   // post.js: the scene without its water
 };
 const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind; varying vec3 vW;\n';
@@ -15,7 +15,7 @@ const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind; varying ve
 export const ENV = `uniform vec3 uSun, uSunCol, uSky, uZen;
 vec3 env(vec3 r){ return mix(uSky, uZen, smoothstep(0., .7, r.y)) + uSunCol * (pow(max(dot(r, uSun), 0.), 90.) * 3. + pow(max(dot(r, uSun), 0.), 9.) * .18); }
 `;
-const FRAG = ENV + `uniform float uTime, uMist, uSee, uOver, uPool; uniform vec2 uHero; varying vec3 vW;
+const FRAG = ENV + `uniform sampler2D uLit; uniform float uTime, uMist, uSee, uOver, uPool; uniform vec2 uHero; varying vec3 vW;
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 289.);
   #define H2(q) fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5)
   return mix(mix(H2(i), H2(i + vec2(1., 0.)), f.x), mix(H2(i + vec2(0., 1.)), H2(i + vec2(1., 1.)), f.x), f.y); }
@@ -177,6 +177,7 @@ const FOG = `
   fogFactor *= .6;                                    // it shines through the haze
 #endif
   fogFactor = max(fogFactor, uMist * smoothstep(3., 16., vFogDepth) * (1. - smoothstep(.1, 2.4, vW.y)));   // mist hugs the ground
+  if (uPool > .5) fogFactor = mix(1., fogFactor, texture2D(uLit, (vW.xz + .5) / 128.).r);                      // dungeon floor just seen comes up out of the dark (world3d.js)
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
 #endif`;
 
