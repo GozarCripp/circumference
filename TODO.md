@@ -40,7 +40,8 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N10. Walking and running cost no stamina
 - [ ] N11. Auto-target: the game faces the closest or most dangerous enemy, bosses as you walk in; the player attacks and rolls. Smoother tracking (on the branch, being tested)
 - [x] N12. Real fire: coal traps that smoulder, flare and die down, embers and smoke; the same fire on torches, braziers and campfires (on the branch, not published)
-- [ ] N13. Animation audit: every asset and action; list what is choppy or not fully animated in `docs/audits/`, then agents fix the list (owner: "swarm it")
+- [x] N13. Animation audit: `docs/audits/2026-12-26-animation.md`, 61 findings
+- [ ] N15. Swarm on the audit's list (owner: "swarm it"), four agents: hero body, monsters and shots, world, interface. Left for later: 4 (staff look), 10, 18 weather, 19 fishing, 27, 48, 49, 50, 51, 57
 - [x] N14. Touch buttons, from the owner's red marks: Roll as big as Hit and further left, Use bigger in the gap between them, no Lock button (on the branch, not published)
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
