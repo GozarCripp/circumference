@@ -34,6 +34,7 @@ export { touchStick, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
 import { climbMove, climbAt } from './climb3d.js';
 import * as control from './control.js';
+import { terr } from '../world/world.js';
 
 const { c } = control;
 const FOV = 66, BACK = phone ? 4.6 : 2.9, HEAD = phone ? 1.3 : 1.02, SHOULDER = .5;       // camera: distance behind, height, offset to the side
@@ -84,7 +85,7 @@ export function init(canvas2d) {
     hold(e.exec ? 210 : e.big ? 125 : e.crit ? 100 : 55); if (e.exec || e.big || e.crit) kickT = t();
   });
   on('stagger', e => { if (e && e.mon) { react.set(e.mon, { k: 'stag', t0: t() }); hold(110); kickT = t(); } });
-  on('hurt', e => { hurtT = t(); if (e && e.by && Number.isFinite(e.by.x) && e.kind !== 'poison') react.set(e.by, { k: 'lunge', t0: t() }); });
+  on('hurt', e => { hurtT = t(); if (e) { const by = e.by && Number.isFinite(e.by.x) ? e.by : null; myHit.a = by && (by.x !== c.x || by.y !== c.y) ? Math.atan2(c.x - by.x, c.y - by.y) : c.face; myHit.n = (e.dmg || 0) / G.P.max; } if (e && e.by && Number.isFinite(e.by.x) && e.kind !== 'poison') react.set(e.by, { k: 'lunge', t0: t() }); });
   on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t(), ticks: e.ticks, big: e.big }); });
   on('whiff', e => { if (e && e.mon) react.set(e.mon, { k: 'lunge', t0: t() }); });
   on('miss', e => { if (e && e.why === 'dodged' && e.by && react.has(e.by)) react.set(e.by, { k: 'lunge', t0: t() }); });
@@ -310,19 +311,22 @@ function creatures(now, dt) {
 }
 
 // ---- heroes ---------------------------------------------------------------------------------------------------------
+const myHit = { a: 0, n: 0, t: 1e9 }, wades = (x, y) => { const k = terr(Math.round(x), Math.round(y)).key; return k === 'water' || k === 'bogw'; };
 const layer = h => (h.seat && h.seat.dg ? h.seat.dg.k + '#' + h.seat.fi : 'ow');
 function heroes(now, dt) {
   const hz = standY(Math.round(c.x), Math.round(c.y)), swim = isDeep(Math.round(c.x), Math.round(c.y));
   if (c.cl) camZ += (c.cl.z - camZ) * (1 - Math.exp(-dt / 25)); else camZ += ((swim ? -.45 : hz) - camZ) * (1 - Math.exp(-dt / 65));
+  myHit.t = performance.now() - hurtT;
   const frozen = performance.now() < c.stop ? 0 : dt;
   me.root.visible = camD > .75;
-  me.update(G.P, { x: c.x, y: c.y, z: camZ, face: c.face, speed: c.moving, act: c.act, swim, cl: c.cl && c.cl.at, grab: c.grab, dead: !!G.over, hurt: Math.max(0, 1 - (performance.now() - hurtT) / 260) }, frozen);
+  me.update(G.P, { x: c.x, y: c.y, z: camZ, face: c.face, speed: c.moving, act: c.act || c.show, swim, wade: !c.cl && wades(c.x, c.y), cl: c.cl && c.cl.at, grab: c.grab, dead: !!G.over, sit: !!G.auto && G.auto.kind === 'rest', hit: myHit }, frozen);
   const seen = new Set(), key = G.dg ? G.dg.k + '#' + G.dg.i : 'ow';
   if (G.players && G.players.size > 1) for (const h of G.players.values()) {
     if (h === G.P || !h.seat || layer(h) !== key || !near(h, 32)) continue;
     seen.add(h);
     let o = others.get(h); if (!o) others.set(h, o = { fig: makeHero(scene), x: h.x, y: h.y, z: 0, face: 0, r: 0, s: 0, act: null });
     const p = h.seat.pose || { a: 0, r: 0, s: 0 };
+    if (h.hp < o.hp) o.hit = { a: o.face, n: (o.hp - h.hp) / h.max, t: 0 }; else if (o.hit) o.hit.t += dt; o.hp = h.hp;           // where the blow came from is not sent
     if (climber(h, o, dt)) continue;
     const d = Math.hypot(h.x - o.x, h.y - o.y);
     if (d > 4) { o.x = h.x; o.y = h.y; }
@@ -331,7 +335,7 @@ function heroes(now, dt) {
     if (o.act && (o.act.t += dt) > o.act.dur) o.act = null;
     const face = d > .15 && !o.act ? Math.atan2(-mx, -my) : p.a; o.face += Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face)) * (1 - Math.exp(-dt / 90));
     const wet = isDeep(h.x, h.y); o.z += ((wet ? -.45 : standY(h.x, h.y)) - o.z) * (1 - Math.exp(-dt / 80));
-    o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: Math.hypot(mx, my) / (dt / 1000), act: o.act, swim: wet, dead: h.seat.over || h.seat.collapsed, hurt: 0 }, dt);
+    o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: Math.hypot(mx, my) / (dt / 1000), act: o.act, swim: wet, wade: wades(o.x, o.y), dead: h.seat.over || h.seat.collapsed, hit: o.hit }, dt);
   }
   for (const [h, o] of others) if (!seen.has(h)) { o.fig.dispose(); others.delete(h); }
 }
@@ -344,7 +348,7 @@ function climber(h, o, dt) {
   if (!o.mv && !(on && Math.hypot(h.x - o.x, h.y - o.y) < .6)) return false;
   const at = o.mv ? climbAt(o.mv) : { x: o.x, y: o.y, z: standY(h.x, h.y), k: 'rest', ph: 0, face: o.face };
   o.x = at.x; o.y = at.y; o.z = at.z; o.face = at.face; o.act = null;
-  o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: 0, act: null, swim: false, cl: at, dead: h.seat.over || h.seat.collapsed, hurt: 0 }, dt);
+  o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: 0, act: null, swim: false, cl: at, dead: h.seat.over || h.seat.collapsed }, dt);
   return true;
 }
 
