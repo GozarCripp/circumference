@@ -28,6 +28,7 @@ import { heatAt } from './land.js';
 import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js';
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
+import { updateFire } from './fire3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
 export { touchStick, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
@@ -389,7 +390,7 @@ export function render(now) {
   control.update(dt, t0);
   updateWorld(Math.round(c.x), Math.round(c.y), artVer);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
-  updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateLights(c.x, c.y, now); updateDust(now);
+  updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now);
   creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);

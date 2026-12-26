@@ -11,7 +11,8 @@ import { landMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm, shine
 import { ROCKY, rockGeometry } from './rocks3d.js';
 import { emit as light, clearEmitters } from './lights3d.js';
 import { propKind, propMesh } from './props3d.js';
-import { initDungeon3d, updateDungeon, wall, floor, wallTop, floorAt, massive, torchlight } from './dungeon3d.js';
+import { initFire, setFires } from './fire3d.js';
+import { initDungeon3d, wall, floor, wallTop, floorAt, massive, torchlight } from './dungeon3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 
 const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 17;
@@ -27,7 +28,7 @@ export const WATER_LAYER = 1;                                          // drawn 
 let scene = null;
 const meshes = new Map(), props = new Map();         // terrain key / art sprite -> { mesh, n, tiles }
 const boxGeo = new THREE.BoxGeometry(1, 1, 1), lavaGeo = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);   // wider than its tile: the bank is cut in the shader
-export function initWorld3d(s) { scene = s; initDungeon3d({ shape, put, emit, model: propFor }); }
+export function initWorld3d(s) { scene = s; initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor }); }
 /** An instanced mesh of its own for a shape used only in dungeons (dungeon3d.js). */
 function shape(id, geo, mat) {
   let m = meshes.get('#' + id);
@@ -150,7 +151,7 @@ function entrance(d, x, y, top, vis) {
   for (const e of [-1, 1]) {                         // a brazier either side of the way in
     if (/solid|liquid/.test(terr(x + e, y + 1).kind)) continue;
     const z = standY(x + e, y + 1);
-    put(propFor('torch', 1), x + e, y + 1, x + e * 1.3, z, y + 1.15, 1, 1, 1, 0, COL.setScalar(1)); emit(x + e * 1.3, y + 1.15, z + 3, 'torch');
+    put(propFor('torch', 1), x + e, y + 1, x + e * 1.3, z, y + 1.15, 1, 1, 1, 0, COL.setScalar(1)); burn(x + e * 1.3, y + 1.15, z + .8, 'brazier'); emit(x + e * 1.3, y + 1.15, z + 3, 'torch');
   }
   if (d.key === 'ddoor5') emit(x, y + .8, top + .9, 'lava');
 }
@@ -178,13 +179,12 @@ function solidTop(d, x, y) {
 const under = (d, x, y) => (d.hot ? 'lava' : ROCKY(d.key) ? BIOME_GROUND[biome(x, y)] : d.kind === 'solid' ? (G.dg ? groundKey(x, y) : 'dirt') : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.key === 'vent' ? groundKey(x, y) : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
 let work = null, built = '', cx = 0, cy = 0, grassAt = '';
 const SPAN = 2 * DRAW_R + 3, tall = new Uint8Array(SPAN * SPAN);
-let lit = [];                                        // lights found while building; they change over with the meshes
-const emit = (...a) => lit.push(a);
+let lit = [], fires = [];                            // lights and flames found while building; they change over with the meshes
+const emit = (...a) => lit.push(a), burn = (...a) => fires.push(a);
 export const invalidate = (now) => { built = ''; if (now === true) work = null; };
 
 /** Rebuild when needed: a few rows a frame while the old land stays up (all at once for the first look at a place). */
 export function updateWorld(px, py, artVer) {
-  if (G.dg) updateDungeon(performance.now());
   let seen = 0; if (G.dg) for (const s of G.seen) seen += s;                     // a change to a tile arrives as 'terrain'
   const P = G.P, sig = [G.dg ? G.dg.k + G.dg.i + '|' + seen : 'ow', artVer, P.camp ? P.camp.x + ',' + P.camp.y : ''].join('|');
   if (sig === built && Math.max(Math.abs(px - cx), Math.abs(py - cy)) < (G.dg ? 1 : REBUILD) && !work) { grow(px, py); return; }
@@ -204,7 +204,7 @@ function* build() {
   const R = G.dg ? 20 : VIEW_FAR, sideR = R + 1;
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) m.n = 0;
-  tall.fill(0); lit = [];
+  tall.fill(0); lit = []; fires = [];
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : under(d, cx + x, cy + y)); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
   yield;
@@ -232,10 +232,10 @@ function* build() {
     if (d.kind === 'prop' && dd <= (d.tall ? PROP_FAR * PROP_FAR : LOW_FAR * LOW_FAR)) (/^[db]?tree$/.test(d.key) ? tree : prop)(d.key, x, y, top, dd);
   } }
   yield;
-  if (!G.dg && P.camp) prop('campfire', P.camp.x, P.camp.y, standY(P.camp.x, P.camp.y));
+  if (!G.dg && P.camp) { const { x, y } = P.camp, z = standY(x, y); prop('campfire', x, y, z); burn(x, y, z + .06, 'campfire'); emit(x, y, z + 1, 'torch'); }
   for (const m of [...meshes.values(), ...props.values()]) flush(m);
   splatDone();
-  clearEmitters(); for (const l of lit) light(...l);
+  clearEmitters(); for (const l of lit) light(...l); setFires(fires);
 }
 // ---- hell and the ridges --------------------------------------------------------------------------------------------
 /** Lava at (x, y): the way it runs (along the river, as the noise that carved it lies), and the ground it warms. */

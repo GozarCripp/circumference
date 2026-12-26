@@ -1,6 +1,6 @@
 // render3d/props3d.js — cacti, pillars, ferns, doors and the like as real models, built from tubes, boxes and leaves.
 // Every model is one geometry with its colours painted on, so each kind is a single instanced draw call.
-// Red above 1.4 glows (flames). Heights are in world units: a wall is 1.9, the hero about 1.4.
+// Red above 1.4 glows (embers). Heights are in world units: a wall is 1.9, the hero about 1.4.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { patch, hashc } from './mats.js';
 
@@ -113,33 +113,31 @@ const MAKE = {
     const m = model(12), S = '#c7a86a', G = [1.3, .95, .35]; for (const s of [-1, 1]) m.box(S, s * .42, .75, 0, .22, 1.5, .5).box(G, s * .42, .12, 0, .24, .05, .52).box(G, s * .42, 1.35, 0, .24, .05, .52);
     m.box(S, 0, 1.6, 0, 1.2, .24, .6).box(S, 0, 1.76, 0, .9, .12, .5).box('#0b0614', 0, .74, 0, .64, 1.48, .1).put(new THREE.CylinderGeometry(.11, .11, .05, 24), G, 0, 1.6, .31, { r: [Math.PI / 2, 0, 0] }); return m.done();
   },
-  /** 0 a torch on a wall bracket (the wall is at z = 0, the room in front); 1 a standing brazier. */
+  /** 0 a torch on a wall bracket (the wall is at z = 0, the room in front); 1 a standing brazier. The flames are fire3d.js's. */
   torch(v) {
-    const m = model(14), I = '#3c363e', flame = (x, y, z, s) => { for (let i = 0; i < 6; i++) { const a = i * 2.4, r = i ? .055 * s : 0, h = (i ? m.rnd(.2, .32) : .44) * s; m.tube([[x + Math.cos(a) * r, y, z + Math.sin(a) * r, .03 * s], [x + Math.cos(a) * r, y + h * .3, z + Math.sin(a) * r, .075 * s], [x + Math.cos(a + .5) * r, y + h * .65, z + Math.sin(a + .5) * r, .045 * s], [x, y + h, z, .004]], i % 3 ? [2.6, .62, .08] : [3, 1.45, .32], { sides: 7 }); } };
+    const m = model(14), I = '#3c363e';
     if (!v) {
       m.box(I, 0, 1.32, .02, .13, .34, .05).tube([[0, 1.22, .03, .022], [0, 1.2, .14, .022], [0, 1.27, .2, .022]], I, { sides: 7 });
       m.tube([[0, 1.12, .17, .028], [0, 1.45, .225, .038], [0, 1.52, .235, .055]], '#6a4426', { sides: 9 }).tube([[0, 1.44, .225, .05], [0, 1.47, .23, .068], [0, 1.53, .235, .075], [0, 1.56, .24, .06]], I, { sides: 12 });
-      flame(0, 1.52, .24, .95); return m.done();
+      return m.done();
     }
     for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + .5; m.tube([[Math.cos(a) * .3, 0, Math.sin(a) * .3, .035], [Math.cos(a) * .1, .4, Math.sin(a) * .1, .028], [Math.cos(a) * .22, .78, Math.sin(a) * .22, .028]], I, { sides: 7 }); }
     m.tube([[0, .62, 0, .1], [0, .68, 0, .24], [0, .8, 0, .31], [0, .84, 0, .33], [0, .84, 0, .28], [0, .78, 0, .2]], I, { sides: 20 });
-    for (let i = 0; i < 9; i++) { const a = i * 2.4; m.ball(i % 2 ? '#2a1c18' : [1.9, .5, .12], Math.cos(a) * .15, .82, Math.sin(a) * .15, .13, .09, .12); }
-    flame(0, .8, 0, 1.7); return m.done();
+    for (let i = 0; i < 9; i++) { const a = i * 2.4; m.ball(i % 2 ? '#2a1c18' : [1.7, .4, .08], Math.cos(a) * .15, .82, Math.sin(a) * .15, .13, .09, .12); }
+    return m.done();
   },
-  /** An iron grate over a floor vent, and the fire that comes out of it. */
+  /** An iron grate over a floor vent. */
   vent() {
     const m = model(15), I = '#4a4248'; for (const e of [-1, 1]) m.box(I, e * .44, .02, 0, .1, .07, .98).box(I, 0, .02, e * .44, .98, .07, .1);
     for (let i = -2; i <= 2; i++) m.box('#38323a', i * .15, .025, 0, .05, .04, .84); m.box('#38323a', 0, .02, 0, .84, .035, .05); return m.done();
   },
-  jet() { const m = model(16); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = i ? .28 : 0, h = i ? m.rnd(.9, 1.5) : 1.9; m.tube([[Math.cos(a) * r, 0, Math.sin(a) * r, .1], [Math.cos(a) * r, h * .3, Math.sin(a) * r, .15], [Math.cos(a + .4) * r * .8, h * .7, Math.sin(a + .4) * r * .8, .09], [Math.cos(a + .8) * r * .5, h, Math.sin(a + .8) * r * .5, .004]], i % 3 ? [1.85, .34, .03] : [2, .75, .1], { sides: 7 }); } return m.done(); },
   campfire() {
     const m = model(13); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; m.ball('#77727a', Math.cos(a) * .36, .05, Math.sin(a) * .36, .2, .15, .17); }
     for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; m.tube([[Math.cos(a) * .27, .02, Math.sin(a) * .27, .045], [Math.cos(a + .3) * .03, .3, Math.sin(a + .3) * .03, .035]], '#3a2417', { sides: 7 }); }
-    for (let i = 0; i < 9; i++) { const a = i * 2.4, r = i ? .1 : 0, h = i ? m.rnd(.3, .5) : .68; m.tube([[Math.cos(a) * r, .06, Math.sin(a) * r, .03], [Math.cos(a) * r, .06 + h * .3, Math.sin(a) * r, .085], [Math.cos(a + .5) * r * .8, .06 + h * .65, Math.sin(a + .5) * r * .8, .05], [Math.cos(a + 1) * r * .5, .06 + h, Math.sin(a + 1) * r * .5, .004]], i % 3 ? [2.6, .8, .1] : [3, 1.9, .5], { sides: 7 }); }
     return m.done();
   },
 };
-const KINDS = { torch: 2, cactus: 4, pillar: 4, bush: 3, reed: 2, stump: 2 }, SWAY = { bush: .25, reed: .16, campfire: .14 };
+const KINDS = { torch: 2, cactus: 4, pillar: 4, bush: 3, reed: 2, stump: 2 }, SWAY = { bush: .25, reed: .16 };
 export const propKind = (key, r) => (MAKE[key] ? Math.floor(r * (KINDS[key] || 1)) : -1);
 export function propMesh(key, kind, cap) {
   const m = new THREE.InstancedMesh(MAKE[key](kind), patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { see: true, grain: true, ...(SWAY[key] ? { sway: SWAY[key] } : {}) }), cap);

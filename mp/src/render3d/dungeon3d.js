@@ -6,7 +6,7 @@ import * as THREE from '../../../vendor/three.module.min.js';
 import { G } from '../core/state.js';
 import { terr, los } from '../world/world.js';
 import { TERRAIN } from '../data/terrain.js';
-import { rooms, ventHeat } from '../world/dungeon.js';
+import { rooms } from '../world/dungeon.js';
 import { patch, hashc } from './mats.js';
 import { landMaterial, rockMaterial } from './land.js';
 
@@ -159,23 +159,21 @@ export function floor(d, x, y, tone) {
     W.put(W.shape('seam', bar, glow), x, y, px, z + 1.2, py, .98, 2.4, .05, turn, C.setRGB(...DAY));
   }
   if (d.key === 'vent') {
-    W.put(ventShape(), x, y, x, .012, y, 1, 1, 1, 0, C.setScalar(1));
     W.put(W.model('vent', 0), x, y, x, 0, y, 1, 1, 1, 0, C.setScalar(1));
-    W.put(W.model('jet', 0), x, y, x, 0, y, 1, .8 + .5 * hashc(x, y, 31), 1, hashc(y, x, 31) * 6.28, C.setScalar(1));
+    W.burn(x, y, .012, 'vent'); W.emit(x, y, 1.1, 'vent');
   }
 }
-const ventShape = () => W.shape('ventglow', () => new THREE.PlaneGeometry(.84, .84).rotateX(-Math.PI / 2), () => patch(new THREE.MeshBasicMaterial({ color: 0x000000 })));
-
 /** A torch hangs on the wall beside its tile; in a corner or out in the open it is a brazier on the floor. */
 function torch(p, x, y) {
   const on = SIDES.filter(([a, b]) => p.solid(x + a, y + b));
   if (on.length !== 1) {
     const [a, b] = [on.reduce((s, q) => s + q[0], 0) * .12, on.reduce((s, q) => s + q[1], 0) * .12];
-    W.put(W.model('torch', 1), x, y, x + a, 0, y + b, 1, 1, 1, 0, C.setScalar(1)); W.emit(x, y, 1.5, 'brazier'); return;
+    W.put(W.model('torch', 1), x, y, x + a, 0, y + b, 1, 1, 1, 0, C.setScalar(1)); W.burn(x + a, y + b, .8, 'brazier'); W.emit(x, y, 1.5, 'brazier'); return;
   }
   const [a, b] = on[0], out = at(p, p.column, x + a, y + b) ? .66 : .5, z = at(p, p.lift, x, y);
   W.put(W.model('torch', 0), x, y, x + a * out, z, y + b * out, 1, 1, 1, YAW(-a, -b), C.setScalar(1));
-  W.emit(x + a * (out - .45), y + b * (out - .45), z + 1.8, 'torch');
+  W.burn(x + a * (out - .24), y + b * (out - .24), z + 1.52, 'torch');
+  W.emit(x + a * (out - .8), y + b * (out - .8), z + 1.8, 'torch');
 }
 
 /** The stairs run into the wall behind their tile, so the hero arrives at the foot of them: up toward the light, or down into the dark. */
@@ -188,11 +186,4 @@ function stairs(box, post, x, y, [dx, dy], up, H, tone) {
   put(box, -.52, 0, 2.18, 1.3, .26, .3, 1.15);
   W.emit(x - dx * .55, y - dy * .55, 1.7, 'torch');
   W.put(W.shape('seam', bar, glow), x, y, x + dx * .42, up ? 1.65 : -.85, y + dy * .42, dx ? .06 : .84, up ? 1.1 : .8, dx ? .84 : .06, 0, C.setRGB(...(up ? DAY : EMBER)));      // daylight at the top, something burning at the bottom
-}
-
-// ---- every frame: the vents breathe --------------------------------------------------------------------------------------------
-export function updateDungeon(now) {
-  if (!plan()) return;
-  const ventMesh = ventShape().mesh, jetMesh = W.model('jet', 0).mesh, h = ventHeat(), k = Math.min(1, h) ** 1.5 * (.85 + .15 * Math.sin(now / 45));
-  ventMesh.material.color.setRGB(.05 + 3.4 * k, .03 + 1 * k, .02 + .15 * k); jetMesh.visible = h > 1 && jetMesh.count > 0;
 }
