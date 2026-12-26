@@ -3,10 +3,11 @@
 // dungeon) something new comes into sight. Planet curvature is in the shader (mats.js), so a step costs nothing.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { G } from '../core/state.js';
+import { on } from '../core/bus.js';
 import { WS } from '../core/config.js';
 import { TERRAIN, BIOME_GROUND } from '../data/terrain.js';
 import { terr, isSeen, heightAt, elevAt, groundKey, biome, fbm } from '../world/world.js';
-import { patch, crisp, hashc } from './mats.js';
+import { U, patch, crisp, hashc } from './mats.js';
 import { landMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm, shine } from './land.js';
 import { ROCKY, rockGeometry } from './rocks3d.js';
 import { emit as light, clearEmitters } from './lights3d.js';
@@ -14,6 +15,7 @@ import { propKind, propMesh } from './props3d.js';
 import { initFire, setFires } from './fire3d.js';
 import { initDungeon3d, wall, floor, wallTop, floorAt, massive, torchlight } from './dungeon3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
+import { initParts, lay, start, partsDone, clearParts, changedAt, updateParts, ease } from './parts3d.js';
 
 const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 17;
 const CAP = 8192, PROP_CAP = 2048, GRASS_CAP = 5200;
@@ -28,7 +30,7 @@ export const WATER_LAYER = 1;                                          // drawn 
 let scene = null;
 const meshes = new Map(), props = new Map();         // terrain key / art sprite -> { mesh, n, tiles }
 const boxGeo = new THREE.BoxGeometry(1, 1, 1), lavaGeo = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);   // wider than its tile: the bank is cut in the shader
-export function initWorld3d(s) { scene = s; initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor }); }
+export function initWorld3d(s) { scene = s; initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor, part: lay }); initParts({ model: propFor, shape: id => meshes.get('#' + id), beam: () => meshFor('beam'), extra }); U.uLit.value = litTex; }
 /** An instanced mesh of its own for a shape used only in dungeons (dungeon3d.js). */
 function shape(id, geo, mat) {
   let m = meshes.get('#' + id);
@@ -37,6 +39,23 @@ function shape(id, geo, mat) {
 }
 function put(m, x, y, px, h, py, sx, sy, sz, turn, col) { if (m.n >= m.cap) return; M4.compose(V3.set(px, h, py), QY.setFromAxisAngle(UP, turn), SC.set(sx, sy, sz)); add(m, x, y, col); }
 
+/** A shaft of light: soft at its edges from every side, with slow curtains and motes climbing in it. The box is only the room it is drawn in. */
+function beamMaterial() {
+  const mat = patch(new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), { see: true, beam: true }), land = mat.onBeforeCompile;
+  mat.onBeforeCompile = s => {
+    land(s);
+    s.vertexShader = 'varying vec4 vAx;\n' + s.vertexShader.replace('vW = wp.xyz;', 'vW = wp.xyz; vAx = vec4(instanceMatrix[3].xyz, instanceMatrix[1].y);');
+    s.fragmentShader = 'varying vec4 vAx;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+  { vec2 to = normalize(vAx.xz - cameraPosition.xz), ray = normalize(vW.xz - cameraPosition.xz); float off = (ray.x * to.y - ray.y * to.x) * distance(vAx.xz, cameraPosition.xz);      // how far to the side of the shaft we look
+    float y = vW.y - vAx.y + vAx.w * .5, h = y / vAx.w, wide = .15 + .05 * smoothstep(1.5, 0., y), core = exp(-off * off / (wide * wide));
+    float veil = .55 + .6 * n2(vec2(off * 5. + uTime * .12 + vAx.x, y * .45 - uTime * .22)) * (.7 + .6 * n2(vec2(off * 11. - uTime * .17, y * .2 + 9.)));
+    vec2 q = vec2(off * 9., y * 3.2 - uTime * .9), i = floor(q), f = fract(q) - .5; float r = n2(i * 1.7 + vAx.xz), mote = step(.6, r) * smoothstep(.22, .0, length(f - .5 * vec2(r - .6, .6 - r))) * smoothstep(.45, .2, abs(off));
+    float ends = smoothstep(0., .12, h) * .35 + .65; ends *= smoothstep(1., .45, h) * smoothstep(.5, .36, abs(off));
+    outgoingLight *= (core * veil * .55 + mote * (.45 + .4 * sin(uTime * 3. + r * 40.))) * ends; diffuseColor.a = 1.; }
+  #include <opaque_fragment>`);
+  };
+  return mat;
+}
 const EXTRA = { bed: { key: 'bed', color: '#a89a6c', kind: 'ground' }, doorway: { key: 'doorway', color: '#0b0614', kind: 'ground' } };
 function meshFor(key) {
   if (key[0] === '~' && ROCKY(key.slice(1))) key = key.slice(1);            // natural rock always dissolves in front of the camera
@@ -46,7 +65,7 @@ function meshFor(key) {
   const def = TERRAIN[see ? key.slice(1) : key] || EXTRA[key] || { key, color: '#888', kind: 'ground' };
   const liquid = def.kind === 'liquid', isBeam = key === 'beam';
   const rocky = ROCKY(key), hot = def.hot;
-  const mat = rocky ? rockMaterial(key) : hot ? lavaMaterial() : isBeam ? patch(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), { see: true })
+  const mat = rocky ? rockMaterial(key) : hot ? lavaMaterial() : isBeam ? beamMaterial()
     : key === 'doorway' ? patch(new THREE.MeshBasicMaterial({ color: 0x0b0614 }), { see: true })
       : liquid ? patch(new THREE.MeshLambertMaterial({ color: new THREE.Color(def.color).lerp(new THREE.Color('#1f6f78'), .35), transparent: true, opacity: .86 }), { water: key === 'bogw' ? 'vec3(1.5, 1.2, 1.9)' : 'vec3(1.25, .42, .3)' })
         : landMaterial(see ? key.slice(1) : key, def.kind === 'solid', see);
@@ -101,12 +120,69 @@ function initGrass() {
 }
 
 /** An instanced mesh with a back buffer: the next version is written to mat/col/next while the old one stays on screen. */
-const batch = (mesh, cap) => ({ mesh, cap, n: 0, mat: new Float32Array(cap * 16), col: new Float32Array(cap * 3), next: new Int32Array(cap * 2), tiles: new Int32Array(cap * 2) });
+const batch = (mesh, cap) => ({ mesh, cap, n: 0, shown: 0, more: 0, mat: new Float32Array(cap * 16), col: new Float32Array(cap * 3), next: new Int32Array(cap * 2), tiles: new Int32Array(cap * 2) });
 function flush(m) {
   const { mesh } = m, put = (attr, src, k) => { attr.array.set(src.subarray(0, m.n * k)); attr.clearUpdateRanges(); attr.addUpdateRange(0, m.n * k); attr.needsUpdate = true; };
-  mesh.count = m.n; mesh.visible = m.n > 0; mesh.boundingSphere = null;
+  mesh.count = m.shown = m.n; m.more = 0; mesh.visible = m.n > 0; mesh.boundingSphere = null;
   [m.tiles, m.next] = [m.next, m.tiles];
   if (m.n) { put(mesh.instanceMatrix, m.mat, 16); put(mesh.instanceColor, m.col, 3); }
+}
+
+// ---- things that move (parts3d.js): copies added after the built ones, written anew each frame -----------------------------
+const live = new Set();
+function extra(m, x, y, mat, col) {
+  const i = m.shown + m.more; if (i >= m.cap) return;
+  mat.toArray(m.mesh.instanceMatrix.array, i * 16); col.toArray(m.mesh.instanceColor.array, i * 3);
+  m.tiles[2 * i] = x; m.tiles[2 * i + 1] = y; m.more++; live.add(m);
+}
+function moveParts(now) {
+  for (const m of live) m.more = 0;
+  updateParts(now);
+  for (const m of live) {
+    m.mesh.count = m.shown + m.more; m.mesh.visible = m.mesh.count > 0;
+    if (!m.more) { live.delete(m); continue; }
+    for (const [a, k] of [[m.mesh.instanceMatrix, 16], [m.mesh.instanceColor, 3]]) { a.addUpdateRange(m.shown * k, m.more * k); a.needsUpdate = true; }
+  }
+}
+/** Takes what stands on tile (x, y) out of the land at once, both what is on screen and what is being built. Returns the pieces. */
+function take(x, y, from) {
+  const of = [];
+  for (const [key, m] of [...props, ...meshes]) {
+    const mid = meshes.get(key) === m; if (mid && key !== from && key !== '~' + from) continue;
+    for (const [mat, col, tiles, n, attr] of [[m.mesh.instanceMatrix.array, m.mesh.instanceColor.array, m.tiles, m.shown, m.mesh.instanceMatrix], [m.mat, m.col, m.next, work ? m.n : 0]]) for (let i = 0; i < n; i++) {
+      if (tiles[2 * i] !== x || tiles[2 * i + 1] !== y) continue;
+      if (attr) { of.push({ m, mid, mat: new THREE.Matrix4().fromArray(mat, i * 16), col: new THREE.Color().fromArray(col, i * 3) }); attr.addUpdateRange(i * 16, 16); attr.needsUpdate = true; }
+      if (mid) { mat[i * 16 + 5] = 1; mat[i * 16 + 13] = -.5; } else mat.fill(0, i * 16, i * 16 + 15);          // a wall leaves its foot, or there would be a hole until the ground is built
+    }
+  }
+  return of;
+}
+/** A tile changed: whatever moves because of it starts now, and the land is rebuilt behind it. */
+export function changed(e) {
+  invalidate(); if (!e || !G.P) return;
+  const { x, y, from, to } = e; changedAt(x, y);
+  if (to === 'trapd') start('spikes', x, y, x, standY(x, y), y);
+  if (G.dg || !/^(tree|dtree|cactus|rock|srock|wall|pillar)$/.test(from)) return;
+  const of = take(x, y, from), dx = x - G.P.x, dy = y - G.P.y, L = Math.hypot(dx, dy) || 1;
+  if (of.length) start(/tree|cactus/.test(from) ? 'topple' : 'crack', x, y, x, standY(x, y), y, { of, dx: dx / L, dy: dy / L || +!dx });
+}
+
+// ---- the dark over a dungeon floor you have not seen: each tile comes up out of it when its floor is first drawn ----------
+const LIT = 128, lit = new Uint8Array(LIT * LIT), litTex = new THREE.DataTexture(lit, LIT, LIT, THREE.RedFormat), rising = new Map(), litAt = (x, y) => (y & LIT - 1) * LIT + (x & LIT - 1);
+litTex.magFilter = litTex.minFilter = THREE.LinearFilter; litTex.wrapS = litTex.wrapT = THREE.RepeatWrapping; litTex.needsUpdate = true;
+let clock = 0;
+/** Tiles the finished build shows. Solid ones nobody has seen come up with their neighbours, or the edge of a wall would stay dark. */
+function reveal(tiles, atOnce) {
+  if (atOnce) { rising.clear(); lit.fill(0); litTex.needsUpdate = true; }
+  for (const [x, y] of tiles) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+    const o = litAt(x + a, y + b); if (lit[o] || rising.has(o) || ((a || b) && (isSeen(x + a, y + b) || !/solid|none/.test(terr(x + a, y + b).kind)))) continue;
+    if (atOnce) lit[o] = 255; else rising.set(o, clock + 45 * Math.min(12, Math.hypot(x - cx, y - cy)));
+  }
+}
+function lift(now) {
+  clock = now; if (!rising.size) return;
+  for (const [o, t0] of rising) { const k = ease(0, 700, now - t0); lit[o] = 255 * k; if (k === 1) rising.delete(o); }
+  litTex.needsUpdate = true;
 }
 
 // ---- placing instances ----------------------------------------------------------------------------------------------
@@ -155,11 +231,7 @@ function entrance(d, x, y, top, vis) {
   }
   if (d.key === 'ddoor5') emit(x, y + .8, top + .9, 'lava');
 }
-function beam(x, y, top, color, h) {
-  BEAM_COL.set(color || '#ffe27a');
-  box('beam', x, y, x, y, top, 0.22, h, 0.22, true, BEAM_COL);
-  box('beam', x, y, x, y, top, 0.5, h * 0.35, 0.5, true, BEAM_COL);
-}
+function beam(x, y, top, color, h) { box('beam', x, y, x, y, top, 1, h, 1, true, BEAM_COL.set(color || '#ffe27a')); }
 /** Surface height (world units) a creature stands on at tile (x, y). */
 export function standY(x, y) {
   if (G.dg && !isSeen(x, y)) return 0;
@@ -179,18 +251,19 @@ function solidTop(d, x, y) {
 const under = (d, x, y) => (d.hot ? 'lava' : ROCKY(d.key) ? BIOME_GROUND[biome(x, y)] : d.kind === 'solid' ? (G.dg ? groundKey(x, y) : 'dirt') : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.key === 'vent' ? groundKey(x, y) : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
 let work = null, built = '', cx = 0, cy = 0, grassAt = '';
 const SPAN = 2 * DRAW_R + 3, tall = new Uint8Array(SPAN * SPAN);
-let lit = [], fires = [];                            // lights and flames found while building; they change over with the meshes
-const emit = (...a) => lit.push(a), burn = (...a) => fires.push(a);
-export const invalidate = (now) => { built = ''; if (now === true) work = null; };
+let lamps = [], fires = [], shown = [];                            // lights and flames found while building; they change over with the meshes
+const emit = (...a) => lamps.push(a), burn = (...a) => fires.push(a);
+export const invalidate = (now) => { built = ''; if (now === true) { work = null; clearParts(); } };
 
 /** Rebuild when needed: a few rows a frame while the old land stays up (all at once for the first look at a place). */
-export function updateWorld(px, py, artVer) {
+export function updateWorld(px, py, artVer, now) { land(px, py, artVer); lift(now); moveParts(now); }
+function land(px, py, artVer) {
   let seen = 0; if (G.dg) for (const s of G.seen) seen += s;                     // a change to a tile arrives as 'terrain'
   const P = G.P, sig = [G.dg ? G.dg.k + G.dg.i + '|' + seen : 'ow', artVer, P.camp ? P.camp.x + ',' + P.camp.y : ''].join('|');
   if (sig === built && Math.max(Math.abs(px - cx), Math.abs(py - cy)) < (G.dg ? 1 : REBUILD) && !work) { grow(px, py); return; }
   if (!work) {
     const place = sig.split('|')[0], jump = place !== placeWas || Math.max(Math.abs(px - cx), Math.abs(py - cy)) > REBUILD * 3;
-    built = sig; cx = px; cy = py; placeWas = place; work = build();
+    built = sig; cx = px; cy = py; placeWas = place; if (jump) clearParts(); work = build(jump);
     if (jump) { grassAt = ''; while (!work.next().done); work = null; return; }
   }
   const t0 = performance.now(); let r;
@@ -199,12 +272,12 @@ export function updateWorld(px, py, artVer) {
 }
 const BUDGET = 1.5;                                  // ms of rebuilding per frame
 let placeWas = '';
-function* build() {
+function* build(jump) {
   const P = G.P;
   const R = G.dg ? 20 : VIEW_FAR, sideR = R + 1;
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) m.n = 0;
-  tall.fill(0); lit = []; fires = [];
+  tall.fill(0); lamps = []; fires = []; shown = [];
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : under(d, cx + x, cy + y)); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
   yield;
@@ -213,6 +286,7 @@ function* build() {
     if (dd > R * R || (G.dg && !isSeen(x, y))) continue;
     const d = terr(x, y);
     if (d.kind === 'none') continue;
+    if (G.dg) shown.push([x, y]);
     if (G.dg && (d.hot || d.kind === 'liquid')) floor(d, x, y, 1);                // the arch over a pool
     if (d.hot) { lava(d.key, x, y); continue; }
     if (d.kind === 'liquid') { place(d.key, x, y, -1, -0.12, d.deep ? .9 : 1); place('bed', x, y, -1.5, d.deep ? -.98 : -.5, d.deep ? .7 : .95); continue; }
@@ -227,6 +301,7 @@ function* build() {
     if (G.dg) floor(d, x, y, tone);
     if (d.key === 'ash' && dd < LOW_FAR * LOW_FAR && hashc(x, y, 61) > .9) rubble(x, y, top);
     if (d.dd) { entrance(d, x, y, top, true); continue; }
+    if (d.key === 'portal' && G.dg) continue;
     if (d.key === 'portal') { beam(x, y, top, d.color, 3); continue; }
     if (d.key === 'up' || d.key === 'down' || d.key === 'torch') continue;
     if (d.kind === 'prop' && dd <= (d.tall ? PROP_FAR * PROP_FAR : LOW_FAR * LOW_FAR)) (/^[db]?tree$/.test(d.key) ? tree : prop)(d.key, x, y, top, dd);
@@ -234,8 +309,8 @@ function* build() {
   yield;
   if (!G.dg && P.camp) { const { x, y } = P.camp, z = standY(x, y); prop('campfire', x, y, z); burn(x, y, z + .06, 'campfire'); emit(x, y, z + 1, 'torch'); }
   for (const m of [...meshes.values(), ...props.values()]) flush(m);
-  splatDone();
-  clearEmitters(); for (const l of lit) light(...l); setFires(fires);
+  splatDone(); partsDone(); reveal(shown, jump);
+  clearEmitters(); for (const l of lamps) light(...l); setFires(fires);
 }
 // ---- hell and the ridges --------------------------------------------------------------------------------------------
 /** Lava at (x, y): the way it runs (along the river, as the noise that carved it lies), and the ground it warms. */
@@ -275,7 +350,12 @@ function prop(key, x, y, z) {
   const built = BUILT.test(key), s = built ? 1 : .85 + .35 * hashc(y, x, 34), turn = !built ? hashc(x, y, 35) * 6.28 : /^d(lock|open)$/.test(key) && !(terr(x - 1, y).kind === 'solid' && terr(x + 1, y).kind === 'solid') ? Math.PI / 2 : 0;
   M4.compose(V3.set(x, z, y), QY.setFromAxisAngle(UP, turn), SC.setScalar(s));
   add(m, x, y, COL.setScalar(built ? 1 : .85 + .3 * hashc(y, x, 7)));
+  if (key === 'chest') { const f = G.dg && G.dg.floors[G.dg.i]; lay('lid', x, y, x, z, y, turn, () => !!f && (!!f.looted || robbed.has(f))); }
+  if (key === 'dlock' || key === 'dopen') lay('leaf', x, y, x, z, y, turn, () => terr(x, y).key === 'dopen');
+  if (key === 'trapd') lay('spikes', x, y, x, z, y, turn, () => true);
 }
+const robbed = new WeakSet();                        // a guest in co-op is told of the chest, but not that the floor is looted
+on('chest', () => { if (G.dg) robbed.add(G.dg.floors[G.dg.i]); });
 
 function tree(key, x, y, z, dd) {
   const dead = key !== 'tree', near = density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR, far = dd > near * near, r = hashc(x, y, 33);

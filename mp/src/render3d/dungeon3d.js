@@ -155,8 +155,7 @@ export function floor(d, x, y, tone) {
   if (d.key === 'torch') torch(p, x, y);
   if (d.key === 'portal') {                                    // the way out: a free-standing arch full of daylight
     const z = at(p, p.lift, x, y), on = SIDES.filter(([a, b]) => p.solid(x + a, y + b)), px = x - .4 * on.reduce((s, q) => s + q[0], 0), py = y - .4 * on.reduce((s, q) => s + q[1], 0), turn = on.length === 1 ? -on[0][0] * Math.PI / 4 : 0;      // clear of the wall behind it, and never edge-on to the hall
-    W.put(stone('door', portal(style), key), x, y, px, z, py, 1.25, 1.25, 1, turn, col(1.2));
-    W.put(W.shape('seam', bar, glow), x, y, px, z + 1.2, py, .98, 2.4, .05, turn, C.setRGB(...DAY));
+    stone('door', portal(style), key); W.shape('seam', bar, glow); W.part('way', x, y, px, z, py, turn, () => true, { arch: 'door' + key, tone: tone * 1.2 });
   }
   if (d.key === 'vent') {
     W.put(W.model('vent', 0), x, y, x, 0, y, 1, 1, 1, 0, C.setScalar(1));
