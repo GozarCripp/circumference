@@ -3,7 +3,7 @@ import * as THREE from '../../../vendor/three.module.min.js';
 import { CURVE } from './mats.js';
 
 const KINDS = {                                        // colour, brightness, reach, how much it flickers, most lit at once
-  lava: [0xff4a12, 18, 8, .05, 2], torch: [0xffa04a, 15, 8.5, .14, 4], brazier: [0xff8a30, 22, 11, .10, 4],
+  lava: [0xff4a12, 18, 8, .05, 2], torch: [0xffb47a, 11, 8.5, .14, 4], brazier: [0xffa466, 22, 11, .10, 4],
 };
 const REACH = 18, APART = 2.5;                         // tiles: how far off a light still counts, and the gap between two (a lava river is many emitters)
 const emitters = new Map();                            // 'x,y,z' -> { key, x, y, z, kind }; the key lets a rebuilt world keep its lights

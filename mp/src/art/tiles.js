@@ -691,9 +691,14 @@ function basalt(v, X) {
 function crag(v, X) { return rockLike(v, X, col('crag')); }
 function hwall(v, X) { return rockLike(v, X, mix(col('hwall'), '#6A4A48', 0.35)); }
 function hfloor(v, X) { return slabFloor(v, X, col('hfloor')); }
+/** An iron grate let into the floor. */
+function vent(v, X) {
+  const s = ramp(col('vent')), base = slabFloor(v, X, col('vent')), rim = q => q === 2 || q === 13;
+  return { ...base, top: spec(X, (x, y) => (x < 2 || x > 13 || y < 2 || y > 13 ? s[1] : rim(x) || rim(y) ? s[3] : (x + 1) % 3 ? s[2] : '#140C10')).top };
+}
 
 // ---------------------------------------------------------------------------------------------------------------
-const BUILDERS = { lava, ash, crust, basalt, crag, hwall, hfloor, jwall, jfloor, swall, sfloor, cwall, cfloor, mwall, mfloor, grass, mud, stone, rubble, snow, ice, scree, sand, dune, pfloor, wall, rock, srock, pyr, pwall, water, bogw, deep };
+const BUILDERS = { vent, lava, ash, crust, basalt, crag, hwall, hfloor, jwall, jfloor, swall, sfloor, cwall, cfloor, mwall, mfloor, grass, mud, stone, rubble, snow, ice, scree, sand, dune, pfloor, wall, rock, srock, pyr, pwall, water, bogw, deep };
 const LIQUID = { water: 1, bogw: 1, deep: 1, lava: 1 };
 
 /** Build the block sprite for a terrain key. variant 0..3.
