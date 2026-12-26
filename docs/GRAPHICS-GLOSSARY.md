@@ -21,6 +21,7 @@ or Wikipedia's [Glossary of computer graphics](https://en.wikipedia.org/wiki/Glo
 | Powerscaling | Enemies grow with you or with distance | In: distance, how well you are doing, and elites |
 | Elite | A normal enemy, powered up | In: purple aura, 1.7x health, 1.25x damage, always drops real loot |
 | Rush / horde | A sudden wave of enemies | In: three waves, every 5 to 10 minutes (`game/rush.js`) |
+| Hatching | Shading with many thin parallel strokes: more strokes, darker tone | In: the 3D sky and its clouds |
 | Hit-stop | The game freezes for a blink on a big hit | In: 3D view, 55 ms per hit, 110 on a crit |
 | Parallax | Far layers move slower than near ones | Not yet |
 | Normal mapping | Fake bumps that react to light | 3D view: as bump mapping, below |

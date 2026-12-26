@@ -25,6 +25,7 @@ import { moveFor } from '../game/moves.js';
 import { tell } from '../game/souls.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { heatAt } from './land.js';
+import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js';
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
@@ -41,10 +42,10 @@ const TIERS = {                                                // graphics setti
   low: { px: .75, shadow: 0, post: false, grass: .2, life: .5, far: 32 },
 };
 let gl = null, scene = null, camera = null, cv3 = null, ov = null, octx = null, fxS = 3, dpr = 1;
-let sun = null, hemi = null, torch = null, dome = null, dust = null, me = null, reticle = null;
+let sun = null, hemi = null, torch = null, dust = null, me = null, reticle = null;
 let tier = 'high', autoTier = null, slowFrames = 0, artVer = 0, lastNow = 0, camD = BACK, camZ = 0, hurtT = -1e9, kickT = -1e9, deadT = 0;
 const pivot = { x: 0, y: 0 }, stats = { ms: 0, tier: '', frame: 16 };
-const sunDir = new THREE.Vector3(0, 1, 0), moonDir = new THREE.Vector3(0, -1, 0), COL = new THREE.Color(), ray = new THREE.Raycaster();
+const COL = new THREE.Color(), ray = new THREE.Raycaster();
 const others = new Map();                                      // other heroes' figures: hero -> { fig, x, y, face, pose, act }
 const smooth = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
 const curve = (x, y) => CURVE * ((x - c.x) ** 2 + (y - c.y) ** 2);
@@ -63,7 +64,7 @@ export function init(canvas2d) {
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 90 });
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
   scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
-  initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initDome();
+  initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene);
   me = makeHero(scene); initGore(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); setFx3d(true);
@@ -138,105 +139,12 @@ export const debug = { control: c, press: control.press, setStick: control.setSt
 // =====================================================================================================================
 //  sky and light
 // =====================================================================================================================
-const SKY_D = 100;
-const sky3 = { sun: null, moon: null, star: null, clouds: [] };
-function skyTex(draw, n = 16) {
-  const c = document.createElement('canvas'); c.width = c.height = n;
-  draw(c.getContext('2d'), n);
-  const t = new THREE.CanvasTexture(c);
-  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-function disc(g, n, r, col) { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if ((x - n / 2 + .5) ** 2 + (y - n / 2 + .5) ** 2 <= r * r) { g.fillStyle = col; g.fillRect(x, y, 1, 1); } }
-function skySprite(tex, size) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, transparent: true, depthWrite: false }));
-  s.scale.set(size, size, 1); s.renderOrder = -1; scene.add(s); return s;
-}
-function initSky() {
-  sky3.sun = skySprite(skyTex((g, n) => {                // title-screen sun: yellow disc, orange bands
-    disc(g, n, 7.5, '#ffd23f'); g.fillStyle = '#f5874a';
-    for (const y of [9, 11, 13]) for (let x = 0; x < n; x++) { const d = g.getImageData(x, y, 1, 1).data; if (d[3]) g.fillRect(x, y, 1, 1); }
-  }), 14);
-  sky3.moon = skySprite(skyTex((g, n) => {
-    disc(g, n, 6.5, '#e9e4ff'); g.fillStyle = '#b8b0d8';
-    for (const [x, y] of [[5, 6], [6, 6], [9, 9], [10, 9], [9, 10], [7, 11]]) g.fillRect(x, y, 1, 1);
-  }), 9);
-  sky3.star = skySprite(skyTex((g) => {                  // four-point sparkle
-    g.fillStyle = '#ffffff'; g.fillRect(3, 0, 1, 7); g.fillRect(0, 3, 7, 1);
-    g.fillStyle = '#8fd3ff'; g.fillRect(2, 2, 3, 3); g.fillStyle = '#ffffff'; g.fillRect(3, 3, 1, 1);
-  }, 7), 3.2);
-  // clouds in the title screen's style: white puffs over a baby-blue underside, pixel-crisp
-  const puffs = [[[6, 8, 4], [12, 6, 6], [19, 7, 5], [25, 9, 3]], [[5, 8, 3], [10, 7, 5], [16, 5, 6], [22, 7, 5], [27, 9, 3]], [[8, 8, 4], [14, 6, 5], [20, 8, 4]]];
-  const texs = puffs.map(set => {
-    const c = document.createElement('canvas'); c.width = 32; c.height = 14;
-    const g = c.getContext('2d');
-    const blob = (col, dy, dr) => { g.fillStyle = col; for (const [x, y, r] of set) for (let py = 0; py < 14; py++) for (let px = 0; px < 32; px++) if ((px - x) ** 2 + (py - y - dy) ** 2 <= (r + dr) ** 2) g.fillRect(px, py, 1, 1); };
-    blob('#9fd8ff', 1.5, 0); blob('#ffffff', 0, -0.5);
-    const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  });
-  let a = 0x51ced;
-  const rnd = () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
-  for (let i = 0; i < 18; i++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texs[i % 3], fog: false, transparent: true, depthWrite: false, alphaTest: 0.5 }));
-    const w = 14 + rnd() * 12;
-    s.scale.set(w, w * 14 / 32, 1); s.renderOrder = -1; scene.add(s);
-    sky3.clouds.push({ s, az: rnd() * Math.PI * 2, el: 0.1 + rnd() * 0.32, drift: 0.004 + rnd() * 0.006 });
-  }
-}
-const SKV = new THREE.Vector3();
-function placeSky(s, x, y, z) { SKV.set(x, y, z).normalize().multiplyScalar(SKY_D); s.position.copy(camera.position).add(SKV); }
-function updateSky() {
-  if (!sky3.sun) initSky();
-  const out = !G.dg;
-  sky3.sun.visible = sky3.moon.visible = sky3.star.visible = out;
-  for (const c of sky3.clouds) c.s.visible = out;
-  if (!out) return;
-  const a = ambient(), t = a.t ?? 0.5;
-  const arc = (k) => { const th = k * Math.PI; return [Math.cos(th), Math.sin(th), 0.35 * Math.sin(th)]; };   // x east->west, up, south lean
-  const ks = (t - 0.25) / 0.53;                         // 0 at sunrise, 1 at sunset
-  const km = ((t + 0.5) % 1 - 0.25) / 0.53;             // the moon, half a day out of step
-  const [sx, sy, sz] = arc(ks), [mx, my, mz] = arc(km);
-  placeSky(sky3.sun, sx, sy, sz); sky3.sun.visible = sy > -0.15;
-  sunDir.set(sx, sy, sz); moonDir.set(mx, my, mz);
-  placeSky(sky3.moon, mx, my, mz); sky3.moon.visible = my > -0.15;
-  placeSky(sky3.star, 0, 0.42, -1);                     // due north, fixed
-  const L = a.light ?? 1;
-  sky3.star.material.opacity = Math.max(0.18, 1 - (L - 0.42) / 0.45);   // bright at night, a faint glint by day
-  sky3.moon.material.opacity = Math.max(0.35, 1 - (L - 0.42) / 0.7);
-  // clouds drift west on the wind (moved whenever a frame is drawn; no extra frames just for them) and take the
-  // light's tint: white by day, peach at dawn/dusk, dim indigo at night
-  const sec = performance.now() / 1000;
-  COL.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255).multiplyScalar(0.35 + 0.65 * L).lerp(COL2.set(0x2a1214), .97 * hell);          // smoke over hell
-  for (const c of sky3.clouds) {
-    const az = c.az + sec * c.drift;
-    placeSky(c.s, -Math.cos(az), c.el, Math.sin(az));
-    c.s.material.color.copy(COL);
-  }
-}
-
-
-function initDome() {
-  dome = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 14), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { hor: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, sunD: { value: sunDir }, glow: { value: new THREE.Color() }, night: { value: 0 } },
-    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 d; uniform vec3 hor, zen, sunD, glow; uniform float night;
-      float h(vec3 p){ return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); }
-      void main(){ vec3 n = normalize(d); vec3 c = mix(hor, zen, pow(clamp(n.y * 1.5, 0., 1.), .6));
-        c += glow * (pow(max(dot(n, sunD), 0.), 8.) * .35 + pow(max(dot(n, sunD), 0.), 90.) * .8);
-        vec3 q = floor(n * 75.); c += night * step(.9965, h(q)) * step(.05, n.y) * vec3(.9, .95, 1.1) * (.4 + h(q + 3.));
-        gl_FragColor = vec4(c, 1.);
-        #include <colorspace_fragment>
-      }` }));
-  dome.renderOrder = -3; dome.frustumCulled = false; scene.add(dome);
-}
 const SKY_DAY = new THREE.Color(0xa9cdee), ZEN_DAY = new THREE.Color(0x3f7fd0), SKY_NIGHT = new THREE.Color(0x1a1a44), ZEN_NIGHT = new THREE.Color(0x070618), TOMB = new THREE.Color(0x0a0710), HELL = [new THREE.Color(0xa8583a), new THREE.Color(0x33222a)], HELL_N = [new THREE.Color(0x46160f), new THREE.Color(0x0e0508)], tint = new THREE.Color(), sky = new THREE.Color(), zen = new THREE.Color();
 let night = 0, hell = 0, haze = 0, lastLight = 0;                              // hell, haze: 0..1, eased, so the sky turns as you cross the ridge
 function updateLight(now) {
   const a = ambient(), L = a.light ?? 1, bio = biome(Math.round(c.x), Math.round(c.y)), flick = 1 + .07 * Math.sin(now / 90) + .05 * Math.sin(now / 37);
   gl.shadowMap.autoUpdate = !G.dg;                       // no sun underground, so nothing to draw shadows for
   night = G.dg ? 1 : Math.max(0, Math.min(1, (1 - L) / .5));
-  dome.visible = !G.dg;
   const dt = Math.min(1000, now - lastLight); lastLight = now;
   hell += ((!G.dg && bio === 5 ? 1 : 0) - hell) * (1 - Math.exp(-dt / 900)); haze += (Math.max(hell * .3, G.dg ? 0 : heatAt(Math.round(c.x), Math.round(c.y))) - haze) * (1 - Math.exp(-dt / 400));
   if (G.dg) {
@@ -245,7 +153,7 @@ function updateLight(now) {
     scene.fog.near = 3; scene.fog.far = (a.radius || 9) + 8;
   } else {
     tint.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255);
-    sky.copy(SKY_DAY).lerp(SKY_NIGHT, night).multiply(COL.copy(tint).lerp(COL2.set(1, 1, 1), .25)); zen.copy(ZEN_DAY).lerp(ZEN_NIGHT, night);
+    sky.copy(SKY_DAY).lerp(SKY_NIGHT, night).multiply(COL.copy(tint).lerp(COL2.set(1, 1, 1), .25)).lerp(PAPER, .4); zen.copy(ZEN_DAY).lerp(ZEN_NIGHT, night);
     if (hell > .004) { sky.lerp(COL.copy(HELL[0]).lerp(HELL_N[0], night), hell); zen.lerp(COL.copy(HELL[1]).lerp(HELL_N[1], night), hell); }
     const up = sunDir.y > .02, dir = up ? sunDir : moonDir, low = up ? Math.min(1, sunDir.y * 2.6) : 1;
     sun.color.set(up ? 0xfff0d0 : 0x8fa8ff); if (up) sun.color.lerp(COL.set(0xff8a3a), 1 - low);
@@ -261,7 +169,7 @@ function updateLight(now) {
     scene.fog.near = 9; scene.fog.far = VIEW_FAR - 1 - (16 - 7 * hell) * night;
   }
   scene.fog.color.copy(sky); gl.setClearColor(sky);
-  const u = dome.material.uniforms; u.hor.value.copy(sky); u.zen.value.copy(zen); u.glow.value.copy(sun.color).multiplyScalar(sunDir.y > -.1 ? 1 : 0); u.night.value = night * (1 - .85 * hell);
+  if (!G.dg) paintSky(a, sky, night, hell);
   torch.position.set(pivot.x + Math.cos(c.yaw) * .7 * c.side + Math.sin(c.yaw) * .7, camZ + 1.65, pivot.y - Math.sin(c.yaw) * .7 * c.side + Math.cos(c.yaw) * .7);   // over the shoulder, so it lights the hero's back too
   U.uSky.value.copy(sky).lerp(zen, .35); U.uZen.value.copy(G.dg ? sky : zen); U.uSun.value.copy(sunDir.y > .02 ? sunDir : moonDir).normalize(); U.uSunCol.value.copy(sun.color).multiplyScalar(G.dg ? .15 : sunDir.y > .02 ? 1 : .35);
   U.uSee.value = Math.max(1.6, camD + .1); U.uOver.value = open; U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); U.uWind.value = G.dg ? 0 : bio === 3 ? 1.6 : 1;
@@ -481,7 +389,7 @@ export function render(now) {
   control.update(dt, t0);
   updateWorld(Math.round(c.x), Math.round(c.y), artVer);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
-  updateSky(); updateLight(now); updateLights(c.x, c.y, now); updateDust(now); dome.position.copy(camera.position);
+  updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateLights(c.x, c.y, now); updateDust(now);
   creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
