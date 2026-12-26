@@ -87,7 +87,8 @@ export function makeHero(scene) {
   tgeo.setIndex([...Array(TN - 1).keys()].flatMap(i => [2 * i, 2 * i + 1, 2 * i + 3, 2 * i, 2 * i + 3, 2 * i + 2]));
   const trail = new THREE.Mesh(tgeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   trail.frustumCulled = false; trail.visible = false; scene.add(trail);
-  let held = 'low', len = 1, two = false;
+  let held = 'low', len = 1, two = false, tip = null;
+  const back = joint(chest, 0, .1, .3);                                               // climbing, the weapon goes on the back
 
   function dress(P) {
     const arm = P.arm || {}, w = P.wep || {}, k = ['head', 'body', 'arms', 'legs'].map(s => (arm[s] ? arm[s].mat + arm[s].col : '-')).join() + (w.fists ? '' : w.type);
@@ -100,11 +101,23 @@ export function makeHero(scene) {
     held = g ? carry(w.type) : 'worn'; two = !!g && TWO.test(w.type) && held !== 'bow'; wu.uBlood.value = 0;
     wep.visible = !!g; off.visible = !!g && PAIR.test(w.type);
     if (g) { for (const m of [wep, off]) m.geometry = g; len = held === 'worn' ? .3 : g.boundingBox.max.y; } else len = .12;
+    tip = null;                                                                      // a scythe cuts with the blade set across the shaft, not with its top
+    if (g && w.type === 'Scythe') { const p = g.attributes.position; let i = 0; for (let j = 1; j < p.count; j++) if (p.getZ(j) < p.getZ(i)) i = j; tip = new THREE.Vector3().fromBufferAttribute(p, i); }
     wu.uLen.value = held === 'worn' ? .05 : len;
     grip.rotation.x = held === 'worn' ? 0 : -Math.PI / 4;                                    // poses are written for a weapon held at 45 degrees
   }
 
   const T = {};                                                                      // joint targets this frame
+  /** On the rock: up the face hand over hand, over the lip, on all fours across the top, crouched at rest, or falling. */
+  function climb(at, now) {
+    const r = Math.cos(at.ph * Math.PI), e = Math.sin(now / 520);
+    T.two = 0; T.fast = 70;
+    if (at.k === 'face') Object.assign(T, { midX: -.1, midY: .6, chX: .02, chY: .2 * r, neX: .3, aLx: 2.35 + .6 * r, fLx: .95 - .75 * r, aLz: -.22, aRx: 2.35 - .6 * r, fRx: .95 + .75 * r, aRz: .22, lLx: .95 - .6 * r, kLx: -1.35 + .75 * r, lRx: .95 + .6 * r, kRx: -1.35 - .75 * r, lLz: -.3, lRz: .3 });
+    else if (at.k === 'lip') Object.assign(T, { midX: -.35, midY: .5, chX: -.55, neX: .5, aLx: 1.9 - 1.3 * at.ph, fLx: 1.1 - .9 * at.ph, aRx: 1.7 - 1.2 * at.ph, fRx: 1.2 - at.ph, lLx: 1.9, kLx: -1.9, lRx: .3 + at.ph, kRx: -.5 - at.ph });
+    else if (at.k === 'crawl') Object.assign(T, { midX: -.95, midY: .4, chX: -.12, neX: .75, aLx: 1.35 + .45 * r, fLx: .25, aRx: 1.35 - .45 * r, fRx: .25, lLx: 1.15 - .4 * r, kLx: -1.6, lRx: 1.15 + .4 * r, kRx: -1.6, lLz: -.15, lRz: .15 });
+    else if (at.k === 'fall') { const f = Math.sin(at.ph * 5); Object.assign(T, { midX: 1, midY: .6, chX: .3, neX: -.4, aLx: 2.5 + .5 * f, fLx: .4, aLz: -.7, aRx: 2.3 - .5 * f, fRx: .4, aRz: .7, lLx: .9 + .5 * f, kLx: -.9, lRx: .5 - .5 * f, kRx: -.7 }); }
+    else Object.assign(T, { midX: -.3, midY: .34, chX: -.4 + .02 * e, neX: .45, aLx: 1.15, fLx: .25, aRx: 1, fRx: .3, lLx: 1.75, kLx: -2.1, lRx: 1.05, kRx: -2.05, lLz: -.25, lRz: .25 });
+  }
   const ease = (o, ax, v, k) => { o.rotation[ax] += (v - o.rotation[ax]) * k; };
   return { root, blood(k) { if (bloody()) wu.uBlood.value = Math.min(1, wu.uBlood.value + k); }, dispose() { scene.remove(root, trail); tgeo.dispose(); trail.material.dispose(); wmat.dispose(); skel.dispose(); for (const p in parts) parts[p].children[0].material.dispose(); }, update(P, st, dt) {
     dress(P);
@@ -123,9 +136,10 @@ export function makeHero(scene) {
     else if (held === 'upright') Object.assign(T, { aRx: .55 + sw * .12, fRx: .7, haX: .15 - .5 * run, haZ: -.05, aRz: .12 }), T.two = 0;
     else if (held === 'bow') Object.assign(T, { haX: .45 - sw * .45 - .35, haZ: 0 });
     // left alone for a while, the hero strikes a pose
-    still = run > .02 || a || st.dead || st.swim || st.hurt > 0 ? 0 : still + dt;
+    still = run > .02 || a || st.dead || st.swim || st.cl || st.hurt > 0 ? 0 : still + dt;
     if (still > 5000) Object.assign(T, { chY: .55, chX: .12, neX: .1, aLx: 2.1, aLz: .5, fLx: 2.1, aRz: .55, ...(held === 'low' ? { aRx: -.35, fRx: .5 } : {}), lLx: .35, lLz: -.2, kLx: -.5, lRx: -.12, lRz: .16, fast: 170 });
     if (st.dead) Object.assign(T, { midX: -1.5, midY: .16, lLx: 0, lRx: .2, aLx: 2.6, aRx: 2.4, fLx: .3, fRx: .2, kRx: -.5, fast: 160 });
+    else if (st.cl) climb(st.cl, now);
     else if (a && a.k === 'roll') {
       const k = Math.min(1, a.t / (a.dur * .82)), tuck = Math.sin(Math.min(1, k * 1.15) * Math.PI);
       Object.assign(T, { chX: -1.2 * tuck, neX: -.9 * tuck, lLx: 2 * tuck, lRx: 1.8 * tuck, aLx: 1.2 * tuck, aRx: 1.1 * tuck, fLx: .4 + 1.3 * tuck, fRx: .4 + 1.1 * tuck, kLx: -2.1 * tuck, kRx: -2 * tuck, haX: -.6, fast: 28, midY: .56 - .24 * tuck });
@@ -150,6 +164,9 @@ export function makeHero(scene) {
       if (ch) { T.aRx += Math.sin(now / 17) * .05 * ch; T.chX += .12 * ch; }
       if (!up && S !== 'shot' && k < at + .32) tr = Math.sin(Math.min(1, (k - at * .72) / (at * .28 + .32)) * Math.PI);
     } else if (st.swim) Object.assign(T, { midX: -1.15, midY: .3, neX: .9, aLx: 2.4 + sw, aRx: 2.4 - sw, lLx: .3 * Math.sin(now / 130), lRx: -.3 * Math.sin(now / 130), haX: -.4 });
+    if (st.grab > 0 && !st.cl && !a) { const g = Math.min(1, st.grab * 1.6); T.aLx += (2.7 - T.aLx) * g; T.fLx += (.4 - T.fLx) * g; T.aRx += (1.9 - T.aRx) * g; T.neX = .2 * g; }   // feeling for a hold
+    const sling = st.cl && !st.dead && held !== 'worn' ? back : grip;
+    if (wep.parent !== sling) { sling.add(wep); if (sling === back) wep.position.set(.22 * len, -.42 * len, 0), wep.rotation.z = .48; else wep.position.set(0, 0, 0), wep.rotation.z = 0; }
     if (a && a.k !== 'cast') T.haZ = 0;
     if (!(a && a.k === 'swing' && a.style === 'spin')) mid.rotation.y = 0;
     if (st.hurt > 0) { T.chX += .5 * st.hurt; T.neX = .3 * st.hurt; }
@@ -168,7 +185,7 @@ export function makeHero(scene) {
     if (tr > .02) {
       root.updateMatrixWorld(true);
       const L = a.style === 'punchL' ? gripL : grip, sg = held === 'worn' ? -1 : 1;
-      A.set(0, sg * len * (held === 'worn' ? .1 : .45), 0); B.set(0, sg * len, 0); L.localToWorld(A); L.localToWorld(B);
+      A.set(0, sg * len * (held === 'worn' ? .1 : tip ? .85 : .45), 0); if (tip) B.copy(tip); else B.set(0, sg * len, 0); L.localToWorld(A); L.localToWorld(B);
       if (dt > 0) { past.unshift([A.x, A.y, A.z, B.x, B.y, B.z]); if (past.length > TN) past.pop(); }
     } else if (dt > 0) past.pop(), past.pop();
     trail.visible = past.length > 1;

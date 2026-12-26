@@ -9,10 +9,11 @@ import { on, emit } from '../core/bus.js';
 import { run, isRemote } from '../game/verbs.js';
 import { workInfo } from '../game/turn.js';
 import { inRange, tagsOf } from '../game/combat.js';
+import { CLIMB } from '../game/climb.js';
 import { prey, wound } from './life3d.js';
 import { shown } from '../game/monsters.js';
 import { isKnown, potCount } from '../game/potions.js';
-import { blocks, isDeep, monAt, npcAt, terr } from '../world/world.js';
+import { blocks, climbable, isDeep, monAt, npcAt, terr } from '../world/world.js';
 import { panelOpen } from '../ui/dom.js';
 import { titleVisible } from '../ui/title.js';
 import * as popup from '../ui/popup.js';
@@ -20,6 +21,8 @@ import * as panels from '../ui/panels.js';
 import { movesOf, moveFor, CHARGE } from '../game/moves.js';
 import { ROLLS, STAMINA, BUFFER_MS, FRAME, loadTier, rollMs, rollDist } from './roll.js';
 import { FOLLOW_CAM, steer, swing } from './follow.js';
+import { climbMove, climbAt, fallMove, fallStep, GRAB, DRAIN } from './climb3d.js';
+import { standY, coverAt } from './world3d.js';
 
 const WALK = 3.5, SPRINT = 5.6, SWIM = 2.1, FOLLOW = 4.4, RAD = .27, HOST_WAIT = 700, LOCK_R = 13;
 const TOP = .68, COMBO_MS = 750;                       // where in a swing's wind-up a held button waits; how long a combo stays open
@@ -29,6 +32,7 @@ export const c = {
   act: null,                     // { k: 'roll' | 'back' | 'swing' | 'cast', t, dur, ... }
   lock: null, sprinting: false, stop: 0, fresh: true, combo: 0, comboT: 0, moving: 0,
   lookT: -1e9, back: 0,          // when you last turned the camera yourself; until when it is swinging round behind you
+  cl: null, grab: 0,             // on the rock: see climbing(); how far into taking hold (0..1)
   hold: false,                   // attack is held down: the blow charges
 };
 const held = new Set(), stick = { x: 0, y: 0 }, pad = { x: 0, y: 0, sprint: false, was: [], bT: 0 };
@@ -42,10 +46,12 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const solid = (x, y) => !(x === pred.x && y === pred.y) && (blocks(x, y) || !!monAt(x, y) || !!npcAt(x, y));
 
 export function initControl(canvas) {
-  const reset = () => { c.fresh = true; c.lock = null; c.act = null; soulsT = -1e9; };
+  const reset = () => { c.fresh = true; c.lock = null; c.act = c.cl = null; soulsT = -1e9; };
   for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, reset);
   on('kill', e => { if (e && e.mon === c.lock) c.lock = null; });
   on('hit', e => { if (e && e.exec) c.stam = Math.min(STAMINA.max, Math.max(0, c.stam) + STAMINA.execute); });   // an execution gives you your breath back
+  on('fall', e => { if (e) c.cl = { fall: fallMove(c.x, c.y, c.cl ? c.cl.z : standY(e.from.x, e.from.y), e.to.x, e.to.y), z: 0, hits: 0 }; });
+  on('grip', e => { if (c.cl && e) { c.cl.hits = e.hits; c.cl.jolt = 1; } });
   document.addEventListener('mouseup', e => { if (e.button === 0) c.hold = false; });
   on('spell', () => { if (!c.act) c.act = { k: 'cast', t: 0, dur: 380 }; });
   on('work', () => { if (!c.act) c.act = { k: 'swing', t: 0, dur: 420, style: 'chop', done: true }; });
@@ -91,6 +97,10 @@ function wake() { if (clock.isPaused() && !panelOpen()) { clock.setPaused(false)
 export function press(what) {
   wake();
   if (busy()) return;
+  if (c.cl && what !== 'heal' && what !== 'shoulder') {         // both hands are busy: Roll lets go, the rest waits
+    if (what === 'roll' && !c.cl.fall && !c.cl.up) run('letgo'); else if (what === 'lock') c.back = now() + 450;
+    return;
+  }
   if (what === 'lock') { c.lock = c.lock ? null : nearest(LOCK_R, 1.2); if (!c.lock) c.back = now() + 450; return; }       // nobody to lock on to: the camera swings behind you
   if (what === 'shoulder') { c.side = -c.side; return; }
   if (what === 'use') { use(); return; }
@@ -201,22 +211,86 @@ function slide(ax, d) {
   c[ax] = n;
 }
 
+// ---- climbing: the hero is on rock, or on the way onto, off or down from it ------------------------------------------
+// c.cl = { z, at: pose for the figure, hits, ex, ey: steps still owed to the stick's direction, mv | fall | up }
+/** The rock face the hero is pushing square against, or null. */
+function faceOf(w) {
+  const x = Math.round(c.x), y = Math.round(c.y), ax = Math.abs(w.x) > Math.abs(w.y) ? 'x' : 'y', sg = Math.sign(w[ax]), nx = ax === 'x' ? x + sg : x, ny = ax === 'y' ? y + sg : y;
+  if (Math.abs(w[ax]) < GRAB.square || sg * (c[ax] - (ax === 'x' ? x : y)) < .5 - RAD - .04) return null;
+  return climbable(nx, ny) && !monAt(nx, ny) && !npcAt(nx, ny) ? [nx, ny] : null;
+}
+const fighting = t => !!c.lock || !!c.act || G.mons.some(m => m.awake && Math.hypot(m.x - c.x, m.y - c.y) < GRAB.near && shown(m));
+/** Push into the rock for a moment and you take hold: longer with an enemy about, never in the middle of a swing. */
+function reachFor(w, dt, t) {
+  const f = w && w.m > .5 && !c.act && !c.lock && c.stam > GRAB.stam ? faceOf(w) : null;
+  if (!f) { c.grab = 0; return; }
+  c.grab += dt / (fighting(t) ? GRAB.fightMs : GRAB.ms);
+  if (c.grab < 1) return;
+  c.grab = 0; c.cl = { z: standY(pred.x, pred.y), at: null, hits: 0, ex: 0, ey: 0 };
+  if (!go(...f, t)) c.cl = null;
+}
+/** Start for tile (x, y). Onto rock the game knows at once; off it only when the feet touch the ground. */
+function go(x, y, t) {
+  const cl = c.cl, onto = climbable(x, y);
+  if (onto) { const ok = run('climb', x, y); if (!ok && !isRemote()) return false; pred = { x, y, t }; }
+  cl.mv = climbMove(c.x, c.y, cl.z, x, y, standY); cl.mv.told = onto; cl.at = climbAt(cl.mv);
+  spend(DRAIN.tile);
+  return true;
+}
+/** Which way next: the stick's direction in steps along x and y, turn and turn about. */
+function nextTile(w) {
+  const cl = c.cl, x = pred.x, y = pred.y, can = (a, b) => (a || b) && !monAt(x + a, y + b) && !npcAt(x + a, y + b) && (climbable(x + a, y + b) || !blocks(x + a, y + b));
+  const sx = Math.abs(w.x) > .3 ? Math.sign(w.x) : 0, sy = Math.abs(w.y) > .3 ? Math.sign(w.y) : 0;
+  const alongX = Math.abs(w.x + cl.ex) >= Math.abs(w.y + cl.ey), order = alongX ? [[sx, 0], [0, sy]] : [[0, sy], [sx, 0]], d = order.find(q => can(...q));
+  if (!d) return null;
+  cl.ex = sx && sy ? cl.ex + w.x - d[0] : 0; cl.ey = sx && sy ? cl.ey + w.y - d[1] : 0;
+  return [x + d[0], y + d[1]];
+}
+function climbing(dt, t, w) {
+  const cl = c.cl, P = G.P;
+  c.vx = c.vy = c.moving = 0; c.sprinting = false; c.act = c.lock = null; c.grab = 0; buf = null; tired = t + STAMINA.pause;
+  cl.jolt = Math.max(0, (cl.jolt || 0) - dt / 300);
+  if (cl.fall) {
+    const f = cl.fall, down = fallStep(f, dt, coverAt); c.x = f.x; c.y = f.y; cl.z = f.z; c.face = f.face; cl.at = { k: 'fall', ph: f.t / 260, wall: 0 };
+    if (down) { cl.fall = null; cl.up = 480; pred = { x: f.bx, y: f.by, t }; emit('landed', {}); }
+    return;
+  }
+  if (cl.up) { cl.up = Math.max(0, cl.up - dt); cl.at = { k: 'rest', ph: 0, wall: 0 }; if (!cl.up) c.cl = null; return; }
+  // the game put the hero somewhere else (a potion, a host that disagrees), or the rock is gone from under them
+  if ((P.x !== pred.x || P.y !== pred.y) && (!isRemote() || t - pred.t > HOST_WAIT)) { c.cl = null; c.fresh = true; return; }
+  c.stam -= DRAIN.hold * dt / 1000;
+  if (c.stam <= 0 && !(t - cl.slip < 1000)) { cl.slip = t; if (run('letgo', true)) return; }
+  const m = cl.mv;
+  if (m) {
+    m.t += m.back ? -dt : dt; const p = cl.at = climbAt(m);
+    c.x = p.x; c.y = p.y; cl.z = p.z; c.face = wrap(c.face + wrap(p.face - c.face) * (1 - Math.exp(-dt / 70)));
+    if (!m.told && !m.back && m.t > m.dur * .9) { if (run('climb', m.bx, m.by) || isRemote()) { m.told = true; pred = { x: m.bx, y: m.by, t }; } else m.back = true; }   // somebody is standing there: back up
+    if (m.back ? m.t > 0 : m.t < m.dur) return;
+    cl.mv = null;
+    if (!climbable(pred.x, pred.y)) { c.cl = null; return; }
+  } else if (!climbable(pred.x, pred.y)) { c.cl = null; c.fresh = true; return; }
+  const to = w && w.m > .3 && nextTile(w);
+  if (!to || !go(...to, t)) { cl.at = { k: 'rest', ph: 0, wall: 0 }; if (w) c.face = wrap(c.face + wrap(angle(w.x, w.y) - c.face) * (1 - Math.exp(-dt / 160))); }
+}
+
 export function update(dt, t) {
   const P = G.P;
   if (t - soulsT > 3000) { soulsT = t; run('souls', true); }
   if (c.fresh) { c.x = P.x; c.y = P.y; c.vx = c.vy = 0; pred = { x: P.x, y: P.y, t: 0 }; c.fresh = false; }
   pollPad(t, dt);
-  if (busy()) { c.vx = c.vy = 0; c.moving = 0; if (panelOpen() || titleVisible()) releaseAll(); return; }
+  if (busy() && !(G.over && c.cl && c.cl.fall)) { c.vx = c.vy = 0; c.moving = 0; if (panelOpen() || titleVisible()) releaseAll(); return; }
   if (t < c.stop) return;                                       // hit-stop: everything holds its breath
   const s = dt / 1000;
 
   // the game moved us (auto-walk, stairs, ice, a teleport) or the host disagrees
-  if (P.x !== pred.x || P.y !== pred.y) {
+  if (!c.cl && (P.x !== pred.x || P.y !== pred.y)) {
     const far = Math.max(Math.abs(P.x - pred.x), Math.abs(P.y - pred.y));
     if (!isRemote() || t - pred.t > HOST_WAIT || far > 5) pred = { x: P.x, y: P.y, t };
   }
+  if (!c.cl && climbable(pred.x, pred.y)) { c.cl = { z: standY(pred.x, pred.y), hits: 0, ex: 0, ey: 0 }; c.x = pred.x; c.y = pred.y; }   // loaded, or handed over, up on the rock
   const off = Math.hypot(pred.x - c.x, pred.y - c.y);
-  if (off > 2.6) { c.x = pred.x; c.y = pred.y; }
+  if (c.cl) { /* climbing() keeps its own place */ }
+  else if (off > 2.6) { c.x = pred.x; c.y = pred.y; }
   else if (Math.round(c.x) !== pred.x || Math.round(c.y) !== pred.y || (G.auto && off > .06)) {
     const k = Math.min(1, Math.max(FOLLOW, off * 5) * s / (off || 1)), dx = (pred.x - c.x) * k, dy = (pred.y - c.y) * k;
     c.x += dx; c.y += dy; c.moving = FOLLOW; c.face += wrap(angle(dx, dy) - c.face) * (1 - Math.exp(-dt / 80)); c.vx = c.vy = 0;
@@ -237,6 +311,7 @@ export function update(dt, t) {
   if (t < c.back) { c.yaw = swing(c.yaw, c.face, FOLLOW_CAM.recentre, dt); c.pitch += (-.24 - c.pitch) * (1 - Math.exp(-dt / FOLLOW_CAM.recentre)); }
   const w = wish();
   if (w && !turn && follows(t)) c.yaw = steer(c.yaw, angle(w.x, w.y), w.m, dt);
+  if (c.cl) { climbing(dt, t, w); return; }
   if (buf && !buf.seen) { buf.seen = true; buf.t = t; }          // counted from the first frame that sees it, or a stutter would swallow the press
   if (buf && t - buf.t > BUFFER_MS) buf = null;
   if (buf && (!c.act || c.act.k === 'cast' || (c.act.k === 'swing' && ((c.act.done && c.act.t > c.act.dur * .7) || c.act.ch > 0) && buf.what === 'roll'))) { const b = buf.what; buf = null; begin(b, w); }
@@ -286,6 +361,7 @@ export function update(dt, t) {
     else if (ok) pred = { x: P.x, y: P.y, t };
     else { c.x = ox; c.y = oy; }
   }
+  reachFor(w, dt, t);
 }
 
 // ---- gamepad: the soulslike layout (hold B to sprint, tap it to roll) --------------------------------------------------
@@ -313,7 +389,9 @@ function pollPad(t, dt) {
 /** What the use key would act on, for the prompt. */
 export function prompt() {
   for (const n of G.npcs) if (Math.hypot(n.x - c.x, n.y - c.y) < 2.6) return 'Talk to ' + (n.name || 'them');
+  if (c.cl) return c.cl.fall || c.cl.up ? '' : `Climbing · hits ${c.cl.hits}/${CLIMB.hits} · Roll lets go`;
   const [x, y] = ahead(), d = terr(x, y);
   if (d.dd || d.key === 'pdoor' || d.key === 'up' || d.key === 'down') return d.name;
+  if (climbable(x, y) && !c.lock) return 'Keep pushing to climb';
   return '';
 }

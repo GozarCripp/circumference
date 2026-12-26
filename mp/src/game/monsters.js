@@ -12,8 +12,9 @@ import { emit } from '../core/bus.js';
 import { spawnCount, crowded, eliteOdds } from './formers.js';
 import { WS } from '../core/config.js';
 import { R, pick, mod, WK } from '../core/util.js';
+import * as beasts from '../data/bestiary.js';
 import { BEAST, SHARKS, RARES, enemyById } from '../data/bestiary.js';
-import { biome, tdist, dist0, free, mfree, isVis, isDeep, los, blocks } from '../world/world.js';
+import { biome, tdist, dist0, free, mfree, isVis, isDeep, los as sight, climbable, blocks } from '../world/world.js';
 import { hurt, damageMon, theName } from './combat.js';
 import { gearItem, genGear, potionItem, goldItem, scrollItem } from './loot.js';
 import { spawnNPCs } from './quests.js';
@@ -23,6 +24,9 @@ import { seatOf } from './players.js';
 import { tierShift, bossAllowed } from './director.js';
 
 const CHUNK = 16;
+const CREST_ODDS = 3;       // 1 in 3 spawn chunks with rock in them has something living on it
+/** Rock is no cover for, or from, someone standing on it. */
+const los = (x0, y0, x1, y1) => sight(x0, y0, x1, y1, climbable(x0, y0) || climbable(x1, y1));
 const AI_RANGE = 24;        // monsters farther than this (Chebyshev) do nothing this turn
 const KEEP_RANGE = 80;      // monsters farther than this are forgotten by spawnAround
 const RARE_ODDS = 12;       // 1-in-12 when the rare's base tier is rolled
@@ -114,6 +118,7 @@ export function spawnAround() {
           if (s && !crowded(s.x, s.y, G.mons, (x, y) => !blocks(x, y) && !isDeep(x, y), 16)) G.mons.push(mkMon(s.x, s.y, d));
         }
       }
+      if (d > 32 && R(CREST_ODDS) === 0) spawnCrest(cx, cy, d);
       const put = (item) => { const s = spot(); if (s) G.items.set(WK(s.x, s.y), item); };
       if (R(3) === 0) put(potionItem());
       if (R(2) === 0) put(goldItem());
@@ -128,6 +133,17 @@ export function spawnAround() {
   outside.push(P);
   const near = m => m.former || outside.some(h => Math.abs(m.x - h.x) < KEEP_RANGE && Math.abs(m.y - h.y) < KEEP_RANGE);
   for (let i = G.mons.length - 1; i >= 0; i--) if (!near(G.mons[i])) G.mons.splice(i, 1);
+}
+
+/** Somebody on the rock of spawn chunk (cx, cy), if there is any to stand on. */
+function spawnCrest(cx, cy, d) {
+  for (let i = 0; i < 12; i++) {
+    const x = cx * CHUNK + R(CHUNK), y = cy * CHUNK + R(CHUNK), rec = pick(beasts.CREST || []);
+    if (!rec || !climbable(x, y) || !mfree(rec, x, y)) continue;
+    const { id, name, ai, ch, crest, fly } = rec;
+    G.mons.push(Object.assign(mkMon(x, y, d, R(Math.min(23, 2 + Math.floor(d / 12)) + 1)), { id, name, ai, ch }, crest ? { crest } : { fly }));
+    return;
+  }
 }
 
 /** Deep-water check from endTurn: 13% chance per turn to surface a shark 4+ tiles away (classic). */

@@ -8,6 +8,7 @@ import { SOULS } from './turn.js';
 import { poiseMax, STAGGER, POISE_RESET, EXECUTE, FLINCH } from './moves.js';
 import { seatOf, layerOf, heroesOn, withPlayer } from './players.js';
 import { dropFormerLoot } from './formers.js';
+import { handsFull, shaken } from './climb.js';
 import { CON } from '../core/config.js';
 import { R, pick } from '../core/util.js';
 import { HITS, DEATHS, CON_TEXT } from '../data/flavor.js';
@@ -41,7 +42,7 @@ export function inRange(m) {
 /** Player attacks m with the equipped weapon (cleave / multi / slow tags as classic). Does not end the turn. */
 export function attack(m) {
   try {
-    if (!alive(m) || m.hp <= 0) return;
+    if (!alive(m) || m.hp <= 0 || handsFull()) return;
     const P = G.P, w = P.wep, tags = tagsOf(w);
     if (P.buffs && P.buffs.feign) P.buffs.feign = 0;              // swinging a weapon ends feign death
     const targets = tags.includes('cleave') ? G.mons.filter(touching) : [];
@@ -159,6 +160,7 @@ export function hurt(m, d, msg, kind) {
     say(`${msg} -${d}`, 'bad');
     emit('hurt', { by: m, dmg: d, kind: kind || 'melee', x: P.x, y: P.y });
     if (P.hp <= 0) { die(m); return; }
+    if (physical) shaken();
     if (kind === 'melee' && alive(m)) {
       if (Math.random() < (pc.dog || 0) * .12) {
         const b = 2 + R(3 + P.lvl);

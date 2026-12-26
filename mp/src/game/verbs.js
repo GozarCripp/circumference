@@ -12,6 +12,7 @@ import { drink, throwPoison } from './potions.js';
 import { pickup, equip, dropGear } from './loot.js';
 import * as quests from './quests.js';
 import * as life from './life.js';
+import { climb, fall, handsFull } from './climb.js';
 import { isLocal, seatOf } from './players.js';
 
 let remote = null;   // (name, args) => void, set by the net layer on a client
@@ -21,6 +22,10 @@ export const VERBS = {
   walk: (x, y, a) => turn.walk(x, y, a),
   strike: (m, a, code) => turn.strike(m, a, code),
   roll: (dur, a) => turn.roll(dur, a),
+  /** 3D: one tile onto, over or off climbable rock. */
+  climb: (x, y) => climb(x, y),
+  /** Off the rock: on purpose, or (slip) because the arms gave out. */
+  letgo: slip => fall(!!slip),
   /** This hero is played in 3D (free movement, telegraphed blows) or not. */
   souls: on => { seatOf(G.P).souls = !!on; },
   held: dir => turn.setHeld(dir),
@@ -35,10 +40,10 @@ export const VERBS = {
     turn.startAuto({ kind: 'go', mon: m, hunt: true });
     return false;
   },
-  cast: (id, target) => { const ok = castSpell(id, target); if (ok) turn.endTurn(); return ok; },
+  cast: (id, target) => { if (handsFull()) return false; const ok = castSpell(id, target); if (ok) turn.endTurn(); return ok; },
   forget: id => forgetSpell(id),
   drink: pot => { const ok = drink(pot); if (ok && !G.over) turn.endTurn(); return ok; },
-  throw: m => { const ok = !!m && throwPoison(m); if (ok) turn.endTurn(); return ok; },
+  throw: m => { const ok = !!m && !handsFull() && throwPoison(m); if (ok) turn.endTurn(); return ok; },
   /** Pick up what is underfoot; a turn is spent only if something actually moved. */
   pickup: () => {
     const k = WK(G.P.x, G.P.y), before = G.items.get(k);

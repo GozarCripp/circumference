@@ -15,7 +15,7 @@ for (const [at, before] of [[0, .32], [130, .77], [300, 1.70]]) {
   let n = 0, chunks = 0;
   for (let i = 0; i < 200; i++) {
     resetState(i * 7919 + 13); initWorld(); G.P.x = G.P.y = Math.round(at / Math.SQRT2);
-    spawnAround();
+    spawnAround(); G.mons = G.mons.filter(m => !m.crest && !m.fly);      // those on the rock come on top
     const by = {}; for (const m of G.mons) { const k = (m.x >> 4) + ',' + (m.y >> 4); by[k] = (by[k] || 0) + 1; }
     assert(!by['0,0'], 'a monster in the starting area'); assert(Math.max(0, ...Object.values(by)) <= 4, 'crowded chunk');
     n += G.mons.length; chunks += at ? 25 : 24;
