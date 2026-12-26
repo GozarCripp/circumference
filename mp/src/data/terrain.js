@@ -69,6 +69,7 @@ export const TERRAIN = {
   up:     t('up',     '<', '#FFFF55', 0, 'stairs up',        'prop',   { ground: 'auto', glow: 2 }),
   down:   t('down',   '>', '#FFFF55', 0, 'stairs down',      'prop',   { ground: 'auto', glow: 1 }),
   chest:  t('chest',  '■', '#B5833C', 0, 'treasure chest',   'prop',   { ground: 'auto', glow: 3 }),
+  portal: t('portal', 'O', '#b98cff', 0, 'way out',          'prop',   { ground: 'auto', glow: 4 }),
   // v0.3 dungeons (builder A): one entrance per biome (dd: 1 marks an entrance), interior walls/floors, twist props
   ddoor0: t('ddoor0', '∩', '#5FA83A', 0, 'overgrown temple entrance', 'prop', { ground: 'auto', glow: 2, dd: 1 }),
   ddoor1: t('ddoor1', '∩', '#9C7A4E', 0, 'swamp shack entrance',      'prop', { ground: 'auto', glow: 2, dd: 1 }),
@@ -100,7 +101,7 @@ export const TERRAIN = {
 export const BIOME_GROUND = ['grass', 'mud', 'stone', 'snow', 'sand', 'ash'];
 
 /** Terrain keys the player must confirm before stepping onto (never auto-walked by double-tap). Classic rule. */
-export const SPECIAL_STEP = ['pdoor', 'up', 'down', 'chest', 'ddoor0', 'ddoor1', 'ddoor2', 'ddoor3', 'ddoor4', 'ddoor5'];
+export const SPECIAL_STEP = ['pdoor', 'up', 'down', 'chest', 'portal', 'ddoor0', 'ddoor1', 'ddoor2', 'ddoor3', 'ddoor4', 'ddoor5'];
 
 /** Dungeon entrance terrain key per biome index (pyramids keep 'pdoor'). */
 export const DOOR_KEYS = ['ddoor0', 'ddoor1', 'ddoor2', 'ddoor3', 'ddoor4', 'ddoor5'];

@@ -46,7 +46,7 @@ let timer = 0;
 let myFp = '';                           // fingerprint of this browser's key: what the room knows it by
 let ticked = 0, woke = 0;                // host: last tick, and when it last found out that it had slept
 let early = null;                        // a welcome from somebody who is not our host yet (they may be about to be)
-const sent = new Map();                  // host: peer -> {layer, modsN}
+const sent = new Map();                  // host: peer -> {layer, modsN, map: the tiles it has of its dungeon floor}
 
 export const roomRole = () => role;
 export const roomPlayers = () => (players.sync(), players.players()).map(p => ({ id: p.seat && p.seat.id, name: p.seat && p.seat.name, me: players.isLocal(p),
@@ -449,7 +449,10 @@ function sendView(P) {
   const v = players.withPlayer(P, () => {
     const key = G.dg ? G.dg.k + '#' + G.dg.i : 'ow';
     const out = { t: 'view', turn: G.turn, over: !!G.over, P: plainP(P), dk: G.dg ? G.dg.k : null, fi: G.dg ? G.dg.i : 0, zone: G.zone };
+    const map = G.dg && G.dg.floors[G.dg.i].map.flat();
     if (st.layer !== key) { if (G.dg) out.dg = save.packDungeon(G.dg); st.layer = key; }
+    else if (map) out.tiles = map.flatMap((k, i) => (k === st.map[i] ? [] : [[i, k]]));      // doors, keys, traps, the way out
+    st.map = map;
     const near = o => Math.abs(o.x - P.x) <= VIEW_R && Math.abs(o.y - P.y) <= VIEW_R;
     out.mons = G.mons.filter(near).map(x => { nid(x); return x.loot ? { ...x, loot: null } : x; });   // a Former's bag stays on the host
     out.npcs = G.npcs.filter(near).map(x => { nid(x); return x; });
@@ -515,6 +518,8 @@ function onView(v) {
   Object.assign(P.seat, { dg: D, fi: D ? v.fi : 0, zone: v.zone, over: !!v.over });
   if (v.mods) for (const [k, key] of v.mods) if (G.mods.get(k) !== key) { const [x, y] = k.split(',').map(Number); world.setTerrain(x, y, key); }
   if (v.q) { G.quests = v.q.quests; G.dex = new Set(v.q.dex); G.run = v.q.run || {}; if (v.q.home) G.home = v.q.home; }
+  const tiles = (D && v.tiles) || [], f = D && D.floors[v.fi];
+  for (const [i, k] of tiles) f.map[i / f.s | 0][i % f.s] = k;
   // other heroes
   const keep = new Set([P.seat.id]);
   for (const h of v.heroes || []) {
@@ -531,6 +536,7 @@ function onView(v) {
   G.items.clear(); for (const [k, it] of v.items || []) G.items.set(k, it);
   G.turn = v.turn;
   world.calcVis();
+  if (tiles.length && !(v.ev || []).some(([ev]) => ev === 'terrain')) emit('terrain', { x: tiles[0][0] % f.s, y: tiles[0][0] / f.s | 0, to: tiles[0][1] });   // somebody else did it: redraw
   for (const [ev, p] of v.ev || []) {
     const pl = unwire(p);
     if (ev === 'log') { G.log.unshift(pl); if (G.log.length > 80) G.log.length = 80; }

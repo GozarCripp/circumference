@@ -7,7 +7,9 @@ if (!isMainThread) {
   const storage = () => new Proxy({ getItem: k => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => { store.delete(k); } }, { ownKeys: () => [...store.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
   Object.assign(globalThis, { localStorage: storage(), sessionStorage: storage(), document: node(), location: new URL('http://localhost/?net=local'), history: { replaceState() {} }, addEventListener() {}, removeEventListener() {}, requestAnimationFrame: () => 0, cancelAnimationFrame() {} });
   globalThis.window = globalThis;
-  const { G } = await import('../mp/src/core/state.js'), turn = await import('../mp/src/game/turn.js'), net = await import('../mp/src/net/net.js'), players = await import('../mp/src/game/players.js');
+  const { G } = await import('../mp/src/core/state.js'), turn = await import('../mp/src/game/turn.js'), net = await import('../mp/src/net/net.js'), players = await import('../mp/src/game/players.js'), verbs = await import('../mp/src/game/verbs.js');
+  const D = await import('../mp/src/world/dungeon.js'), portal = () => { const f = G.dg && G.dg.floors[G.dg.i]; return f ? f.map.flatMap((r, y) => r.flatMap((k, x) => (k === 'portal' ? [[x, y]] : []))) : null; };
+  let drawn = 0; (await import('../mp/src/core/bus.js')).on('terrain', e => { if (e.to === 'portal') drawn++; });
   const heard = [], channel = new BroadcastChannel('circ-room-' + workerData.code); channel.onmessage = e => heard.push(JSON.stringify(e.data));
   net.initNet(); net.setName(workerData.name); store.set('circ.room.OLD', '{}'); turn.newGame();
   setInterval(() => net.tick(), 250);
@@ -15,7 +17,14 @@ if (!isMainThread) {
     if (what === 'join') net.joinRoom(workerData.code);
     if (what === 'sleep') { const end = Date.now() + arg; while (Date.now() < end); }
     if (what === 'gold') G.P.gold = arg;
-    if (what === 'state') { players.sync(); parentPort.postMessage({ role: net.roomRole(), turn: G.turn, gold: G.P.gold, names: net.roomPlayers().filter(p => !p.collapsed).map(p => p.name).sort().join(), key: store.get('circ.seat.key.' + workerData.code), leaked: heard.join('\n'), rooms: [...store.keys()].filter(k => k.startsWith('circ.room.')).join() }); }
+    if (what === 'hall') {                                                        // everyone into a boss's hall; the boss walks out a moment later
+      const Q = { k: '9,9', n: 1, d: 60, floors: [], i: 0, type: 'pyramid', b: 4, dir: 1, tw: {} }; G.pyr.set(Q.k, Q);
+      for (const h of players.players()) { h.max = h.hp = 1e6; players.withPlayer(h, () => { h.ow = { x: h.x, y: h.y, mons: G.mons, items: G.items, npcs: G.npcs, seen: G.seen }; G.dg = Q; D.gotoFloor(0, 'down'); G.mons.splice(0, G.mons.length, ...G.mons.filter(m => m.leash)); }); }
+    }
+    if (what === 'slay') G.pyr.get('9,9').floors[0].mons.length = 0;
+    if (what === 'beside') { const f = G.pyr.get('9,9').floors[0], y = f.map.findIndex(r => r.includes('portal')), x = f.map[y].indexOf('portal'), h = players.players().find(p => players.seatOf(p).name === arg); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (/floor/.test(f.map[y + b][x + a])) { h.x = x + a; h.y = y + b; } }
+    if (what === 'step') { const [x, y] = portal()[0]; verbs.run('act', x - G.P.x, y - G.P.y); }
+    if (what === 'state') { players.sync(); parentPort.postMessage({ dg: !!G.dg, portal: portal(), drawn, role: net.roomRole(), turn: G.turn, gold: G.P.gold, names: net.roomPlayers().filter(p => !p.collapsed).map(p => p.name).sort().join(), key: store.get('circ.seat.key.' + workerData.code), leaked: heard.join('\n'), rooms: [...store.keys()].filter(k => k.startsWith('circ.room.')).join() }); }
   });
   parentPort.postMessage('ready');
 } else {
@@ -37,6 +46,12 @@ if (!isMainThread) {
   a.postMessage(['sleep', 3500]); await wait(4500); await until('a guest that nodded off', oneRoom('A,B,C,D'));
   assert.ok(s.slice(1).every(p => p.key && !s[3].leaked.includes(p.key)), 'nobody hears a key that was not asked for');
   assert.ok(s.every(p => p.rooms === 'circ.room.' + code), 'old rooms are cleared away');
+  const guest = s.findIndex(p => p.role === 'client'), name = 'ABCD'[guest]; all[1].postMessage(['hall']);                        // B is the host
+  await until('all in the hall', s => s.every(p => p.dg && p.portal.length === 0));
+  all[1].postMessage(['slay']); s = await until('the way out reaches every guest', s => s.every(p => p.portal && p.portal.length === 1));
+  assert.ok(s.every(p => p.drawn === 1), 'and is drawn once: ' + s.map(p => p.drawn));
+  all[1].postMessage(['beside', name]); await wait(1500); all[guest].postMessage(['step']);
+  s = await until('the guest walks out alone', s => !s[guest].dg); assert.ok(s.every((p, i) => i === guest || p.dg), 'the others are still inside');
   for (const w of all) w.terminate();
   console.log('net ok');
 }
