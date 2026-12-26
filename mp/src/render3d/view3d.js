@@ -9,9 +9,10 @@ import * as assets from '../art/assets.js';
 import { ambient } from '../render/lighting.js';
 import { drawFx, shake, flashOf, setFx3d, STILL } from '../render/fx.js';
 import { itemShine } from '../render/ambience.js';
-import { shown } from '../game/monsters.js';
+import { shown, leapTo } from '../game/monsters.js';
+import { enemyById } from '../data/bestiary.js';
 import { con, theName } from '../game/combat.js';
-import { isVis, isDeep, biome, climbable } from '../world/world.js';
+import { isVis, isDeep, biome, climbable, los } from '../world/world.js';
 import { WS, dayInfo } from '../core/config.js';
 import { WK } from '../core/util.js';
 import { panelOpen } from '../ui/dom.js';
@@ -22,8 +23,10 @@ import { initWorld3d, updateWorld, invalidate, changed, setGrass, setReach, stan
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
-import { moveFor } from '../game/moves.js';
-import { tell } from '../game/souls.js';
+import { moveFor, STAGGER } from '../game/moves.js';
+import { tell, moveOf } from '../game/souls.js';
+import { ease, glide, share, gaitOf, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './monmotion.js';
+import { initShots, updateShots, flushShots, clearShots, shoot, struck, puff, wake, stars, motes, vines, DUST, EMBER } from './shots3d.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { heatAt } from './land.js';
 import { ease, bounce } from './parts3d.js';
@@ -72,13 +75,13 @@ export function init(canvas2d) {
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
   scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
   initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene); initWeather(scene);
-  me = makeHero(scene); initGore(scene);
+  me = makeHero(scene); initGore(scene); initShots(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); initSparks(scene, whereAt); setFx3d(spells);
   const t = () => performance.now(), hold = ms => { c.stop = Math.max(c.stop, t() + ms); };
   on('asset', () => { artVer++; }); on('terrain', changed);
-  for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; clearGore(); clearSparks(); });
-  const spill = (m, n, force) => { const r = disp.get(m) || m, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1; splash(r.x - dx / L * .15, r.y - dy / L * .15, standY(m.x, m.y) + .55 * size(m), dx / L, dy / L, n, force); };
+  for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; clearGore(); clearSparks(); clearShots(); foe = null; });
+  const spill = (m, n, force) => { const r = disp.get(m) || m, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1; splash(r.x - dx / L * .15, r.y - dy / L * .15, (r.zz ?? standY(m.x, m.y)) + .55 * size(m), dx / L, dy / L, n, force); };
   on('hit', e => {
     if (!e || !e.mon) return;
     if (e.kind === 'bleed') { spill(e.mon, 5, .4); return; }
@@ -89,19 +92,19 @@ export function init(canvas2d) {
     if (e.kind === 'melee') me.blood(e.exec ? .6 : e.big ? .25 : .1);
     hold(e.exec ? 210 : e.big ? 125 : e.crit ? 100 : 55); if (e.exec || e.big || e.crit) kickT = t();
   });
-  on('stagger', e => { if (e && e.mon) { react.set(e.mon, { k: 'stag', t0: t() }); hold(110); kickT = t(); } });
-  on('hurt', e => { hurtT = t(); if (e) { const by = e.by && Number.isFinite(e.by.x) ? e.by : null; myHit.a = by && (by.x !== c.x || by.y !== c.y) ? Math.atan2(c.x - by.x, c.y - by.y) : c.face; myHit.n = (e.dmg || 0) / G.P.max; } if (e && e.by && Number.isFinite(e.by.x) && e.kind !== 'poison') react.set(e.by, { k: 'lunge', t0: t() }); });
-  on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t(), ticks: e.ticks, big: e.big }); });
-  on('whiff', e => { if (e && e.mon) react.set(e.mon, { k: 'lunge', t0: t() }); });
-  on('miss', e => { if (e && e.why === 'dodged' && e.by && react.has(e.by)) react.set(e.by, { k: 'lunge', t0: t() }); });
+  on('stagger', e => { if (e && e.mon) { react.delete(e.mon); hold(110); kickT = t(); } });
+  on('hurt', e => { hurtT = t(); if (e) { const by = e.by && Number.isFinite(e.by.x) ? e.by : null; myHit.a = by && (by.x !== c.x || by.y !== c.y) ? Math.atan2(c.x - by.x, c.y - by.y) : c.face; myHit.n = (e.dmg || 0) / G.P.max; } if (!e || !e.by || !Number.isFinite(e.by.x) || e.kind === 'poison') return; if (e.kind === 'range') struck(e.by); else react.set(e.by, { k: 'lunge', t0: t() }); });
+  on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t(), ticks: e.ticks, big: e.big, far: !!e.mon.far, shot: false }); });
+  on('whiff', e => { if (e && e.mon && !react.get(e.mon)?.far) react.set(e.mon, { k: 'lunge', t0: t() }); });
+  on('miss', e => { if (e && e.why === 'dodged' && e.by && react.has(e.by) && !react.get(e.by).far) react.set(e.by, { k: 'lunge', t0: t() }); });
   on('kill', e => {
     const m = e && e.mon; if (!m || !Number.isFinite(m.x)) return;
     outOf(m.x, m.y); const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
     // how it dies depends on what killed it: blades cut it in two, heavy blunt blows flatten it, the rest topple
-    const how = !bloody() || !a ? 'fall' : blunt ? (a.big ? 'crush' : 'fall') : /thrust|shot|punch/.test(a.style) ? 'fall' : 'cut';
-    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, h: r?.h ?? c.yaw, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
+    const how = m.boss ? 'boss' : !bloody() || !a ? 'fall' : blunt ? (a.big ? 'crush' : 'fall') : /thrust|shot|punch/.test(a.style) ? 'fall' : 'cut';
+    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, h: r?.h ?? c.yaw, up: r ? r.zz - r.z : 0, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
     if (a) spill(m, how === 'fall' ? 26 : 70, how === 'crush' ? 1.8 : 1.4);
-    react.delete(m); hold(how === 'fall' ? 90 : 140);
+    react.delete(m); hold(how === 'boss' ? 260 : how === 'fall' ? 90 : 140);
   });
   on('drop', e => { if (e && Number.isFinite(e.x)) dropped(e.x, e.y); });
   on('chest', () => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (G.items.has(WK(G.P.x + a, G.P.y + b))) dropped(G.P.x + a, G.P.y + b); outOf(c.x, c.y); });
@@ -113,7 +116,7 @@ export function init(canvas2d) {
 /** Where whoever stands on (x, y) is drawn, for the spells: [x, y, ground, facing]. No tile: the hero. */
 function whereAt(x, y) {
   if (x === undefined || (x === G.P.x && y === G.P.y && Math.hypot(c.x - x, c.y - y) < 1.5)) return [c.x, c.y, camZ, c.face];
-  const m = G.mons.find(q => q.x === x && q.y === y), r = m && disp.get(m); return [r ? r.x : x, r ? r.y : y, standY(Math.round(x), Math.round(y)), 0];
+  const m = G.mons.find(q => q.x === x && q.y === y), r = m && disp.get(m); return [r ? r.x : x, r ? r.y : y, (r && r.zz) || standY(Math.round(x), Math.round(y)), 0];
 }
 function dot() { const k = document.createElement('canvas'); k.width = k.height = 9; const g = k.getContext('2d'); g.fillStyle = '#2a0a3a'; g.fillRect(2, 2, 5, 5); g.fillRect(3, 1, 3, 7); g.fillRect(1, 3, 7, 3); g.fillStyle = '#fff'; g.fillRect(3, 3, 3, 3); return k; }
 
@@ -232,35 +235,43 @@ const geoOf = (s, crossed) => { const by = geos[+crossed]; let g = by.get(s); if
 function card(spr, x, y, z, sc, tag, shadow = true, yaw) {
   const geo = geoOf(spr, yaw !== undefined);
   let m = pool[used];
-  if (!m) { m = pool[used] = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texOf(spr), emissiveMap: texOf(spr), emissive: 0xffffff, alphaTest: .5, transparent: true })); m.material.shadowSide = THREE.DoubleSide; scene.add(m); }
+  if (!m) { m = pool[used] = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texOf(spr), emissiveMap: texOf(spr), emissive: 0xffffff, alphaTest: .5, transparent: true })); m.material.shadowSide = THREE.DoubleSide; m.rotation.order = 'YXZ'; scene.add(m); }
   used++;
   if (m.material.map !== texOf(spr)) m.material.map = m.material.emissiveMap = texOf(spr);
   m.geometry = geo; m.visible = true; m.castShadow = shadow;
   m.position.set(x, z - curve(x, y), y); m.scale.set(sc, sc, sc); m.rotation.set(0, yaw ?? c.yaw, 0);
-  m.material.emissive.setRGB(1, 1, 1); m.material.emissiveIntensity = 0; m.material.opacity = 1; m.userData.tile = tag;
+  m.material.emissive.setRGB(1, 1, 1); m.material.emissiveIntensity = 0; m.material.opacity = 1; m.material.alphaTest = .5; m.userData.tile = tag;
   return m;
 }
-/** Smooth position: spreads each hop over the time the creature has been taking between hops, so walking looks continuous. */
-function track(e, now, most = 520) {
+/** Smooth position: glides after the creature's tile, trailing by about as long as it takes between hops, so walking looks continuous. */
+function track(e, now, dt, leaping, most = 320) {
   let r = disp.get(e);
-  if (!r) disp.set(e, r = { x: e.x, y: e.y, sx: e.x, sy: e.y, tx: e.x, ty: e.y, t0: 0, dur: 300, last: now, born: now });
+  if (!r) disp.set(e, r = { x: e.x, y: e.y, vx: 0, vy: 0, sx: e.x, sy: e.y, tx: e.x, ty: e.y, dur: 300, last: now, sp: 0, go: false, a: 0, ph: (e.x * 7 + e.y * 3) % 6, fl: 0, went: 0, zz: 0, g: null, wake: !!e.awake, note: 0, roared: false, stag: 0, stun: 0, mez: 0, root: 0, bank: 0, hp: e.hp / e.max, lag: 0, lagT: 0, was: 0, fell: false, p: pose() });
   if (e.x !== r.tx || e.y !== r.ty) {
-    if (Math.abs(e.x - r.x) > 2.6 || Math.abs(e.y - r.y) > 2.6) { r.x = r.sx = e.x; r.y = r.sy = e.y; } else { r.sx = r.x; r.sy = r.y; }
-    r.dur = Math.max(160, Math.min(most, (now - r.last) * 1.04)); r.last = r.t0 = now; r.tx = e.x; r.ty = e.y;
+    r.sx = r.tx; r.sy = r.ty;
+    if (Math.abs(e.x - r.tx) > 3.2 || Math.abs(e.y - r.ty) > 3.2) { r.x = r.sx = e.x; r.y = r.sy = e.y; r.vx = r.vy = 0; }
+    r.dur = Math.max(170, Math.min(most, now - r.last)); r.last = now; r.tx = e.x; r.ty = e.y;
   }
-  const k = Math.min(1, (now - r.t0) / r.dur); r.x = r.sx + (r.tx - r.sx) * k; r.y = r.sy + (r.ty - r.sy) * k; r.go = k < 1;
+  if (leaping) return r;
+  glide(r, r.tx, r.ty, e.wu > 0 ? 150 : r.dur, dt); r.sp = Math.hypot(r.vx, r.vy) * 1000; r.go = r.sp > .25;
   return r;
+}
+/** The hero a monster at r is after, the nearest one: AT is the way there, TILE the square they stand on, WHO their figure (null: you). */
+const AT = { x: 0, y: 0 }, TILE = { x: 0, y: 0 }, NEW = pose();
+let WHO = null;
+function nearest(r) {
+  AT.x = c.x - r.x; AT.y = c.y - r.y; TILE.x = G.P.x; TILE.y = G.P.y; WHO = null;
+  for (const [h, o] of others) if (!h.seat.over && !h.seat.collapsed && Math.hypot(o.x - r.x, o.y - r.y) < Math.hypot(AT.x, AT.y)) { AT.x = o.x - r.x; AT.y = o.y - r.y; TILE.x = h.x; TILE.y = h.y; WHO = o; }
 }
 /** Which way a monster faces: at the nearest hero once awake, unless it is running from them; otherwise where it last went. */
 function heading(q, r, dt) {
   let dx = r.tx - r.sx, dy = r.ty - r.sy;
   if (q.awake) {
-    let hx = c.x - r.x, hy = c.y - r.y;
-    for (const [h, o] of others) if (!h.seat.over && !h.seat.collapsed && Math.hypot(o.x - r.x, o.y - r.y) < Math.hypot(hx, hy)) { hx = o.x - r.x; hy = o.y - r.y; }
+    const hx = AT.x, hy = AT.y;
     if (!r.go || dx * hx + dy * hy >= 0) { dx = hx; dy = hy; }
   }
   if (r.h === undefined) r.h = (q.x * 7 + q.y * 3) % 6;
-  if (dx || dy) { const d = Math.atan2(dx, dy) - r.h; r.h += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt / 140)); }
+  if (dt && (dx || dy)) { const d = Math.atan2(dx, dy) - r.h, turn = Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt / 140)); r.h += turn; r.bank += (Math.max(-.5, Math.min(.5, turn / dt * 90)) - r.bank) * (1 - Math.exp(-dt / 120)); }
   return r.h;
 }
 const near = (e, r) => Math.abs(e.x - c.x) < r && Math.abs(e.y - c.y) < r;
@@ -281,51 +292,78 @@ function creatures(now, dt) {
   });
   for (const n of G.npcs) {
     if (!near(n, 30)) continue;
-    const r = track(n, now, 950); if (!isVis(n.x, n.y)) continue;                                        // they stroll: a tile takes them most of a second
+    const r = track(n, now, dt, false, 950); if (!isVis(n.x, n.y)) continue;                                        // they stroll: a tile takes them most of a second
     const z = standY(Math.round(r.x), Math.round(r.y)), step = now / 165 + n.x; r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * (1 - Math.exp(-dt / 110)); r.w = (r.w || 0) + ((r.go ? 1 : 0) - (r.w || 0)) * (1 - Math.exp(-dt / 120));
     const m = card(assets.sprite('npc/' + (n.look || n.id)), r.x, r.y, r.z + r.w * Math.abs(Math.sin(step)) * .055, 1.02, { x: n.x, y: n.y });
     m.scale.y *= 1 + .015 * Math.sin(now / 480 + n.x); m.rotation.z = r.w * .06 * Math.sin(step); m.material.emissiveIntensity = flashOf(n);
   }
+  const T = performance.now();
   for (const q of G.mons) {
     if (!near(q, 30)) continue;
-    const r = track(q, now); if (!shown(q)) { r.born = now; continue; }
-    const sc = size(q), z = isDeep(q.x, q.y) ? -.35 : standY(q.x, q.y), ph = now / 480 + (q.x * 7 + q.y * 3) % 6;
-    r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * .2;
-    const m = card(assets.sprite(assets.monSpriteId(q)), r.x, r.y, r.z + (r.go ? Math.abs(Math.sin(now / 95 + ph)) * .09 : 0), sc, { x: q.x, y: q.y }, true, heading(q, r, dt));
-    m.material.opacity = Math.min(1, (now - r.born) / 260);
-    const b = r.go ? .05 * Math.sin(now / 95 + ph) : .022 * Math.sin(ph); m.scale.y = sc * (1 + b); m.scale.x = sc * (1 - b);
-    let glow = flashOf(q) * 1.4;
-    if (glow > 0) m.material.emissive.setRGB(1, 1, 1); else if (q.boss || q.elite) { m.material.emissive.set(q.boss ? 0xff4a3a : 0xb060ff); glow = .25 + .12 * Math.sin(now / 300); }
-    const a = react.get(q);
-    if (a) {
-      const el = performance.now() - a.t0, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1;
-      if (a.k === 'wind') {                                      // the telegraph: crouch, lean back, burn red, then flash: roll now
-        if (!(q.wu > 0)) react.delete(q);                        // landed, or was spoiled
-        else {
-          const k = tell(el, a.ticks), B = a.big ? 1.9 : 1;
-          m.scale.y *= 1 - .16 * k * B; m.scale.x *= 1 + .1 * k * B; m.position.x += dx / L * .2 * k * B + Math.sin(now / 22) * .02 * k * B; m.position.z += dy / L * .2 * k * B;
-          if (k >= 1) { m.material.emissive.setRGB(1, .8, .45); glow = a.big ? 3 : 2.2; } else if (glow < .9) { m.material.emissive.setRGB(1, .28 - .2 * (B - 1), .08); glow = .35 + 1.3 * k * B + .3 * Math.sin(now / (a.big ? 110 : 45)); }
-        }
-      } else if (a.k === 'stag') {                               // balance broken: reeling, glowing gold, open to an execution
-        if (el > 1900) react.delete(q);
-        else { m.rotation.z = .3 * Math.sin(now / 150) * (1 - el / 2400); m.scale.y *= .86; if (glow < .9) { m.material.emissive.setRGB(1, .74, .12); glow = 1.25 + .5 * Math.sin(now / 70); } }
-      } else {
-        const k = el / (a.k === 'knock' ? (a.big ? 260 : 170) : 260);
-        if (k >= 1) react.delete(q);
-        else { const e = Math.sin(k * Math.PI), amt = a.k === 'knock' ? (a.big ? .5 : .24) : -.7; m.position.x += dx / L * amt * e; m.position.z += dy / L * amt * e; m.scale.x *= 1 + .16 * e; m.scale.y *= a.k === 'knock' ? 1 - .16 * e : 1 + .1 * e; }
-      }
+    const see = shown(q), a = react.get(q), wind = a && a.k === 'wind' && q.wu > 0 ? a : null, el = a ? T - a.t0 : 0, left = wind ? a.ticks * 250 - el : 0;
+    // a blow with reach: it is in the air for the last of the wind-up, steering for the square it will come down on, and there on time
+    let r = disp.get(q), leap = !!r && !!wind && !wind.far && left < LEAP && !(q.root > 0) && q.ai !== 'root' && moveOf(q).reach > 1;
+    if (leap) { nearest(r); const [x, y] = leapTo(q, TILE.x, TILE.y), k = share(dt, left); if (x === q.x && y === q.y && Math.hypot(x - r.x, y - r.y) < .3) leap = false; else { r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.vx = r.vy = 0; r.sp = 0; r.go = false; } }
+    r = track(q, now, dt, leap);
+    r.a = Math.max(0, Math.min(1, r.a + (see ? dt : -dt) / 260)); if (!r.a) continue;
+    nearest(r);
+    const sc = size(q), z = isDeep(q.x, q.y) ? -.35 : standY(q.x, q.y), spr = assets.sprite(assets.monSpriteId(q)), g = r.g || (r.g = gaitOf((enemyById(q.id) || {}).arch, q.ai)), L = Math.hypot(AT.x, AT.y) || 1, ux = -AT.x / L, uy = -AT.y / L;
+    const down = q.stag >= G.turn, held = q.stun > 0 || q.mez === true || q.mez > 0, fade = 1 - Math.exp(-dt / 110);
+    r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * (1 - Math.exp(-dt / 70));
+    r.stag = down ? r.stag || T : 0; r.stun += ((q.stun > 0 || down ? 1 : 0) - r.stun) * fade; r.mez += ((q.mez === true || q.mez > 0 ? 1 : 0) - r.mez) * fade; r.root += ((q.root > 0 ? 1 : 0) - r.root) * fade;
+    if (q.awake && !r.wake && !r.note) r.note = T + 120; r.wake = !!q.awake;
+    if (q.boss && q.awake && !r.roared && r.a > .5 && near(q, 12)) { r.roared = true; r.note = T; }
+
+    // the pose: what it is doing, eased, so nothing starts or ends in one frame
+    const p = rest(NEW); let glow = flashOf(q) * 1.4, k = 0;
+    if (wind) {
+      const lead = a.far ? Math.min(330, 110 + 45 * L) : 0;        // how long its shot will be on the way
+      k = windPose(p, el, a.ticks, a.big, leap, lead);
+      if (lead && !a.shot && left < lead) { a.shot = true; hurl(q, r, sc, left, T); }
+    } else if (a && a.k === 'wind') { if (el > a.ticks * 250 - 130 && !a.far) { a.k = 'lunge'; a.t0 = T; } else react.delete(q); }      // landed, or was spoiled
+    else if (a) {
+      const f = el / (a.k === 'knock' ? (a.big ? 260 : 170) : 300);
+      if (f >= 1) react.delete(q);
+      else if (a.k === 'knock') { const e = Math.sin(f * Math.PI); p.push += (a.big ? .5 : .24) * e; p.sx *= 1 + .16 * e; p.sy *= 1 - .16 * e; } else { const e = 1 - ease(0, 1, f); p.push -= .5 * e; p.sx *= 1 + .06 * e; p.sy *= 1 + .1 * e; p.pit += .22 * e; }
     }
-    m.scale.z = m.scale.x; m.material.emissiveIntensity = glow;
+    if (down) stagPose(p, T - r.stag, STAGGER * 250);
+    if (r.note && T > r.note) { const f = (T - r.note) / (q.boss ? 1100 : 420); if (f >= 1 || wind || down) r.note = 0; else noticePose(p, f, q.boss); }
+    const s = r.p, e = 1 - Math.exp(-dt / (down ? 60 : 32)); s.push += (p.push - s.push) * e; s.up += (p.up - s.up) * e; s.sx += (p.sx - s.sx) * e; s.sy += (p.sy - s.sy) * e; s.pit += (p.pit - s.pit) * e; s.rol += (p.rol - s.rol) * e;
+
+    // the gait: feet keep step with the ground covered; wings and fins keep time
+    r.ph += r.sp * dt / 1000 / g.step * Math.PI; r.fl += dt / 1000 * g.flap * 6.283;
+    const go = Math.min(1, r.sp / 1.6), idle = now / 480 + r.ph, limp = Math.max(r.stun, r.mez), air = g.up * (1 - Math.max(limp, Math.min(1, Math.max(0, -s.push * 1.6)))), beat = g.flap ? Math.sin(r.fl) * (.45 + .55 * ease(-.4, .5, Math.sin(now / 1300 + q.x))) * (1 - limp) : 0;
+    const b = go * g.squash * Math.cos(2 * r.ph) + (1 - go) * .022 * Math.sin(idle), sw = Math.sin(r.ph), fin = g.yaw * sw * go + (g.up ? .06 * Math.sin(now / 900 + q.y) : 0);
+    r.zz = r.z + s.up + air + (air ? .05 * Math.sin(now / 420 + q.x) * air / g.up - .035 * beat : 0) - (g.yaw > .2 && z < 0 ? .12 * go : 0);
+    const yaw = heading(q, r, held || down ? 0 : dt) + fin, m = card(spr, r.x + ux * s.push, r.y + uy * s.push, r.zz + go * g.hop * Math.abs(sw), sc, see ? { x: q.x, y: q.y } : null, r.a > .5, yaw);
+    m.scale.set(sc * s.sx * (1 - b) * (1 + .2 * beat), sc * s.sy * (1 + b) * (1 - .06 * beat), sc * s.sx * (1 - b));
+    m.rotation.x = s.pit + go * (g.lean + g.rock * Math.sin(2 * r.ph)) + .1 * r.mez; m.rotation.z = s.rol + go * g.roll * sw - (g.up || g.roll > .09 ? r.bank : 0) + r.stun * .09 * Math.sin(now / 170) + r.mez * .13 * Math.sin(now / 620) + r.root * go * .06 * Math.sin(now / 50);
+    if (wind) { m.position.x += Math.sin(now / 22) * .02 * k; }
+    m.material.opacity = r.a; m.material.alphaTest = Math.max(.02, .5 * r.a);
+    if (glow > 0) m.material.emissive.setRGB(1, 1, 1); else if (q.boss || q.elite) { m.material.emissive.set(q.boss ? 0xff4a3a : 0xb060ff); glow = .25 + .12 * Math.sin(now / 300); }
+    if (wind) { const f = tell(el, a.ticks), B = a.big ? 1.9 : 1; if (f >= 1) { m.material.emissive.setRGB(1, .8, .45); glow = a.big ? 3 : 2.2; } else if (glow < .9) { m.material.emissive.setRGB(1, .28 - .2 * (B - 1), .08); glow = .35 + 1.3 * f * B + .3 * Math.sin(now / (a.big ? 110 : 45)); } }   // burns red, then flashes: roll now
+    else if (down && glow < .9) { m.material.emissive.setRGB(1, .74, .12); glow = 1.25 + .5 * Math.sin(now / 70); }                      // gold: open to an execution
+    m.material.emissiveIntensity = glow;
+
+    const top = r.zz + spr.ay / PX * sc * s.sy, w = .3 * sc;
+    if (r.stun > .05) stars(r.x, r.y, top + .02, w, r.stun, now); if (r.mez > .05) motes(r.x, r.y, r.zz, top + .15, w * 1.2, r.mez, now); if (r.root > .05) vines(r.x, r.y, r.z, w * .9, r.root, now);
+    if (z < 0 && go > .3 && (r.went += r.sp * dt / 1000) > .32) { r.went = 0; wake(r.x, r.y, -.03, r.h); }
+    if (leap) r.fell = true; else if (r.fell) { r.fell = false; if (z >= 0) puff(r.x, r.y, r.z + .05, q.boss ? 14 : 7, 1.5, q.boss ? .1 : .06, 520, DUST); }
   }
   for (const m of react.keys()) if (!G.mons.includes(m)) react.delete(m);
-  let parts = 0;
   for (let i = ghosts.length - 1; i >= 0; i--) {                  // the dead topple and dissolve
-    const g = ghosts[i], k = (performance.now() - g.t0) / (g.how === 'fall' ? 520 : 1100); if (k >= 1) { ghosts.splice(i, 1); continue; }
-    const z = standY(Math.round(g.x), Math.round(g.y)), n = g.how === 'cut' ? 2 : 1; parts += n;
+    const g = ghosts[i], t = T - g.t0, k = t / (g.how === 'boss' ? FALL.ms : g.how === 'fall' ? 520 : 1100); if (k >= 1) { ghosts.splice(i, 1); continue; }
+    const z = standY(Math.round(g.x), Math.round(g.y)) + Math.max(0, g.up - 5 * (t / 1000) ** 2), n = g.how === 'cut' ? 2 : 1;
     for (let h = 0; h < n; h++) {
       const m = card(g.spr, g.x, g.y, z, g.sc, null, k < .5, g.how === 'cut' ? undefined : g.h);
       m.material.alphaTest = .5 * (1 - k * k); m.material.opacity = 1 - k ** 4;
-      if (g.how === 'fall') { m.rotation.z = g.side * 1.5 * Math.min(1, k * k * 2.4); m.material.emissive.setRGB(1, .75, .35); m.material.emissiveIntensity = 1.8 * k; } else if (g.how === 'crush') { const e = Math.min(1, k * 7); m.scale.y *= 1 - .9 * e; m.scale.x *= 1 + .8 * e; m.scale.z = m.scale.x; } else {
+      if (g.how === 'boss') {                                      // a boss goes down slowly: light breaks out of it, it burns away as embers
+        const p = rest(NEW), f = fallPose(p, t), hot = ease(200, FALL.thud, t);
+        m.castShadow = f < .5; m.material.opacity = 1 - f ** 4; m.material.alphaTest = .5 * (1 - f * f) + .01; m.position.y += p.up; m.scale.set(g.sc * p.sx, g.sc * p.sy, g.sc * p.sx); m.rotation.x = p.pit; m.rotation.z = g.side * p.rol;
+        m.material.emissive.setRGB(1, .5 + .3 * f, .16 + .3 * f); m.material.emissiveIntensity = (.25 + .9 * hot) * (.7 + .3 * Math.sin(t / (90 - 50 * hot))) + 2 * f;
+        if (!g.thud && t > FALL.thud) { g.thud = true; kickT = T; puff(g.x, g.y, z + .06, 26, 2.6, .12, 800, DUST); }
+        if (t > (g.next || 500)) { g.next = t + 60; const lie = g.side * hot * Math.random() * 1.2; puff(g.x + Math.cos(g.h) * lie, g.y - Math.sin(g.h) * lie, z + .2 + (1 - hot) * Math.random(), 1, .25, .05, 900, EMBER, 1.6); }
+      } else if (g.how === 'fall') { m.rotation.z = g.side * 1.5 * Math.min(1, k * k * 2.4); m.material.emissive.setRGB(1, .75, .35); m.material.emissiveIntensity = 1.8 * k; } else if (g.how === 'crush') { const e = Math.min(1, k * 7); m.scale.y *= 1 - .9 * e; m.scale.x *= 1 + .8 * e; m.scale.z = m.scale.x; } else {
         m.geometry = halves(g.spr)[h];                             // the top slides off along the cut, the legs give way after it
         const q = k * 1.5, s = g.side * q * .75 * (h ? -.15 : 1), H = halves(g.spr).drop / PX * g.sc;
         m.position.x += Math.cos(c.yaw) * s; m.position.z -= Math.sin(c.yaw) * s;
@@ -334,7 +372,49 @@ function creatures(now, dt) {
     }
   }
   for (let i = used; i < pool.length; i++) pool[i].visible = false;
-  for (let i = 0; i < used - parts; i++) pool[i].material.alphaTest = .5;
+}
+
+// ---- shots: the damage is settled in game/, these only cross the gap in time for it ----------------------------------------
+const throws = m => { const e = enemyById(m.id) || {}, acc = e.acc || []; return acc.includes('bow') ? (/crossbow/i.test(e.name) ? 'bolt' : 'arrow') : /bird|beast|brute|reptile/.test(e.arch) ? 'stone' : acc.includes('fire') ? 'fire' : 'curse'; };
+/** Follows its hero for as long as it could still hit them (the test the blow makes, game/monsters.js land). */
+function atHero(s) {
+  const o = s.who, m = s.mon, x = o ? o.tx : G.P.x, y = o ? o.ty : G.P.y;
+  if (s.tx !== s.x && (Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) > 7 || !los(m.x, m.y, x, y, climbable(m.x, m.y) || climbable(x, y)))) return;
+  s.tx = o ? o.x : c.x; s.ty = o ? o.y : c.y; s.tz = (o ? o.z : camZ) + .8;
+}
+function hurl(m, r, sc, left, T) { shoot(throws(m), r.x + AT.x * .12, r.y + AT.y * .12, r.zz + .6 * sc, left, T, atHero, { mon: m, who: WHO }); }
+const atMon = s => { const m = s.act ? s.act.m : s.m, r = m && G.mons.includes(m) && disp.get(m); if (r) { s.m = m; s.tx = r.x; s.ty = r.y; s.tz = r.zz + .55 * size(m); } };
+/** Home: an arrow stays in what it hit for a while, magic bursts on it. */
+function sticks(s, first) {
+  const m = s.m, r = m && disp.get(m);
+  if (first) {
+    if (s.kind !== 'arrow' && s.kind !== 'bolt') { puff(s.x, s.y, s.z, 8, 1.3, .07, 320, EMBER); s.over = 1e9; return false; }
+    if (m) { s.h = r ? Math.atan2(s.vx, s.vy) - r.h : 0; s.z -= r ? r.zz : 0; s.sp = Math.hypot(s.vx, s.vy); }
+    return true;
+  }
+  if (!m) return true;
+  if (!r || !G.mons.includes(m) || !r.a) return false;
+  const a = s.h + r.h, dx = Math.sin(a), dy = Math.cos(a); s.vx = dx * s.sp; s.vy = dy * s.sp; if (s.z0 === undefined) s.z0 = s.z;
+  s.x = r.x + dx * .1; s.y = r.y + dy * .1; s.z = r.zz + s.z0; return true;
+}
+/** A hero at (x, y, z) facing `face` lets fly: at act's target (or m), else straight on until something is in the way. */
+function loose(wep, x, y, z, face, ms, act, m) {
+  const t = (wep || {}).type, kind = t === 'Crossbow' ? 'bolt' : t === 'Sorcery Staff' ? 'magic' : t === 'Pyromancy Flame' ? 'fire' : 'arrow', dx = -Math.sin(face), dy = -Math.cos(face); let d = 1;
+  while (d < 7 && coverAt(x + dx * d, y + dy * d) < z + .9) d += .25;
+  const s = shoot(kind, x + dx * .45, y + dy * .45, z + .95, ms, performance.now(), atMon, { act, m, into: sticks });
+  if (!s.m) { s.tx = x + dx * d; s.ty = y + dy * d; s.tz = d < 7 ? z + .85 : standY(Math.round(s.tx), Math.round(s.ty)) + .1; s.vx = s.tx - s.x; s.vy = s.ty - s.y; s.vz = s.tz - s.z; }
+}
+let loosed = null;
+/** Your own shot leaves a moment early, so that it is there when the blow counts. */
+function myShot() {
+  const a = c.act; if (!a || a === loosed || a.k !== 'swing' || a.style !== 'shot' || a.work) return;
+  const lead = Math.min(100, a.at * .3); if (a.t < a.at - lead) return;
+  loosed = a; loose(G.P.wep, c.x, c.y, camZ, c.face, Math.max(50, a.at - a.t), a, null);
+}
+/** Another hero's: at whoever stands nearest the way they face. */
+function theirShot(h, o, face, ms) {
+  let best = null, b = 6.5; for (const m of G.mons) { const d = Math.hypot(m.x - h.x, m.y - h.y), a = Math.atan2(h.x - m.x, h.y - m.y) - face; if (d < b && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < .4) { b = d; best = m; } }
+  loose(h.wep, o.x, o.y, o.z, face, Math.max(90, ms), null, best);
 }
 
 // ---- heroes ---------------------------------------------------------------------------------------------------------
@@ -358,7 +438,7 @@ function heroes(now, dt) {
     const d = Math.hypot(h.x - o.x, h.y - o.y);
     if (d > 4) { o.x = h.x; o.y = h.y; }
     const k = Math.min(1, Math.max(3.5, d * 4.5) * dt / 1000 / (d || 1)), mx = (h.x - o.x) * k, my = (h.y - o.y) * k; o.x += mx; o.y += my;
-    if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, big: mv.big, full: p.m === 11 }; }
+    if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, big: mv.big, full: p.m === 11 }; if (mv.style === 'shot') theirShot(h, o, p.a, mv.ms * mv.hit * .28); }
     if (o.act && (o.act.t += dt) > o.act.dur) o.act = null;
     const face = d > .15 && !o.act ? Math.atan2(-mx, -my) : p.a; o.face += Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face)) * (1 - Math.exp(-dt / 90));
     const wet = isDeep(h.x, h.y); o.z += ((wet ? -.45 : standY(h.x, h.y)) - o.z) * (1 - Math.exp(-dt / 80));
@@ -422,12 +502,12 @@ export function render(now) {
   updateWorld(Math.round(c.x), Math.round(c.y), artVer, now);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
   const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateWeather(now, camera, camZ, c.yaw, night, tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now, dt);
-  creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt); updateSparks(Math.min(100, raw), camZ, night);
+  myShot(); updateShots(Math.min(400, raw), t0, standY); creatures(now, dt); flushShots(); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt); updateSparks(Math.min(100, raw), camZ, night);
   aim(dt);
   gl.info.reset(); U.uPool.value = G.dg ? 1 : 0; U.uFine.value = tier === 'low' ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
   if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
-  overlay();
+  overlay(dt);
   updateHud3(c, now);
   updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)), c.yaw, W);
   stats.ms = performance.now() - t0; stats.frame += (raw - stats.frame) * .05;
@@ -438,7 +518,7 @@ export function render(now) {
 function aim(dt) {
   const m = c.lock, L = m && disp.get(m);
   if (L) {
-    retAt.set(L.x, standY(m.x, m.y) + .62 * size(m) - curve(L.x, L.y), L.y);
+    retAt.set(L.x, (L.zz || standY(m.x, m.y)) + .62 * size(m) - curve(L.x, L.y), L.y);
     if (m !== retM) { retOff.copy(reticle.position).sub(retAt); if (!retA || STILL || retOff.length() > 9) retOff.set(0, 0, 0); retM = m; }
     reticle.position.copy(retAt).add(retOff); retOff.multiplyScalar(Math.exp(-dt / 60));
   }
@@ -458,14 +538,23 @@ function proj(x, y, z) {
   if (PV.z > 1 || PV.z < -1) return null;
   return { x: (PV.x + 1) / 2 * ov.width, y: (1 - PV.y) / 2 * ov.height, ppu: ov.height / (2 * Math.tan(camera.fov * Math.PI / 360) * Math.max(.3, d)), d };
 }
-function bar(p, w, f, col, h = Math.max(4 * dpr, w * .09)) { const x = Math.round(p.x - w / 2), y = Math.round(p.y - h), b = Math.max(1, Math.round(1.5 * dpr)); octx.fillStyle = '#1a1023'; octx.fillRect(x - b, y - b, w + 2 * b, h + 2 * b); octx.fillStyle = col; octx.fillRect(x, y, Math.max(1, Math.round(w * f)), h); }
+function bar(p, w, f, col, h = Math.max(4 * dpr, w * .09), lag = 0) { const x = Math.round(p.x - w / 2), y = Math.round(p.y - h), b = Math.max(1, Math.round(1.5 * dpr)); octx.fillStyle = '#1a1023'; octx.fillRect(x - b, y - b, w + 2 * b, h + 2 * b); if (lag > f) { octx.fillStyle = '#ffe9c8'; octx.fillRect(x, y, Math.round(w * lag), h); } octx.fillStyle = col; octx.fillRect(x, y, Math.max(1, Math.round(w * f)), h); }
 function label(txt, x, y, px, col) { octx.font = `${Math.round(px)}px "Titan One", system-ui, sans-serif`; octx.textAlign = 'center'; octx.textBaseline = 'alphabetic'; octx.lineWidth = px * .28; octx.lineJoin = 'round'; octx.strokeStyle = '#2a0a3a'; octx.strokeText(txt, x, y); octx.fillStyle = col; octx.fillText(txt, x, y); }
 const HB = document.getElementsByClassName('hb-b');
+/** What a bar shows: the health slides, and what was just lost stays pale for a moment before it follows. */
+function drain(r, m, dt) {
+  const f = Math.max(0, m.hp / m.max), T = performance.now(); if (f < r.was) r.lagT = T + 420; r.was = f;
+  r.hp += (f - r.hp) * (1 - Math.exp(-dt / 55)); if (r.lag < r.hp) r.lag = r.hp; else if (T > r.lagT) r.lag += (r.hp - r.lag) * (1 - Math.exp(-dt / 160));
+}
+let foe = null, foeIn = 0;                                      // whose bar is up, and how far it has slid in
 /** The fight's bar: wide, low and always in the same place, like the games this borrows from. */
-function bossBar(m) {
-  const slim = innerWidth < 600, menu = HB[0] && HB[0].getBoundingClientRect(), y = (menu && menu.top > innerHeight / 2 ? menu.top : innerHeight) * dpr - (slim ? 186 : 14) * dpr, w = Math.min(ov.width * (slim ? .8 : .42), 560 * dpr);      // upright phone: above the buttons
-  bar({ x: ov.width / 2, y }, w, Math.max(0, m.hp / m.max), '#ff5d6c', 9 * dpr);
-  label(m.name || theName(m, true), ov.width / 2, y - 16 * dpr, (slim ? 13 : 15) * dpr, '#ffe9a8');
+function bossBar(boss, dt) {
+  if (boss && foe !== boss && (!foe || foeIn < .02 || G.mons.includes(foe))) { if (!foe) foeIn = 0; foe = boss; }
+  foeIn = Math.max(0, Math.min(1, foeIn + (boss === foe ? dt / 550 : -dt / 900))); if (!foeIn) foe = null; if (!foe) return;
+  const m = foe, r = disp.get(m), k = 1 - (1 - foeIn) ** 3; if (!r) return; if (!G.mons.includes(m)) drain(r, m, dt);
+  const slim = innerWidth < 600, menu = HB[0] && HB[0].getBoundingClientRect(), y = (menu && menu.top > innerHeight / 2 ? menu.top : innerHeight) * dpr - (slim ? 186 : 14) * dpr + (1 - k) * 44 * dpr, w = Math.min(ov.width * (slim ? .8 : .42), 560 * dpr) * (.35 + .65 * k);      // upright phone: above the buttons
+  octx.globalAlpha = k; bar({ x: ov.width / 2, y }, w, r.hp, '#ff5d6c', 9 * dpr, r.lag);
+  label(m.name || theName(m, true), ov.width / 2, y - 16 * dpr, (slim ? 13 : 15) * dpr, '#ffe9a8'); octx.globalAlpha = 1;
 }
 /** Somebody out of sight is winding up: a red arc round the middle of the screen, on their side of it. */
 function behind(m, r) {
@@ -475,22 +564,22 @@ function behind(m, r) {
   octx.globalAlpha = .35 + .65 * k; octx.strokeStyle = k >= 1 ? '#ffd9a0' : '#ff3b30'; octx.lineWidth = (a.big ? 13 : 8) * dpr; octx.lineCap = 'round';
   octx.beginPath(); octx.arc(ov.width / 2, ov.height / 2, Math.min(ov.width, ov.height) * .34, to - .28, to + .28); octx.stroke(); octx.globalAlpha = 1;
 }
-function overlay() {
+function overlay(dt) {
   octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ov.width, ov.height);
   Object.assign(fxView, { S: fxS, w: ov.width, h: ov.height, dpr });
   drawFx(octx, fxView, 'world');
   const boss = G.mons.filter(m => m.boss && shown(m) && near(m, 12) && (m.awake || m === c.lock)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
-  if (boss) bossBar(boss);
   for (const m of G.mons) {
-    if (disp.has(m)) behind(m, disp.get(m));
+    const r = disp.get(m); if (r) { behind(m, r); drain(r, m, dt); }
     if (m === boss) continue;
     const lock = m === c.lock; if (!near(m, 12) || !shown(m) || (m.hp >= m.max && !lock && !m.boss && !m.elite)) continue;
-    const r = disp.get(m), s = assets.sprite(assets.monSpriteId(m)); if (!r) continue;
-    const p = proj(r.x, r.y, standY(m.x, m.y) + s.ay / PX * size(m) + .12 - curve(r.x, r.y)); if (!p) continue;
-    const f = Math.max(0, m.hp / m.max), w = Math.round(Math.max(30 * dpr, Math.min(150 * dpr, .8 * p.ppu * (m.boss ? 1.6 : 1))));
-    bar(p, w, f, f > .5 ? '#7dff8a' : f > .25 ? '#ffd23f' : '#ff5d6c');
+    const s = assets.sprite(assets.monSpriteId(m)); if (!r) continue;
+    const p = proj(r.x, r.y, (r.zz || standY(m.x, m.y)) + s.ay / PX * size(m) + .12 - curve(r.x, r.y)); if (!p) continue;
+    const f = r.hp, w = Math.round(Math.max(30 * dpr, Math.min(150 * dpr, .8 * p.ppu * (m.boss ? 1.6 : 1))));
+    bar(p, w, f, f > .5 ? '#7dff8a' : f > .25 ? '#ffd23f' : '#ff5d6c', undefined, r.lag);
     if (lock || m.boss) { let col = '#fff'; try { col = con(m).color || col; } catch (e) { /* no colour */ } label(m.name || theName(m, true), p.x, p.y - 12 * dpr, 13 * dpr, col); }
   }
+  bossBar(boss, dt);
   for (const [h, o] of others) { const p = proj(o.x, o.y, o.z + 1.35 - curve(o.x, o.y)); if (!p) continue; bar(p, Math.round(54 * dpr), Math.max(0, h.hp / h.max), '#7dff8a'); label(h.seat.name || 'Someone', p.x, p.y - 10 * dpr, 13 * dpr, '#8fd3ff'); }
   drawFx(octx, fxView, 'overlay');
 }
