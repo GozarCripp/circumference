@@ -1,15 +1,15 @@
 // world/world.js — the planet and every spatial query.
 //
 // What lives here
-//   * Terrain generation, a bit-exact port of classic h2 / vn / fbm / biome() / tname(): the same seed makes the
-//     same planet as the ASCII game.  Value noise is tileable over the WS x WS torus.
+//   * Terrain generation, a bit-exact port of classic h2 / vn / fbm / biome() / tname(): seeded, so a seed
+//     always makes the same planet.  Value noise is tileable over the WS x WS torus.
 //   * A chunk cache: 32x32 typed-array chunks (terrain key index, biome, height, elevation, raw terrace level),
 //     direct-indexed, LRU-capped.  After the first touch of a cell terr()/terrKey()/heightAt()/biome() are a few
 //     array reads with no string allocation.  G.mods (chopped trees, broken walls) is folded into the cache.
 //   * Visual elevation (Mountains terraces, never affects gameplay) and heightAt (presentation heights).
 //   * Zones (named 64x64 regions), line of sight, visibility/exploration, 8-way BFS pathfinding.
 //
-// Coordinates: entity coordinates are unwrapped integers; every terrain lookup wraps onto the 768 torus.
+// Coordinates: entity coordinates are unwrapped integers; every terrain lookup wraps onto the WS torus.
 // Pyramid floors (G.dg) bypass every cache and read the floor map directly.
 import { G } from '../core/state.js';
 import { WS, ZONE, BIOMES, BIOME_KEYS, dayInfo } from '../core/config.js';
@@ -26,6 +26,8 @@ const K = KEYIDX;                                   // K.grass etc. (numeric ids
 const DEFS = KEYS.map(k => TERRAIN[k]);
 const BLK = Uint8Array.from(DEFS, d => (d.blocks ? 1 : 0));
 const DEEP = Uint8Array.from(DEFS, d => (d.deep ? 1 : 0));
+const HOT = Uint8Array.from(DEFS, d => (d.hot ? 1 : 0));
+const CLIMB = Uint8Array.from(DEFS, d => (d.climb ? 1 : 0));
 const SPEC = Uint8Array.from(DEFS, d => (SPECIAL_STEP.includes(d.key) ? 1 : 0));   // entrances, stairs, chest: auto-walk never crosses them mid-path
 const LIQ = Uint8Array.from(DEFS, d => (d.kind === 'liquid' ? 1 : 0));
 const VOID = K.void;
@@ -54,7 +56,7 @@ const CS = 32, CB = 5, NC = WS / CS, NCHUNK = NC * NC, CAP = 256;   // chunk siz
 const UNK = -128;                                                    // "not computed yet" for Int8 caches
 let chunks = new Array(NCHUNK).fill(null), nChunks = 0, tick = 0;
 let modsIdx = new Map();            // wrapped cell id (y*WS+x) -> terrain key index (G.mods folded in)
-let siteCache = new Map();          // dungeon-site cell (cy*16+cx) -> Site | null (see siteInfo)
+let siteCache = new Map();          // dungeon-site cell (cy*SITE_N+cx) -> Site | null (see siteInfo)
 let zoneCache = new Map();          // zone cell / pyramid name -> zone object
 let visList = [], visCount = 0, lastVis = null;
 
@@ -99,7 +101,8 @@ export function initWorld() {
 function biomeCalc(x, y) {                       // classic biome() without the pyramid shortcut; x,y wrapped
   const d = tdist(x, y);
   if (d < 20) return 0;
-  if (fbm(x, y, 96, 1) + Math.max(0, d - 180) / 1400 > .71) return 3;
+  if (fbm(x, y, 96, 1) + Math.max(0, d - 180) / 2200 > .71) return 3;
+  if (d > 140 && fbm(x, y, 120, 44) + Math.min(.06, (d - 140) / 3000) > .66) return 5;
   if (fbm(x, y, 110, 40) > .6) return 4;
   const b = fbm(x, y, 70, 2);
   return b < .46 ? 0 : b < .56 ? 1 : 2;
@@ -110,11 +113,11 @@ function biomeAt(ax, ay) {                       // cached overworld biome of a 
   if (b === 0) { b = biomeCalc(ax, ay) + 1; c.b[i] = b; }
   return b - 1;
 }
-/** Biome index 0..4 (see config.BIOMES). Inside a dungeon: the dungeon's biome (old pyramid saves: 4). */
-export function biome(x, y) { return G.dg ? (G.dg.b >= 0 && G.dg.b <= 4 ? G.dg.b : 4) : biomeAt(wx(x), wx(y)); }
+/** Biome index 0..5 (see config.BIOMES). Inside a dungeon: the dungeon's biome (old pyramid saves: 4). */
+export function biome(x, y) { return G.dg ? (G.dg.b >= 0 && G.dg.b <= 5 ? G.dg.b : 4) : biomeAt(wx(x), wx(y)); }
 
 // ---- dungeon sites (builder A) ---------------------------------------------------------------------------------
-// The planet is cut into 16 x 16 cells of 48 tiles. Most cells hold one dungeon site, jittered inside the cell, so
+// The planet is cut into SITE_N x SITE_N cells of 48 tiles. Most cells hold one dungeon site, jittered inside the cell, so
 // sites sit ~45-55 tiles apart in every biome. Which cells have one, where, and which of the biome's 15 types it is
 // all come from the seeded h2, so they change every run. A pyramid site keeps the classic stepped pyramid with its
 // 'pdoor'; every other site is a single entrance prop (DOOR_KEYS[biome]) in a small cleared yard.
@@ -122,6 +125,8 @@ export const SITE = 48;
 const SITE_N = WS / SITE;
 const DOORK = DOOR_KEYS.map(k => KEYIDX[k]);
 const YARDK = BIOME_GROUND.map(k => KEYIDX[k]);
+/** Hell only: the rivers and lakes of lava, before anything cools over. */
+const moltenAt = (x, y) => Math.abs(fbm(x, y, 40, 95) - .5) < .016 || fbm(x, y, 11, 96) > .7;
 const oceanAt = (x, y) => fbm(wx(x), wx(y), 128, 30) < .345;
 function pickType(b, h, noPyr) {
   const list = DUNGEONS_BY_BIOME[b] || [];
@@ -135,7 +140,7 @@ function pickType(b, h, noPyr) {
   }
   return list[list.length - 1] || null;
 }
-/** Site of grid cell (cx, cy) (wrapped onto the 16 x 16 grid) or null. Cached; treat as read-only.
+/** Site of grid cell (cx, cy) (wrapped onto the SITE_N x SITE_N grid) or null. Cached; treat as read-only.
  *  Site: { cx, cy, px, py, b, type, pyr, r, dx, dy } — (dx, dy) is the entrance tile (wrapped coordinates). */
 export function siteInfo(cx, cy) {
   cx = mod(cx, SITE_N); cy = mod(cy, SITE_N);
@@ -147,7 +152,7 @@ export function siteInfo(cx, cy) {
     const px = cx * SITE + 12 + Math.floor(h2(cx, cy, 55) * 24), py = cy * SITE + 10 + Math.floor(h2(cx, cy, 56) * 22);
     if (tdist(px, py) >= 32 && !oceanAt(px, py)) {
       const b = biomeAt(px, py);
-      let t = pickType(b, h2(cx, cy, 53), false), r = 0;
+      let t = b === 5 && moltenAt(px, py) ? null : pickType(b, h2(cx, cy, 53), false), r = 0;   // no door on an island of lava
       if (t && t.id === 'pyramid') {
         r = 4 + Math.floor(h2(cx, cy, 52) * 3);
         let ok = true;
@@ -180,6 +185,19 @@ function trail(x, y) {                           // x,y wrapped
   const sway = (v, s) => (fbm(wx(v), 0, 16, s) - .5) * 14 * Math.min(1, Math.abs(v) / 12);
   return d < 4 + 4 * fbm(x, y, 5, 53) || Math.abs(sx - sway(sy, 54)) < 1.2 || Math.abs(sy - sway(sx, 55)) < 1.2;
 }
+const GROUP = [0, 0, 0, 1, 2, 3];               // biomes with no ridge between them share a group: jungle, swamp and ruins
+const RIDGE = 3;                                 // ridge tiles on each side of a border
+/** The rock ridge between two groups of biomes at wrapped (x, y): 0 = none, else 1 (its edge) .. RIDGE (its middle).
+ *  Valleys cut every ridge, and none stands near home, on a trail or by a dungeon door, so there is a way round. */
+export function ridgeAt(x, y) {
+  const g = GROUP[biomeAt(x, y)], other = (a, b) => GROUP[biomeAt(wx(a), wx(b))] !== g;
+  let k = 1;
+  while (k <= RIDGE && !other(x + k, y) && !other(x - k, y) && !other(x, y + k) && !other(x, y - k)) k++;
+  if (k > RIDGE || tdist(x, y) < 40 || Math.abs(fbm(x, y, 34, 71) - .5) < .03 || trail(x, y)) return 0;
+  const st = siteInfo(Math.floor(x / SITE), Math.floor(y / SITE));
+  if (st && Math.max(Math.abs(x - st.px), Math.abs(y - st.py)) <= (st.pyr ? st.r + 3 : 5)) return 0;
+  return RIDGE + 1 - k;
+}
 function genIdx(x, y) {                          // x,y wrapped; returns terrain key index of the generated planet
   const st = siteInfo(Math.floor(x / SITE), Math.floor(y / SITE));
   if (st) {
@@ -198,6 +216,13 @@ function genIdx(x, y) {                          // x,y wrapped; returns terrain
     const o = fbm(x, y, 128, 30);
     if (o < .315) return K.deep;
     if (o < .335) return K.water;
+  }
+  if (ridgeAt(x, y)) return K.crag;
+  if (b === 5) {
+    if (moltenAt(x, y)) return fbm(x, y, 5, 97) > .66 || trail(x, y) ? K.crust : K.lava;   // rivers and lakes; cooled patches and the trails cross them
+    if (fbm(x, y, 9, 8) > .6) return K.basalt;
+    if (h2(x, y, 4) < .025) return K.btree;
+    return fbm(x, y, 6, 3) > .6 ? K.crust : K.ash;
   }
   if (b === 0) {
     const rv = Math.abs(fbm(x, y, 45, 9) - .5);
@@ -268,14 +293,17 @@ export function setTerrain(x, y, key) {
   emit('terrain', { x, y, from, to: key });
 }
 export const blocks = (x, y) => BLK[terrIdx(x, y)] === 1;
-/** Can someone on foot get at least `far` tiles away from here? False in a pocket sealed by trees, rock or walls. */
+/** Can a hero climb this tile? Rock outdoors only: never a wall, never anything inside a dungeon. */
+export const climbable = (x, y) => !G.dg && CLIMB[terrIdx(x, y)] === 1;
+/** Can someone on foot get at least `far` tiles away from here? False in a pocket sealed by trees, rock, walls or lava. */
 export function escapes(x0, y0, far = 40) {
-  if (blocks(x0, y0)) return false;
+  const shut = (x, y) => { const i = terrIdx(x, y); return BLK[i] === 1 || HOT[i] === 1; };
+  if (shut(x0, y0)) return false;
   const seen = new Set([x0 + ',' + y0]), todo = [[x0, y0]];
   while (todo.length) {
     const [x, y] = todo.pop();
     if (Math.max(Math.abs(x - x0), Math.abs(y - y0)) >= far) return true;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + dx) + ',' + (y + dy); if (!seen.has(k) && !blocks(x + dx, y + dy)) { seen.add(k); todo.push([x + dx, y + dy]); } }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + dx) + ',' + (y + dy); if (!seen.has(k) && !shut(x + dx, y + dy)) { seen.add(k); todo.push([x + dx, y + dy]); } }
   }
   return false;
 }
@@ -352,7 +380,8 @@ function heightCalc(ax, ay, idx) {               // ax,ay wrapped (or raw floor 
       return 6;
     }
     switch (d.key) {
-      case 'rock': return el + 4 + Math.floor(h2(ax, ay, 92) * 5);
+      case 'crag': return el + 7 + 3 * ridgeAt(ax, ay);   // at most 16: the longest side face the 2.5D tiles have
+      case 'rock': case 'basalt': return el + 4 + Math.floor(h2(ax, ay, 92) * 5);
       case 'srock': return el + 3 + Math.floor(h2(ax, ay, 92) * 4);
       case 'pyr': {
         const pi = siteInfo(Math.floor(ax / SITE), Math.floor(ay / SITE));
@@ -390,14 +419,14 @@ export function zoneAt(x, y) {
     return z;
   }
   const cx = Math.floor(wx(x + ZONE / 2) / ZONE), cy = Math.floor(wx(y + ZONE / 2) / ZONE);
-  const b = biome(x, y), ck = (cy * 64 + cx) * 5 + b;      // one zone per cell x biome, so the name always matches the ground underfoot
+  const b = biome(x, y), ck = (cy * 64 + cx) * 8 + b;      // one zone per cell x biome, so the name always matches the ground underfoot
   let z = zoneCache.get(ck);
   if (z) return z;
   if (!cx && !cy && b === 0) z = { id: '0,0', name: HOME_ZONE, biome: 0, danger: 1 };
   else {
     const k = BIOME_KEYS[b];
     const name = 'The ' + ZONE_ADJ[k][Math.floor(h2(cx, cy, 61) * 10)] + ' ' + ZONE_NOUN[k][Math.floor(h2(cx, cy, 62) * 10)];
-    z = { id: cx + ',' + cy + (b ? ':' + b : ''), name, biome: b, danger: Math.max(1, Math.min(5, 1 + Math.floor(tdist(cx * ZONE, cy * ZONE) / 90))) };
+    z = { id: cx + ',' + cy + (b ? ':' + b : ''), name, biome: b, danger: Math.max(1, Math.min(5, 1 + Math.floor(tdist(cx * ZONE, cy * ZONE) / (WS * .117)))) };
   }
   zoneCache.set(ck, z);
   return z;
@@ -414,8 +443,9 @@ export const monAt = (x, y) => G.mons.find(m => m.x === x && m.y === y);
 export const npcAt = (x, y) => G.npcs.find(n => n.x === x && n.y === y);
 /** Is the hero's campfire on this tile? (Nothing may stand on it.) */
 export const campAt = (x, y) => { const c = G.P.camp; return !!c && !G.dg && c.x === x && c.y === y; };
+const empty = (x, y) => !monAt(x, y) && !npcAt(x, y) && !campAt(x, y) && !(x === G.P.x && y === G.P.y) && !heroAt(x, y);
 /** Walkable and empty (no monster, NPC, campfire or player). */
-export const free = (x, y) => !blocks(x, y) && !monAt(x, y) && !npcAt(x, y) && !campAt(x, y) && !(x === G.P.x && y === G.P.y) && !heroAt(x, y);
+export const free = (x, y) => !blocks(x, y) && empty(x, y);
 
 /** MULTIPLAYER: another living hero standing on (x,y) on the current layer (heroes block monsters, not each other). */
 export function heroAt(x, y) {
@@ -427,15 +457,19 @@ export function heroAt(x, y) {
   }
   return null;
 }
-/** Can monster m stand there? Swimmers need deep water; everything else needs not-deep. */
-export const mfree = (m, x, y) => free(x, y) && (m.ai === 'swim') === isDeep(x, y);
+/** Can monster m stand there? Swimmers need deep water; everything else needs not-deep. m.crest lives on climbable rock
+ *  only; m.fly may use rock as well as open ground. */
+export const mfree = (m, x, y) => ((m.crest || m.fly) && climbable(x, y) ? empty(x, y) : !m.crest && free(x, y) && (m.ai === 'swim') === isDeep(x, y));
 
 // ---- sight ------------------------------------------------------------------------------------------------
 const seenIdx = (x, y) => G.dg ? (x >= 0 && y >= 0 && x < G.seenW && y * G.seenW + x < G.seen.length ? y * G.seenW + x : -1) : WI(x, y);
-/** Classic line of sight. */
-export function los(x0, y0, x1, y1) {
+/** Classic line of sight. over: climbable rock does not block it (the view of someone standing on it). */
+export function los(x0, y0, x1, y1, over = false) {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-  for (let i = 1; i < n; i++) if (blocks(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n))) return false;
+  for (let i = 1; i < n; i++) {
+    const x = Math.round(x0 + (x1 - x0) * i / n), y = Math.round(y0 + (y1 - y0) * i / n);
+    if (blocks(x, y) && !(over && climbable(x, y))) return false;
+  }
   return true;
 }
 const offsetCache = new Map();                    // radius -> flat [dx,dy,dx,dy,…] of tiles with hypot <= r + .3
@@ -461,10 +495,10 @@ export function calcVis() {
   visCount = 0;
   let r = G.dg ? dgVisR() : dayInfo(G.turn).radius;
   if (!G.dg && P.camp && Math.abs(P.camp.x - P.x) <= 3 && Math.abs(P.camp.y - P.y) <= 3) r = 9;
-  const o = offsetsFor(r);
+  const o = offsetsFor(r), high = climbable(P.x, P.y);      // up on the rock you see across it
   for (let k = 0; k < o.length; k += 2) {
     const x = P.x + o[k], y = P.y + o[k + 1];
-    if (!los(P.x, P.y, x, y)) continue;
+    if (!los(P.x, P.y, x, y, high)) continue;
     const i = seenIdx(x, y); if (i < 0) continue;
     vis[i] = 1; seen[i] = 1; visList[visCount++] = i;
   }
@@ -538,7 +572,7 @@ export function findPath(tx, ty, opts = {}) {
       const ni = (ny - py + BOX) * BW + (nx - px + BOX);
       if (pfStamp[ni] === run) continue;
       const ti = terrIdx(nx, ny);
-      if (BLK[ti] === 1 || (!wet && DEEP[ti] === 1 && !(nx === tx && ny === ty))) continue;
+      if (BLK[ti] === 1 || (HOT[ti] === 1 && !(nx === tx && ny === ty)) || (!wet && DEEP[ti] === 1 && !(nx === tx && ny === ty))) continue;
       if (!spec && SPEC[ti] === 1 && !(nx === tx && ny === ty)) continue;   // don't wander into a dungeon / up the stairs by accident
       if (pfBlock[ni] === 1) continue;
       const mi = pfMon[ni];

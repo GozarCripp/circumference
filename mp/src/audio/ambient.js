@@ -43,8 +43,8 @@ export function updateAmbient(now, night, danger) {
   if (!beds) start(bus);
   const P = G.P, b = biome(P.x, P.y), dg = !!G.dg, t = ctx.currentTime, to = (g, v) => g.gain.setTargetAtTime(v, t, 1.2);
   let wet = 0; for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (terr(P.x + x, P.y + y).kind === 'liquid') wet++;
-  to(beds.wind.g, dg ? .02 : [.05, .04, .07, .16, .12][b]); to(beds.water.g, Math.min(.16, wet * .008));
-  to(beds.bugs.g, dg ? 0 : [.05, .07, .03, 0, .02][b] * (.25 + .75 * night)); to(beds.cave.g, dg ? .12 : 0); to(beds.danger.gate, danger ? 1 : 0);
+  to(beds.wind.g, dg ? .02 : [.05, .04, .07, .16, .12, .1][b]); to(beds.water.g, Math.min(.16, wet * .008));
+  to(beds.bugs.g, dg ? 0 : [.05, .07, .03, 0, .02, 0][b] * (.25 + .75 * night)); to(beds.cave.g, dg ? .12 : 0); to(beds.danger.gate, danger ? 1 : 0);
   if (now < nextCall) return;
   nextCall = now + 1800 + Math.random() * 5200;
   if (dg) chirp(1500 + Math.random() * 600, 700, 1, .16, .05);                                   // a drip

@@ -108,7 +108,7 @@ export async function joinRoom(c) {
   showHang('Knocking on the door of room ' + code + '...');
   try { T = await openTransport(netKind(), code); } catch (e) { console.error(e); hideHang(); role = 'solo'; say('Could not reach the room. The internet is, broadly, a rumour.', 'sys'); return; }
   wireTransport();
-  send({ t: 'hello', key: myKey(), name: myName });
+  send({ t: 'hello', ws: WS, key: myKey(), name: myName });
   clearTimeout(timer);
   timer = setTimeout(() => { if (role === 'joining') becomeHostFresh(); }, JOIN_WAIT);
 }
@@ -157,7 +157,7 @@ function send(msg, to = null) { if (T) T.send(msg, to); }
 
 function wireTransport() {
   T.onMsg((m, from) => { try { onMessage(m, from); } catch (e) { console.error('[net] message', m && m.t, e); } });
-  T.onJoin(peer => { if (role === 'joining') send({ t: 'hello', key: myKey(), name: myName }, peer); });
+  T.onJoin(peer => { if (role === 'joining') send({ t: 'hello', ws: WS, key: myKey(), name: myName }, peer); });
   T.onLeave(peer => { try { onLeave(peer); } catch (e) { console.error('[net] leave', e); } });
 }
 
@@ -174,22 +174,28 @@ export function tick() {
 function onMessage(m, from) {
   if (!m || typeof m !== 'object') return;
   switch (m.t) {
+    case 'version': if (role === 'joining') turnedAway('This room runs another version of the game. Reload the page to get the newest.'); break;
     case 'hello': if (role === 'host') onHello(m, from); break;
     case 'v': if (role === 'host') onVerb(m, from); break;
-    case 'welcome': if (role !== 'host' || shouldYield(m.snap)) onWelcome(m, from); break;
+    case 'welcome':
+      if (!m.snap || m.snap.ws !== WS) { if (role === 'joining') turnedAway('This room runs another version of the game. Reload the page; if that does not help, its host has to reload too.'); break; }
+      if (role !== 'host' || shouldYield(m.snap)) onWelcome(m, from); break;
     case 'view': if ((role === 'client' || role === 'moving') && from === hostPeer) onView(m); break;
     case 'snap': if (from === hostPeer) { lastSnap = m.snap; roster = m.snap.roster || roster; keepRoom(lastSnap); } break;
     case 'roster':
       if (role === 'host' && from !== T.self && m.since && (m.since < since || (m.since === since && from < T.self))) {
         // two people opened the same room at once: the older host wins, this one joins it
-        role = 'joining'; hostPeer = ''; send({ t: 'hello', key: myKey(), name: myName }, from);
+        role = 'joining'; hostPeer = ''; send({ t: 'hello', ws: WS, key: myKey(), name: myName }, from);
       } else if (from === hostPeer) roster = m.list || roster;
       break;
-    case 'rekey': if (role === 'joining') send({ t: 'hello', key: myKey(myKey() === m.key), name: myName }, from); break;
-    case 'full': leaveRoom().then(() => say(`Room ${m.code || ''} is full (${MAX_PLAYERS} heroes). The planet has a capacity, apparently.`, 'sys')); break;
+    case 'rekey': if (role === 'joining') send({ t: 'hello', ws: WS, key: myKey(myKey() === m.key), name: myName }, from); break;
+    case 'full': if (role === 'joining') turnedAway(`Room ${m.code || ''} is full (${MAX_PLAYERS} heroes). The planet has a capacity, apparently.`); break;
     default: break;
   }
 }
+
+/** The room would not have us: back to the life already loaded here (leaveRoom gives a real client a new one instead). */
+function turnedAway(why) { role = 'solo'; leaveRoom().then(() => say(why, 'sys')); }
 
 const shouldYield = snap => !!(snap && snap.since && snap.since < since);
 
@@ -226,11 +232,12 @@ function storedRoom() { try { const v = localStorage.getItem(roomKey()); return 
 /** Reopen an emptied room: everyone who was in it is gone, so every hero gets back up as a Former, and this player
  *  arrives fresh (the newest hero, so the Formers come for them first). */
 function reopenRoom(snap) {
-  save.restoreSnapshot(snap);
+  const lost = snap.ws !== WS;                                       // left on a planet that no longer exists: no Formers
+  snap = save.restoreSnapshot(snap);
   G.room = code;
   players.rebuild(snap.heroes || [], null);
   for (const P of players.players()) {
-    if (!P.seat.over) makeFormer(P, 60);                             // 15 s head start for the newcomer
+    if (!P.seat.over && !lost) makeFormer(P, 60);                    // 15 s head start for the newcomer
     players.removePlayer(P.seat.id);
   }
   const me = players.addPlayer({ name: myName });
@@ -245,7 +252,7 @@ function reopenRoom(snap) {
 /** Reopen a room that emptied less than 5 minutes ago (e.g. the host reloaded): your own hero (same browser key) is
  *  yours again; everyone else lies collapsed for what is left of their 5 minutes, then gets up as a Former. */
 function resumeRoom(snap) {
-  save.restoreSnapshot(snap);
+  snap = save.restoreSnapshot(snap);
   G.room = code;
   const mine = (snap.heroes || []).find(h => h.key === myKey() && !h.over);
   players.rebuild(snap.heroes || [], mine ? mine.id : null);
@@ -284,6 +291,7 @@ function becomeHostFresh(fresh = false) {
 }
 
 function onHello(m, from) {
+  if (m.ws !== WS) { send({ t: 'version' }, from); return; }          // an old page: it ignores this, and our planet would not fit it
   const already = players.byPeer(from);
   if (already) {                                                     // a repeated hello from the same connection
     send({ t: 'welcome', you: already.seat.id, snap: roomSnapshot() }, from);

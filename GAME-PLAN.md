@@ -45,6 +45,9 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 - Fewer, bigger rooms with tight corridors between; torches everywhere; own style per type; stairs, ledges and pits; no climbing inside; the boss door doesn't seal.
 - A boss needs at least 4 hits to kill a full-health hero, and its big attacks wind up for 1 second. Dying is game over.
 
+### Planet size (2026-12-26)
+- `WS` must be a multiple of 192 (chunks, dungeon sites, zones). 960 holds six biomes; 1152 holds 8 or 9; 1344 about 12. Changing it resets every map, so batch new biomes.
+
 ### 3D look and touch (owner decision, 2026-12-25)
 - **Stylised and round:** scenery is real, plump 3D models; no black outlines, no crossed pictures.
 - **Touch controls float:** they come to wherever the thumbs land.
@@ -183,6 +186,9 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Bigger planet, hell ground, ridges, new save slot.** 768 to 960 tiles across (1.56 times the area). Sixth biome, the Hellscape: ash, cooled crust, lava rivers and lakes, burnt rock; about a sixth of the planet (8 to 29% by seed), never within 140 tiles of home. Tall rock ridges between biome groups, cut by passes. Test: `node test/world.mjs`.
+  - `mp/` has its own save slot (`circumference.mp.save.v2`). An old save brings its hero home with level, gear, gold, bestiary and finished quests; the old map, camp, dungeons and active quests are gone. The old slot is only read, never written.
+  - Rooms kept from the old planet lose their Formers and their loot. Rooms refuse a player on a different version. A full room no longer erases your solo life.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **A proper evil scythe, and a pool of real lights** (owner: "right angle, psycho skeleton scythe"). Black barbed crescent at 90 degrees, coming out of a horned skull with ember eyes, spine down the shaft; at rest it arches over the hero's head. `render3d/lights3d.js`: four moving lights for torches, braziers and lava, off on low graphics; used by the hell and dungeon work. Test: `node test/lights.mjs`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Build plan for the "battle world" update** saved in `docs/plans/battle-world.md` (balance table, hell biome, climbing, planet 768 to 960, scythe, dungeons, work packages).
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeon interview answered** (see §3 and `TODO.md`); the owner approved publishing the update once every test passes.

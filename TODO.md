@@ -20,7 +20,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [ ] 20 new lava dwellers: original satire of retired Arizona boomers (HOA, golf carts, timeshares), dry comic voice, no real people
 - [ ] Climbing: hold to climb, no attacking while climbing, 3 hits knock you off, fall damage
 - [ ] Walls between biomes taller and wider; climbing shortcuts treacherous; mountain-crest enemies and birds
-- [ ] Planet grows in proportion to the added biome (many more biomes later); check old saves
+- [x] Planet grows in proportion to the added biome (many more biomes later); check old saves
 - [ ] Dungeons: build them up physically, more lighting (answers below)
 - [ ] Tell the owner: old saves keep the hero but lose their map (the planet changes size)
 - [ ] Test all of it, then before/after pictures for the owner

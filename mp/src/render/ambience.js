@@ -5,7 +5,7 @@
 // ones on the ground are handed to the renderer (groundCritters) so trees and walls hide them properly.
 // Weather is stateless: each mote's place is a pure function of its index, the clock and the camera.
 import { G } from '../core/state.js';
-import { dayInfo, HW, HH, PAL } from '../core/config.js';
+import { WS, dayInfo, HW, HH, PAL } from '../core/config.js';
 import { terr, isVis, heightAt, biome, blocks, h2 } from '../world/world.js';
 import { screenToTile } from './iso.js';
 
@@ -252,7 +252,7 @@ export function drawAmbience(ctx, view, layer, now) {
     if (key !== beamKey) {
       beamKey = key; beams = [];
       if (!G.dg) for (let y = P.y - 9; y <= P.y + 9; y++) for (let x = P.x - 9; x <= P.x + 9; x++)
-        if (h2(mod(x, 768), mod(y, 768), 733) > .972 && isVis(x, y) && (biome(x, y) === 0 || biome(x, y) === 2)) beams.push({ x, y });
+        if (h2(mod(x, WS), mod(y, WS), 733) > .972 && isVis(x, y) && (biome(x, y) === 0 || biome(x, y) === 2)) beams.push({ x, y });
     }
     if (inf.light >= .75) for (const b of beams) {
       const p = at(view, b.x, b.y), g = ctx.createLinearGradient(0, p.y - 92 * S, 0, p.y + 4 * S), k = .17 * (1 + .35 * Math.sin(now / 1700 + b.x * 3 + b.y)) * (inf.phase === 'day' ? 1 : 1.5);
