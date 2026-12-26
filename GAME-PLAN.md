@@ -41,6 +41,10 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 
 ## 3. Design decisions (all agreed with the owner)
 
+### Dungeons and bosses (owner decision, 2026-12-26)
+- Fewer, bigger rooms with tight corridors between; torches everywhere; own style per type; stairs, ledges and pits; no climbing inside; the boss door doesn't seal.
+- A boss needs at least 4 hits to kill a full-health hero, and its big attacks wind up for 1 second. Dying is game over.
+
 ### 3D look and touch (owner decision, 2026-12-25)
 - **Stylised and round:** scenery is real, plump 3D models; no black outlines, no crossed pictures.
 - **Touch controls float:** they come to wherever the thumbs land.
@@ -179,6 +183,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeon interview answered** (see §3 and `TODO.md`); the owner approved publishing the update once every test passes.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Enemies have body, and 30% more of them** (owner's request). In 3D each monster is two crossed pictures in one mesh that turn with its heading, so it shows from every side; NPCs and items still face the camera. Random spawns ×1.3 (`SPAWN` in `game/formers.js`), dungeon floors, sharks and swarm dungeons included; random boss odds thinned to match, rushes unchanged. Test: `node test/mobs.mjs`. Known: from some diagonals two heads show.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **`TODO.md`: a one-page running memory** (owner: "running memory that doesn't require tokens", "use the GitHub as a reference too"). Holds what's live, the "battle world" update list and the dungeon interview; `CLAUDE.md` now says to read it first and keep it pushed.
 - 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Round, stylised scenery, floating touch controls, huntable wildlife** (owner, from an iPad: "bizarre aberrations", "thin black outlines", "wildlife can't be attacked and is choppy", "cactus are still the intersected art style", "rounder... more stylized", "controls need to float and pop up wherever I click"). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
