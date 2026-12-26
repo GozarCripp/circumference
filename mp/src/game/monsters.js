@@ -64,7 +64,8 @@ export function mkMon(x, y, d, ft) {
   const forced = ft != null;
   if (forced) t = ft;
   t = Math.max(0, Math.min(24, t | 0));
-  let rec = BEAST[b][t];
+  const L = BEAST[b];
+  let rec = L[t === 24 ? L.length - 1 : Math.floor(t * (L.length - 1) / 24)];   // a short roster is spread over all the tiers
   let rare = null;
   if (!forced) {
     const cand = RARES.find(r => r.b === b && r.base === t);
@@ -72,8 +73,8 @@ export function mkMon(x, y, d, ft) {
   }
   const boss = rec.ai === 'boss';
   const lvl = t * .5 + b * 1.2 + d / 35;
-  let hp = Math.round((5 + lvl * 2.5) * (boss ? 4 : 1));
-  let atk = Math.round((1 + lvl * .6) * (boss ? 1.5 : 1));
+  let hp = Math.round((5 + lvl * 2.5) * (boss ? 4 : 1) * (rec.hp || 1));
+  let atk = Math.round((1 + lvl * .6) * (boss ? 1.5 : 1) * (rec.atk || 1));
   let xp = Math.round((2 + lvl * 2) * (boss ? 5 : 1));
   if (rare) { hp = Math.round(hp * RARE_HP); atk = Math.round(atk * RARE_ATK); xp = Math.round(xp * RARE_XP); }
   const elite = !forced && !rare && !boss && Math.random() < eliteOdds(d);

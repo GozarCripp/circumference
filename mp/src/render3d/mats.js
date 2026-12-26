@@ -72,15 +72,20 @@ const WATERF = `
   outgoingLight = mix(under, mirror, clamp(fres * .95, 0., .9)) + uSunCol * 1.6 * smoothstep(.9965, .999, dot(R, uSun)); }`;
 // land: layers blended by height, then weather
 const LANDV = 'varying vec3 vNw;\n';
-const LANDF = `precision highp sampler2DArray; uniform sampler2DArray uTex; uniform highp sampler2D uMap; uniform float LAYER, MOSSK, uFine; varying vec3 vNw;
+const MAPS = 'precision highp sampler2DArray; uniform sampler2DArray uTex; uniform highp sampler2D uMap;\n';
+const LANDF = MAPS + `uniform float LAYER, MOSSK, uFine; varying vec3 vNw;
+float warmth(vec2 p){ float h = 0.; vec2 b = floor(p), f = p - b; for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), q = mix(1. - f, f, o); h += q.x * q.y * texelFetch(uMap, ivec2(mod(b + o, 128.)), 0).b; } return h; }     // how near the lava is
 vec3 bump(vec3 n, vec3 pos, float h){ vec3 a = dFdx(pos), b = dFdy(pos), r1 = cross(b, n), r2 = cross(n, a); float d = dot(a, r1); vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(d) * n - g); }
 `;
 const LANDC = `
-float lh = 0., wet = 0.; vec3 nw = normalize(vNw);
+float lh = 0., wet = 0., heat = 0.; vec3 nw = normalize(vNw);
 if (uFine < .5) {                                                                                               // the low setting: one layer, no weather
   vec2 q = nw.y > .5 ? vW.xz : abs(nw.x) > .5 ? vW.zy : vW.xy; float l = LAYER;
 #if LAND == 1
   if (nw.y > .5) { l = floor(texelFetch(uMap, ivec2(mod(floor(vW.xz + .5 + (n2(vW.xz * 2.3) - .5) * .5), 128.)), 0).r * 255. + .5); if (l < .5) l = LAYER; } else l = 1.;
+#endif
+#if LAND != 2
+  heat = warmth(vW.xz); heat *= heat * .16 * smoothstep(1.2, 0., vW.y);
 #endif
   diffuseColor.rgb *= texture(uTex, vec3(q * .5, l)).rgb;
 } else { float grain = n2(vW.xz * .6);
@@ -89,12 +94,20 @@ if (uFine < .5) {                                                               
     vec2 p = vW.xz + (vec2(n2(vW.xz * 2.3), n2(vW.xz * 2.3 + 40.)) - .5) * .7 + (vec2(n2(vW.xz * 9.), n2(vW.xz * 9. + 40.)) - .5) * .16, b = floor(p), f = p - b;
     vec4 s[4]; float k[4], w[4], top = 0.;
     for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)); vec4 m = texelFetch(uMap, ivec2(mod(b + o, 128.)), 0); float l = floor(m.r * 255. + .5); if (l < .5) l = LAYER;
-      s[i] = texture(uTex, vec3(vW.xz * .5, l)); w[i] = m.g; vec2 q = mix(1. - f, f, o); k[i] = q.x * q.y; k[i] = k[i] > .001 ? k[i] + s[i].a * .38 : 0.; top = max(top, k[i]); }
+      s[i] = texture(uTex, vec3(vW.xz * .5, l)); w[i] = m.g; vec2 q = mix(1. - f, f, o); k[i] = q.x * q.y; heat += k[i] * m.b; k[i] = k[i] > .001 ? k[i] + s[i].a * .38 : 0.; top = max(top, k[i]); }
     vec4 c = vec4(0.); float sum = 0.; for (int i = 0; i < 4; i++) { float q = max(0., k[i] - top + .16); c += s[i] * q; wet += w[i] * q; sum += q; }
     c /= sum; wet /= sum; lh = c.a; diffuseColor.rgb *= c.rgb * (.86 + .28 * grain);
     wet *= smoothstep(.56, .7, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
     if (vW.y < -.13) diffuseColor.rgb *= 1. + 1.5 * caustic(vW.xz) * uSunCol;                                 // light nets on a river bed
   } else { vec4 c = texture(uTex, vec3((abs(nw.x) > .5 ? vW.zy : vW.xy) * .5, 1.)); lh = c.a; diffuseColor.rgb *= c.rgb * .8; }
+  heat *= heat * (.08 + .5 * smoothstep(.3, .03, lh));                                                       // the cracks nearest the lava glow
+#elif LAND == 3
+  vec3 w3 = pow(abs(nw), vec3(5.)); w3 /= w3.x + w3.y + w3.z;                                                   // natural rock: no straight courses, layers that dip and wander
+  vec4 c = texture(uTex, vec3(vW.zy * .37, LAYER)) * w3.x + texture(uTex, vec3(vW.xz * .37, LAYER)) * w3.y + texture(uTex, vec3(vW.xy * .37, LAYER)) * w3.z; lh = c.a;
+  float dip = vW.y * 2.6 + n2(vW.xz * .45) * 3.2, bed = n2(vec2(dip * 1.3, 3.)) * .65 + n2(vec2(dip * 4.1, 9.)) * .35;
+  diffuseColor.rgb *= c.rgb * mix(1., .5 + bed, MOSSK) * (.82 + .3 * nw.y) * (.86 + .28 * grain);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + .012, smoothstep(.62, .95, nw.y + .3 * (n2(vW.xz * 3.) - .5)));   // dust and light lie on the tops
+  heat = warmth(vW.xz) * smoothstep(1.3, 0., vW.y) * (.2 + .9 * smoothstep(.14, .02, lh));
 #else
   vec2 q = nw.y > .5 ? vW.xz : abs(nw.x) > .5 ? vW.zy : vW.xy;
   vec4 c = texture(uTex, vec3(q * .5, LAYER)); lh = c.a; vec3 col = c.rgb;
@@ -110,7 +123,21 @@ const LANDN = `#include <normal_fragment_maps>
 if (uFine > .5) normal = bump(normal, -vViewPosition, lh * .05 * smoothstep(16., 5., vViewPosition.z) * (1. - wet * .8));`;
 const LANDO = `
 if (wet > .01) { vec3 V = normalize(cameraPosition - vW), N = nw.y > .5 ? normalize(vec3(n2(vW.xz * 6. + uTime * .3) * .05 - .025, 1., .02 * sin(uTime + vW.x * 5.))) : normalize(nw + (lh - .5) * .3); float f = .04 + .96 * pow(1. - max(dot(N, V), 0.), 5.);
-  outgoingLight = mix(outgoingLight * (1. - .5 * wet), env(reflect(-V, N)), wet * clamp(f + .04, 0., .45)); }`;
+  outgoingLight = mix(outgoingLight * (1. - .5 * wet), env(reflect(-V, N)), wet * clamp(f + .04, 0., .45)); }
+if (heat > .004) outgoingLight += vec3(1.5, .3, .035) * heat * (.85 + .15 * sin(uTime * 1.3 + n2(vW.xz * .7) * 9.));`;
+// lava: plates of crust carried along by the flow. Two copies of the pattern take turns, so it never stretches or jumps back
+const LAVAF = `
+{ vec2 b = floor(vW.xz), f = vW.xz - b, fl = vec2(0.); float mask = 0.;
+  for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), q = mix(1. - f, f, o); vec4 m = texelFetch(uMap, ivec2(mod(b + o, 128.)), 0);
+    float k = q.x * q.y * step(abs(m.r * 255. - LAVA), .5), a = m.a * 6.2832; mask += k; fl += k * vec2(cos(a), sin(a)); }
+  vec2 p = vW.xz + (vec2(n2(vW.xz * .9), n2(vW.xz * .9 + 40.)) - .5) * .9; float t = uTime * .16, a = fract(t), e = fract(t + .5), turn = abs(a * 2. - 1.);
+  vec4 c = mix(texture(uTex, vec3((p - fl * a * 2.6) * .27, LAVA)), texture(uTex, vec3((p - fl * e * 2.6) * .27 + .37, LAVA)), turn);
+  float fine = mix(texture(uTex, vec3((p - fl * a * 2.6) * .71 + .2, LAVA)).a, texture(uTex, vec3((p - fl * e * 2.6) * .71 + .6, LAVA)).a, turn);
+  float rim = mask + (n2(vW.xz * 2.1) - .5) * .34 + (n2(vW.xz * 6.7) - .5) * .12; if (rim < .47) discard;
+  float melt = n2(vW.xz * .38 - fl * uTime * .12 + 3.), crust = smoothstep(.2, .52, c.a * .75 + fine * .25 + (.5 - melt) * .7 + .25 * smoothstep(.85, .5, rim));
+  float hot = clamp(.8 - c.a * 1.1 + (melt - .5) * .9 + .25 * (.5 - fine), 0., 1.);
+  vec3 liquid = mix(vec3(1.15, .075, .008), vec3(2.3, .6, .06), hot * hot) * (.9 + .1 * sin(uTime * 1.7 + melt * 14.));
+  outgoingLight = mix(liquid, c.rgb * .42 + vec3(.09, .006, .002), crust * .97) + vec3(1.2, .2, .02) * smoothstep(.56, .47, rim) * smoothstep(30., 9., distance(vW.xz, uHero)); }`;
 // see-through: anything nearer the camera than the hero dissolves in a checker of holes (screen-door dithering)
 const SEE = `
 { vec2 g = mod(floor(gl_FragCoord.xy), 4.); float hole = fract((g.x * 5. + g.y * 7. + mod(g.x * g.y, 3.) * 3.) / 16.);
@@ -125,19 +152,22 @@ diffuseColor.rgb *= .72 + .26 * n2(vW.xz * 7. + vW.y * 5.) + .24 * n2(vec2(vW.x 
 const FOG = `
 #ifdef USE_FOG
   float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+#ifdef LAVA
+  fogFactor *= .6;                                    // it shines through the haze
+#endif
   fogFactor = max(fogFactor, uMist * smoothstep(3., 16., vFogDepth) * (1. - smoothstep(.1, 2.4, vW.y)));   // mist hugs the ground
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
 #endif`;
 
-/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, land: 1 ground / 2 wall} */
+/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, land: 1 ground / 2 wall / 3 natural rock, lava: its layer} */
 export function patch(mat, opts = {}) {
-  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}) };
+  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}) };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, opts.land ? { LAYER: { value: opts.layer }, MOSSK: { value: opts.moss } } : {});
-    s.vertexShader = VERT + (opts.land ? LANDV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT + (opts.land ? '\nvNw = normal;' : ''));
-    s.fragmentShader = FRAG + (opts.land ? LANDF : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
+    s.vertexShader = VERT + (opts.land ? LANDV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT + (opts.land ? (opts.land === 3 ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2]))); }' : '\nvNw = normal;') : ''));
+    s.fragmentShader = FRAG + (opts.land ? LANDF : opts.lava ? MAPS : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
       .replace('#include <map_fragment>', (opts.see ? SEE : '#include <map_fragment>') + (opts.grain ? GRAIN : '') + (opts.land ? LANDC : '')).replace('#include <normal_fragment_maps>', opts.land ? LANDN : '#include <normal_fragment_maps>')
-      .replace('#include <opaque_fragment>', (opts.water ? WATERF : opts.land ? LANDO : '') + '\n#include <opaque_fragment>').replace('#include <emissivemap_fragment>', opts.grain ? 'if (vColor.r > 1.4) totalEmissiveRadiance += vColor.rgb;' : '#include <emissivemap_fragment>').replace('#include <fog_fragment>', FOG);
+      .replace('#include <opaque_fragment>', (opts.water ? WATERF : opts.land ? LANDO : opts.lava ? LAVAF : '') + '\n#include <opaque_fragment>').replace('#include <emissivemap_fragment>', opts.grain ? 'if (vColor.r > 1.4) totalEmissiveRadiance += vColor.rgb;' : '#include <emissivemap_fragment>').replace('#include <fog_fragment>', FOG);
   };
   mat.customProgramCacheKey = () => 'circ' + JSON.stringify({ ...opts, layer: 0, moss: 0 });
   return mat;

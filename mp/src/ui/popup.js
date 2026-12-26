@@ -13,7 +13,7 @@ import { BIOMES } from '../core/config.js';
 import { $, el, css, tap, panelOpen } from './dom.js';
 import { terr, biome, zoneAt, isSeen, isVis, monAt, npcAt, findPath, blocks, isDeep } from '../world/world.js';
 import { siteNote, featureNote, dungeonName } from '../world/dungeon.js';
-import { AIDESC } from '../data/bestiary.js';
+import { AIDESC, enemyById } from '../data/bestiary.js';
 import { shown as monShown } from '../game/monsters.js';
 import { inRange, attack, con } from '../game/combat.js';
 import { startAuto, endTurn, workInfo, workHint, makeCamp } from '../game/turn.js';
@@ -277,6 +277,8 @@ function build() {
     name = span((m.rare ? '★ ' : '') + m.name, 'pp-name', c.color);
     sub = `Lv ${Math.max(1, Math.ceil(m.lvl || 1))}${m.boss ? ' · Boss' : ''}${m.rare ? ' · Named rare' : ''}${m.elite ? ' · Elite' : ''} · ${AIDESC[m.ai] || m.ai}`;
     body.push(el('div', { class: 'bar hp hpbar' }, [el('i', { style: { width: Math.max(0, Math.min(100, m.hp / m.max * 100)) + '%' } }), el('b', {}, `HP ${m.hp}/${m.max}`)]));
+    const line = (enemyById(m.id) || {}).line;
+    if (line) body.push(div('pp-line flavor', line));
     if (c.text) body.push(div('pp-line flavor', c.text, { color: c.color }));
     const chips = statusChips(m);
     if (chips) body.push(chips);

@@ -4,11 +4,13 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { G } from '../core/state.js';
 import { WS } from '../core/config.js';
-import { TERRAIN } from '../data/terrain.js';
-import { terr, isSeen, heightAt, elevAt, groundKey } from '../world/world.js';
+import { TERRAIN, BIOME_GROUND } from '../data/terrain.js';
+import { terr, isSeen, heightAt, elevAt, groundKey, biome, fbm } from '../world/world.js';
 import * as assets from '../art/assets.js';
 import { patch, crisp, hashc } from './mats.js';
-import { landMaterial, splat, splatDone } from './land.js';
+import { landMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm } from './land.js';
+import { ROCKY, rockGeometry } from './rocks3d.js';
+import { emit as light, clearEmitters } from './lights3d.js';
 import { propKind, propMesh } from './props3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 
@@ -22,26 +24,28 @@ export const WATER_LAYER = 1;                                          // drawn 
 
 let scene = null;
 const meshes = new Map(), props = new Map();         // terrain key / art sprite -> { mesh, n, tiles }
-const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const boxGeo = new THREE.BoxGeometry(1, 1, 1), lavaGeo = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);   // wider than its tile: the bank is cut in the shader
 export function initWorld3d(s) { scene = s; }
 
 const EXTRA = { bed: { key: 'bed', color: '#a89a6c', kind: 'ground' }, doorway: { key: 'doorway', color: '#0b0614', kind: 'ground' } };
 function meshFor(key) {
+  if (key[0] === '~' && ROCKY(key.slice(1))) key = key.slice(1);            // natural rock always dissolves in front of the camera
   let m = meshes.get(key);
   if (m) return m;
   const see = key[0] === '~';                         // '~pwall': the same stone, but it dissolves when it blocks the camera
   const def = TERRAIN[see ? key.slice(1) : key] || EXTRA[key] || { key, color: '#888', kind: 'ground' };
   const liquid = def.kind === 'liquid', isBeam = key === 'beam';
-  const mat = isBeam ? patch(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), { see: true })
+  const rocky = ROCKY(key), hot = def.hot;
+  const mat = rocky ? rockMaterial(key) : hot ? lavaMaterial() : isBeam ? patch(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), { see: true })
     : key === 'doorway' ? patch(new THREE.MeshBasicMaterial({ color: 0x0b0614 }), { see: true })
       : liquid ? patch(new THREE.MeshLambertMaterial({ color: new THREE.Color(def.color).lerp(new THREE.Color('#1f6f78'), .35), transparent: true, opacity: .86 }), { water: key === 'bogw' ? 'vec3(1.5, 1.2, 1.9)' : 'vec3(1.25, .42, .3)' })
         : landMaterial(see ? key.slice(1) : key, def.kind === 'solid', see);
-  const mesh = new THREE.InstancedMesh(boxGeo, mat, CAP);
+  const mesh = new THREE.InstancedMesh(rocky ? rockGeometry(key) : hot ? lavaGeo : boxGeo, mat, CAP);
   mesh.setColorAt(0, new THREE.Color(1, 1, 1));
   mesh.frustumCulled = false; mesh.userData.key = key;
   mesh.castShadow = !liquid && !isBeam; mesh.receiveShadow = !isBeam;
   if (isBeam) mesh.renderOrder = 2;
-  if (liquid) mesh.layers.set(WATER_LAYER);
+  if (liquid && !hot) mesh.layers.set(WATER_LAYER);
   scene.add(mesh);
   m = batch(mesh, CAP);
   meshes.set(key, m);
@@ -124,14 +128,17 @@ const ENTRANCES = {
     ['mwall', -0.9, 0.2, 0, 0.5, 0.55, 0.5], ['mwall', 0.95, 0.15, 0, 0.4, 0.4, 0.45]],
   ddoor4: [['pwall', 0, -0.25, 0, 1.9, 0.6, 1.5], ['pwall', 0, -0.3, 0.6, 1.4, 0.55, 1.1], ['pwall', 0, -0.35, 1.15, 0.8, 0.5, 0.7],     // sandstone shrine
     ['pwall', -0.55, 0.35, 0, 0.2, 1.0, 0.2], ['pwall', 0.55, 0.35, 0, 0.2, 1.0, 0.2], ['pwall', 0, 0.35, 1.0, 1.3, 0.18, 0.2]],
+  ddoor5: [['basalt', 0, -0.45, -0.1, 1.5, 1.75, 0.8], ['basalt', -0.85, -0.1, -0.1, 0.7, 1.4, 0.7], ['basalt', 0.85, -0.1, -0.1, 0.7, 1.3, 0.7],     // ember gate: burnt columns between two horns
+    ['crag', -0.7, 0.3, -0.1, 0.24, 2.6, 0.24], ['crag', 0.7, 0.3, -0.1, 0.24, 2.6, 0.24]],
 };
-const DOORWAY = { ddoor0: [0.55, 0.85, 0.51], ddoor1: [0.45, 0.75, 0.41], ddoor2: [0.8, 1.35, -0.1], ddoor3: [0.7, 0.8, 0.36], ddoor4: [0.55, 0.9, 0.51] };   // width, height, front face (dy)
+const DOORWAY = { ddoor0: [0.55, 0.85, 0.51], ddoor1: [0.45, 0.75, 0.41], ddoor2: [0.8, 1.35, -0.1], ddoor3: [0.7, 0.8, 0.36], ddoor4: [0.55, 0.9, 0.51], ddoor5: [0.75, 1.15, 0.24] };   // width, height, front face (dy)
 const BEAM_COL = new THREE.Color();
 function entrance(d, x, y, top, vis) {
   for (const [k, dx, dy, z0, w, h, dd] of ENTRANCES[d.key]) box(k, x, y, x + dx, y + dy, top + z0, w, h, dd, vis);
   const [dw, dh, front] = DOORWAY[d.key];
   box('doorway', x, y, x, y + front, top + (d.key === 'ddoor1' ? 0.15 : 0), dw, dh, 0.06, vis);
   beam(x, y, top, d.color, 9);
+  if (d.key === 'ddoor5') emit(x, y + .8, top + .9, 'lava');
 }
 function beam(x, y, top, color, h) {
   BEAM_COL.set(color || '#ffe27a');
@@ -160,14 +167,16 @@ export function standY(x, y) {
 }
 function solidTop(d, x, y) {
   if (G.dg || d.key === 'wall') return WALL_H + (G.dg ? 0 : elevAt(x, y) * ZG);
-  return Math.max(1.1, heightAt(x, y) * ZS);
+  return Math.max(1.1, heightAt(x, y) * ZS) + (d.key === 'crag' ? 2.4 * (fbm((x % WS + WS) % WS, (y % WS + WS) % WS, 6, 98) - .5) + .35 * hashc(x, y, 69) : 0);     // peaks and saddles along a ridge
 }
 
 
 /** What a tile's ground is made of. */
-const under = (d, x, y) => (d.kind === 'solid' ? 'dirt' : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
+const under = (d, x, y) => (d.hot ? 'lava' : ROCKY(d.key) ? BIOME_GROUND[biome(x, y)] : d.kind === 'solid' ? 'dirt' : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
 let work = null, built = '', cx = 0, cy = 0, grassAt = '';
 const SPAN = 2 * DRAW_R + 3, tall = new Uint8Array(SPAN * SPAN);
+let lit = [];                                        // lights found while building; they change over with the meshes
+const emit = (...a) => lit.push(a);
 export const invalidate = (now) => { built = ''; if (now === true) work = null; };
 
 /** Rebuild when needed: a few rows a frame while the old land stays up (all at once for the first look at a place). */
@@ -190,30 +199,63 @@ function* build() {
   const R = G.dg ? 20 : DRAW_R, sideR = R + 1;
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) m.n = 0;
-  tall.fill(0);
-  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && !isSeen(cx + x, cy + y) ? '' : under(d, cx + x, cy + y)); }
+  tall.fill(0); lit = [];
+  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && !isSeen(cx + x, cy + y) ? '' : under(d, cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
+  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
   yield;
   for (let j = -R; j <= R; j++) { if (j % 3 === 0) yield; for (let i = -R; i <= R; i++) {
     const dd = i * i + j * j, x = cx + i, y = cy + j;
     if (dd > R * R || (G.dg && !isSeen(x, y))) continue;
     const d = terr(x, y);
     if (d.kind === 'none') continue;
+    if (d.hot) { lava(d.key, x, y); continue; }
     if (d.kind === 'liquid') { place(d.key, x, y, -1, -0.12, d.deep ? .9 : 1); place('bed', x, y, -1.5, d.deep ? -.98 : -.5, d.deep ? .7 : .95); continue; }
     // ambient occlusion: ground tucked in beside tall things is darker; broad patches of tone break up the flatness
     const o = (j + DRAW_R + 1) * SPAN + i + DRAW_R + 1;
     const ao = 1 - .055 * (tall[o - 1] + tall[o + 1] + tall[o - SPAN] + tall[o + SPAN]) - .025 * (tall[o - SPAN - 1] + tall[o - SPAN + 1] + tall[o + SPAN - 1] + tall[o + SPAN + 1]);
     const tone = .9 + .1 * Math.sin(x * .31 + Math.sin(y * .23) * 1.7) + .06 * hashc(x, y, 17);
+    if (ROCKY(d.key)) { rock(d.key, x, y, tone); continue; }
     if (d.kind === 'solid') { place(d.key, x, y, -1, solidTop(d, x, y), tone); continue; }
     const top = Math.max(0, heightAt(x, y)) * ZG;
     place(d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key, x, y, -1, top, Math.max(.45, ao) * tone);
+    if (d.key === 'ash' && dd < LOW_FAR * LOW_FAR && hashc(x, y, 61) > .9) rubble(x, y, top);
     if (d.dd) { entrance(d, x, y, top, true); continue; }
     if (d.key === 'up' || d.key === 'down') { stairs(d, x, y, top, true); continue; }
-    if (d.kind === 'prop' && dd <= (d.tall ? PROP_FAR * PROP_FAR : LOW_FAR * LOW_FAR)) (d.key === 'tree' || d.key === 'dtree' ? tree : prop)(d.key, x, y, top, dd);
+    if (d.kind === 'prop' && dd <= (d.tall ? PROP_FAR * PROP_FAR : LOW_FAR * LOW_FAR)) (/^[db]?tree$/.test(d.key) ? tree : prop)(d.key, x, y, top, dd);
   } }
   yield;
   if (!G.dg && P.camp) prop('campfire', P.camp.x, P.camp.y, standY(P.camp.x, P.camp.y));
   for (const m of [...meshes.values(), ...props.values()]) flush(m);
   splatDone();
+  clearEmitters(); for (const l of lit) light(...l);
+}
+// ---- hell and the ridges --------------------------------------------------------------------------------------------
+/** Lava at (x, y): the way it runs (along the river, as the noise that carved it lies), and the ground it warms. */
+function melt(x, y) {
+  const f = (a, b) => fbm((a + WS) % WS, (b + WS) % WS, 40, 95), ax = (x % WS + WS) % WS, ay = (y % WS + WS) % WS;
+  warm(x, y, 1, Math.atan2(f(ax + 1, ay) - f(ax - 1, ay), f(ax, ay - 1) - f(ax, ay + 1)));
+  for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const k = 1.05 - Math.hypot(i, j) * .29; if (k > 0) warm(x + i, y + j, k); }
+}
+function lava(key, x, y) {
+  place('crust', x, y, -1, 0, .9);
+  const m = meshFor(key); if (m.n >= m.cap) return;
+  M4.compose(V3.set(x, .025, y), Q, SC.setScalar(1)); add(m, x, y, COL.setScalar(1));
+  emit(x, y, .9, 'lava');
+}
+const STONE = [[1.25, 1.3, 1.1], [1.15, 1.2, 1.05], [1.4, 1.36, 1.32], [1.5, 1.6, 1.75], [2, 1.5, 1.08], [.85, .6, .58]];     // ridge rock takes after the land it stands in
+function rock(key, x, y, tone) {
+  const top = solidTop(terr(x, y), x, y), m = meshFor(key), k = key === 'crag' ? STONE[biome(x, y)] : [2, 1.7, 1.75], foot = elevAt(x, y) * ZG, s = 1 + (key === 'crag' ? .5 : .16) * hashc(x, y, 62);
+  place(BIOME_GROUND[biome(x, y)], x, y, -1, foot, .6);
+  if (m.n >= m.cap) return;
+  M4.compose(V3.set(x + .14 * (hashc(x, y, 63) - .5), (top - .2) / 2, y + .14 * (hashc(x, y, 64) - .5)), QY.setFromAxisAngle(UP, hashc(x, y, 65) * 6.28), SC.set(s, top + .2, s));
+  add(m, x, y, COL.setRGB(k[0] * tone, k[1] * tone, k[2] * tone));
+}
+/** Broken stubs of burnt rock lying about. */
+function rubble(x, y, z) {
+  const m = meshFor('basalt'); if (m.n >= m.cap) return;
+  const s = .3 + .35 * hashc(x, y, 66), h = .12 + .3 * hashc(x, y, 67);
+  M4.compose(V3.set(x + .4 * (hashc(x, y, 63) - .5), z + h / 2 - .05, y + .4 * (hashc(x, y, 64) - .5)), QY.setFromAxisAngle(UP, hashc(x, y, 65) * 6.28), SC.set(s, h, s));
+  add(m, x, y, COL.setScalar(1.5 + .5 * hashc(x, y, 68)));
 }
 const BUILT = /^(dlock|dopen|chest|trapd?|pdoor|dkey)$/;          // made by hand: square to the walls, all one size
 function prop(key, x, y, z) {
@@ -225,14 +267,15 @@ function prop(key, x, y, z) {
 }
 
 function tree(key, x, y, z, dd) {
-  const dead = key === 'dtree', near = density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR, far = dd > near * near, r = hashc(x, y, 33);
-  const kind = dead ? Math.floor(r * DEAD_KINDS) : r > .95 ? TREE_KINDS - 1 : Math.floor(r / .95 * (TREE_KINDS - 1)), id = key + kind + far;
+  const dead = key !== 'tree', near = density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR, far = dd > near * near, r = hashc(x, y, 33);
+  const kind = dead ? Math.floor(r * DEAD_KINDS) : r > .95 ? TREE_KINDS - 1 : Math.floor(r / .95 * (TREE_KINDS - 1)), id = (dead ? 'dtree' : key) + kind + far;
   let m = props.get(id);
   if (!m) { const mesh = treeMesh(kind, dead, far, PROP_CAP); mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(mesh); props.set(id, m = batch(mesh, PROP_CAP)); }
   if (m.n >= m.cap) return;
   const s = .8 + .5 * hashc(y, x, 34);
   M4.compose(V3.set(x, z, y), QY.setFromAxisAngle(UP, hashc(x, y, 35) * 6.28), SC.set(s, s * (.9 + .25 * hashc(y, x, 36)), s));
-  add(m, x, y, COL.setScalar(.85 + .3 * hashc(y, x, 7)));
+  COL.setScalar(.85 + .3 * hashc(y, x, 7)); if (key === 'btree') COL.multiplyScalar(.28);                 // burnt black
+  add(m, x, y, COL);
 }
 
 let density = 1;

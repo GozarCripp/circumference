@@ -36,6 +36,7 @@ const warned = new Set(); // one console line per distinct pipeline failure
 
 const POISON_BY = { name: 'a long weekend of poison', col: '#9f5' };
 const FIRE_BY = { name: 'your own campfire', flat: 1 };
+const LAVA_BY = { name: 'lava, at a walking pace', flat: 1 };
 const SEA_BY = { name: 'the sea, and your own choices', col: '#48f' };
 
 /** Run one pipeline stage; a throw is logged once and never escapes into the caller or an auto timer. */
@@ -49,6 +50,7 @@ function safe(label, fn) {
 
 const cheb = (x, y) => Math.max(Math.abs(x - G.P.x), Math.abs(y - G.P.y));
 const FIRE_TICKS = Math.round(1000 / TIMING.tick);                 // standing in a campfire burns once a second
+const LAVA_TICKS = 2;
 const campNear = r => { const c = G.P.camp; return !!c && !G.dg && Math.abs(c.x - G.P.x) <= r && Math.abs(c.y - G.P.y) <= r; };
 
 // =====================================================================================================================
@@ -300,6 +302,8 @@ function heroPhase(resting) {
 
   // camp upkeep: wandering 30+ tiles away abandons the fire
   if (campAt(P.x, P.y) && Math.abs(G.turn - (T().burnt ?? -9)) >= FIRE_TICKS) { T().burnt = G.turn; hurt(FIRE_BY, 5, CAMP.burn, 'burn'); if (G.over) return; }
+  // lava burns twice a second, armour or not; two obsidian pieces shrug it off (combat.hurt)
+  if (terr(P.x, P.y).hot && Math.abs(G.turn - (T().seared ?? -9)) >= LAVA_TICKS) { T().seared = G.turn; hurt(LAVA_BY, Math.max(6, Math.round(P.max * .12)), 'You are standing in lava. It was here first.', 'burn'); if (G.over) return; }
   if (P.camp && !G.dg && Math.hypot(P.camp.x - P.x, P.camp.y - P.y) > 30) {
     P.camp = null; say(CAMP.lost); emit('camp', null);
   }
@@ -438,11 +442,15 @@ export function workHint(t) {
   return k === 'tree' || k === 'dtree' ? 'A big enough axe would fix that.'
     : k === 'cactus' ? 'An axe would handle it. Hugging will not.'
       : k === 'rock' || k === 'srock' ? 'A pickaxe would fix that. Eventually.'
+        : k === 'crag' ? 'The bones of the ridge. No pickaxe has moved it. Hands and feet might get over it.'
+        : k === 'basalt' ? 'Burnt rock, harder than any pickaxe. It will take a climber, though it will not enjoy one.'
+        : k === 'btree' ? 'Charcoal, standing up out of habit. There is nothing left in it to chop.'
         : k === 'pyr' ? 'Built by someone who really wanted to be remembered, and wasn\'t. Find the entrance (∏).'
           : k === 'pwall' ? 'Tomb walls. Built to outlast you, which they will.'
             : k === 'jwall' ? 'Temple stone under a century of moss. The moss is winning, slowly, and has tenure.'
             : k === 'swall' ? 'Rotten timber, held up mostly by habit. Not by enough habit to walk through.'
             : k === 'cwall' ? 'Dungeon masonry. It has held better people than you, for longer.'
+            : k === 'hwall' ? 'Scorched stone, still warm. Whatever was cooked in here took its time.'
             : k === 'mwall' ? 'Solid mountain. It was here first and intends to make that everyone\'s problem.'
             : k === 'dlock' ? 'Locked. The key is on this floor somewhere, being guarded by someone with a grudge.'
             : G.dg && (k === 'srock' || k === 'rock' || k === 'wall') ? 'Load-bearing. Everything down here is, emotionally.'

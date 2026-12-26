@@ -4,7 +4,7 @@ import { G, saveOpts } from '../core/state.js';
 import { on, emit } from '../core/bus.js';
 import { BIOMES, BESTIARY_TOTAL } from '../core/config.js';
 import { esc, el, css, tap, showPanel, hidePanel, panelOpen as domPanelOpen } from './dom.js';
-import { BEAST, SHARKS, RARES, AIDESC } from '../data/bestiary.js';
+import { BEAST, SHARKS, CREST, RARES, AIDESC } from '../data/bestiary.js';
 import { UNINSURED, EPITAPHS } from '../data/flavor.js';
 import { iconURL } from '../art/assets.js';
 import { pick } from '../core/util.js';
@@ -144,7 +144,7 @@ function beastCard(e, met, rare) {
   return el('div', { class: cls }, [
     el('img', { src: guard('icon', () => iconURL('enemy/' + e.id)) || '', alt: '' }),
     el('div', { class: 'nm', style: rare ? { color: 'var(--sun)' } : {} }, (rare ? '★ ' : '') + e.name),
-    el('div', { class: 'ai' }, AIDESC[e.ai] || ''),
+    el('div', { class: 'ai' }, e.line || AIDESC[e.ai] || ''),
   ]);
 }
 
@@ -163,6 +163,8 @@ export function openBestiary() {
     });
     kids.push(el('div', { class: 'pn-sec' }, `Deep water · ${SHARKS.filter(e => dex.has(e.name)).length}/${SHARKS.length}`));
     kids.push(el('div', { class: 'pn-grid' }, SHARKS.map(e => beastCard(e, dex.has(e.name), false))));
+    kids.push(el('div', { class: 'pn-sec' }, `The ridges · ${CREST.filter(e => dex.has(e.name)).length}/${CREST.length}`));
+    kids.push(el('div', { class: 'pn-grid' }, CREST.map(e => beastCard(e, dex.has(e.name), false))));
     kids.push(el('div', { class: 'pn-sec' }, `Named · ${metRares}/${RARES.length}`));
     kids.push(el('div', { class: 'pn-grid' }, RARES.map(e => beastCard(e, dex.has(e.name), true))));
     show(shell('Bestiary', kids));

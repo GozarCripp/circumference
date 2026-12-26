@@ -154,6 +154,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 - **3D wildlife is per screen**, like the 2.5D critters: two players see different animals, and a kill shows only on your own screen. No loot from it yet.
 - **3D monsters are still pictures with the black outline drawn in**, until the owner's drawings replace them.
 - **Balance leftovers:** a low-level boss's jab and heavy both hit the 30% cap, so they hurt the same; Firebolt isn't reduced against bosses; poison can finish a hero after three hits; on a laggy connection there is about 200 ms to react to the flash.
+- **Hell leftovers:** mountain and desert rock are still square blocks beside the round ridges; items and monsters can land in lava; frame rate beside big lava lakes is untested on an iPad (first cuts: haze, then the finer lava layer).
 - **3D ideas next:** monsters from the owner's drawings, bladed grass, jiggle physics or Jolt, parry, poise for the hero.
 - **Handover rolls back** up to 5 s, because the new host restores the last snapshot.
 - **Room memory** restores the first returning player's own copy, not the newest copy among all returners.
@@ -187,6 +188,9 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The Hellscape** (owner's request): glowing lava rivers with drifting crust, burnt rock in rounded columns, smoky red sky, embers, heat haze, a rumble. 20 lava dwellers (retired desert boomers) with a line each, five hell dungeons, the ember gate. Test: `node test/hell.mjs`.
+  - Lava burns 12% of max HP twice a second, armour or not; crust is safe; two obsidian pieces make you immune.
+  - Ridges are natural rounded rock with peaks and saddles (`render3d/rocks3d.js`), not brick. The 2.5D view has its own hell art.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **3D combat balance: a souls-like rhythm** (owner: "balls easy, then two shotted"). Monsters fight in readable patterns; every big attack winds up for 1 second and flashes 350 ms before it lands: roll on the flash, then punish the opening. All numbers in `game/souls.js`, checked by `node test/souls.mjs`.
   - A boss blow never takes more than 30% of max health (at least 4 hits to kill, 2.5D too). Mobs die to 2 to 4 blows and kill in about 4 mistakes; at most 2 wind up on you at once; ranged ones aim first.
   - No healing in a 3D fight, rolls cost more stamina, top dungeon floors are always +60 difficulty. Everyone near sees a wind-up in co-op.

@@ -169,13 +169,13 @@ function stump(k, r, v) {
   if (v === 3) { k.P(17, 52, '#2E6B1E'); k.P(17, 53, '#2E6B1E'); k.P(17, 54, '#3F8A2A'); }   // moss streak
 }
 
-function dtree(k, r, v) {
+const btree = (k, r, v) => dtree(k, r, v, '#4A3C40', '#1C1618');            // burnt: no moss
+function dtree(k, r, v, light = mix(PAL.deadwood, '#9A9488', 0.35), dark = PAL.bark) {
   const H = [46, 42, 50, 40][v], top = 56 - H, xt = 24 + [1, -2, 2, -1][v];
-  const light = mix(PAL.deadwood, '#9A9488', 0.35), dark = PAL.bark;
   k.trunk(24, xt, top + 4, 55, 7, 3, r, light);
   k.R(20, 54, 9, 2, dark); k.P(19, 55, dark); k.P(29, 55, dark);
   const n = 3 + (v & 1);
-  let moss = false;
+  let moss = dark !== PAL.bark;
   for (let i = 0; i < n; i++) {
     const ty = top + 6 + i * Math.floor((H - 18) / n), t = (ty - top - 4) / (H - 5);
     const sx = Math.round(xt + (24 - xt) * t), dir = i % 2 === 0 ? -1 : 1;
@@ -523,6 +523,15 @@ function ddoorDesert(k, r, v) {
   if (v === 1) { k.R(21, 35, 6, 1, gl); k.P(22, 36, gl); k.P(25, 36, gl); }
   if (v === 3) for (let i = 0; i < 6; i++) k.P(20 + i * 2, 35 + (i & 1), gl);
 }
+/** Ember gate: a mound of burnt rock with two horns and a doorway lit from below. */
+function ddoorHell(k, r, v) {
+  const rk = ramp('#4A3C42');
+  k.E(24, 47, 17, 10, rk[1]); k.E(23, 45, 14, 9, rk[2]);
+  for (let i = 0; i < 8; i++) { const x = 12 + i * 3, y = 40 + ((i * 5 + v) % 6); k.R(x, y, 2, 2, rk[i % 2 ? 3 : 1]); }
+  for (const s of [-1, 1]) for (let j = 0; j < 22; j++) { const w = Math.max(1, 4 - (j / 6 | 0)), x = 24 + s * (12 + Math.round(4 * Math.sin(j / 9))); k.R(x - (w >> 1), 42 - j, w, 1, rk[2]); k.P(x - (w >> 1), 42 - j, rk[3]); }   // horns
+  doorway(k, 18, 29, 41, '#FF7A1E');
+  for (const x of [16, 31]) for (let y = 44; y < 55; y += 3) k.P(x, y, y & 1 ? '#FFC44A' : '#FF5A1A');
+}
 function dlockDoor(k, r, v, open) {
   const st = PAL.cobble, wood = PAL.chest, band = PAL.bark;
   k.R(14, 24, 20, 32, st); k.R(14, 24, 20, 1, shade(st, 1)); k.R(14, 24, 1, 32, shade(st, 1)); k.R(33, 24, 1, 32, shade(st, -2));
@@ -561,8 +570,8 @@ function trapSpikes(k, r, v) {
 }
 
 const DRAWERS = {
-  tree, bush, stump, dtree, reed, pillar, cactus, pdoor, chest,
-  ddoor0: ddoorJungle, ddoor1: ddoorSwamp, ddoor2: ddoorCastle, ddoor3: ddoorMountain, ddoor4: ddoorDesert,
+  tree, bush, stump, dtree, btree, reed, pillar, cactus, pdoor, chest,
+  ddoor0: ddoorJungle, ddoor1: ddoorSwamp, ddoor2: ddoorCastle, ddoor3: ddoorMountain, ddoor4: ddoorDesert, ddoor5: ddoorHell,
   dlock: (k, r, v) => dlockDoor(k, r, v, false), dopen: (k, r, v) => dlockDoor(k, r, v, true),
   dkey, trap: trapPlate, trapd: trapSpikes,
   up: (k, r, v) => stairs(k, r, v, true), down: (k, r, v) => stairs(k, r, v, false),

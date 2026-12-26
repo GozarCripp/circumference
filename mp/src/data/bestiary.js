@@ -4,9 +4,11 @@
 //
 // Enemy record: { id, b, t, ch, name, ai, arch, acc, size }
 //   id    asset id suffix: "<biomeKey>-<tier 2 digits>"  -> sprite id "enemy/" + id  (e.g. enemy/jungle-00)
-//   b,t   biome index 0..4 and tier 0..24 (24 = boss)      ch  classic ASCII glyph      ai  classic behaviour key
+//   b,t   biome index 0..5 and tier 0..24 (24 = boss)      ch  classic ASCII glyph      ai  classic behaviour key
 //   arch  body archetype for art/creatures.js, one of ARCHETYPES
 //   acc   0-2 accessory hints from ACCESSORIES that sell the joke in the name (a tie, a microphone, a briefcase…)
+//   line  optional: a remark for the inspect card and the bestiary
+//   hp, atk  optional: multiply the usual health / damage
 //   size  "s" | "m" | "l"  (bosses are always drawn in the 64x72 boss box regardless)
 
 export const ARCHETYPES = ["biped", "knight", "caster", "skeleton", "ghost", "beast", "brute", "bird", "bug", "serpent", "reptile", "dragon", "plant", "blob", "elemental", "object", "fish", "imp", "shark"];
@@ -15,10 +17,10 @@ export const ACCESSORIES = ["hat", "tie", "book", "mic", "briefcase", "crown", "
 /** Behaviour blurbs for the inspect popup (classic, verbatim). */
 export const AIDESC = { chase: "wants to fight you", slow: "slow but stubborn", flit: "erratic, hard to pin down", sneak: "hits hard from the shadows", burn: "on fire, and generous with it", zap: "attacks from range", poison: "poisonous", root: "doesn't move. Neither should you, near it.", boss: "A boss. Running is a valid life choice.", swim: "lives in the water, and resents visitors" };
 
-const E = (b, t, ch, name, ai, arch, acc = [], size = "m") => ({ id: KEYS[b] + "-" + String(t).padStart(2, "0"), b, t, ch, name, ai, arch, acc, size });
-const KEYS = ["jungle", "swamp", "castle", "mountain", "desert"];
+const E = (b, t, ch, name, ai, arch, acc = [], size = "m", extra) => ({ id: KEYS[b] + "-" + String(t).padStart(2, "0"), b, t, ch, name, ai, arch, acc, size, ...extra });
+const KEYS = ["jungle", "swamp", "castle", "mountain", "desert", "hell"];
 
-/** BEAST[biome][tier] — 5 x 25. Index = tier (24 = boss). */
+/** BEAST[biome][tier]. Index = tier (24 = boss); a shorter roster still ends with its boss. */
 export const BEAST = [
   [ // 0 jungle
     E(0, 0, "m", "Monkey Who Read One Book on Economics", "flit", "biped", ["book", "tie"], "m"),
@@ -155,6 +157,28 @@ export const BEAST = [
     E(4, 23, "T", "Tomb Guard Bound by a Noncompete", "chase", "knight", ["shield", "clipboard"], "m"),
     E(4, 24, "K", "Pharaoh Ramset the Unaudited", "boss", "skeleton", ["crown"], "l"),
   ],
+  [ // 5 hellscape: retired lava dwellers, a shorter roster (monsters.js spreads the tiers over it)
+    E(5, 0, "n", "Snowbird Who Stayed for the Summer", "flit", "bird", ["hat"], "m", { hp: 0.8, atk: 0.9, line: "It was a dry heat until it wasn't." }),
+    E(5, 1, "c", "Golf Cart With a Flag and Opinions", "flit", "object", ["hat"], "m", { hp: 0.9, line: "Street legal in one county. Not this one." }),
+    E(5, 2, "i", "HOA Compliance Imp", "zap", "imp", ["clipboard"], "s", { hp: 0.8, line: "Approved lava colours are in Appendix C. Yours is not in Appendix C." }),
+    E(5, 3, "p", "Pool Guy Who Only Does Magma Now", "burn", "biped", ["staff", "bottle"], "m", { line: "The pH is fine. People complain about the temperature." }),
+    E(5, 4, "t", "Retiree Reading the Thermostat Aloud", "chase", "biped", ["glasses"], "m", { line: "One-sixteen. Yesterday was one-fifteen. He will tell you about yesterday." }),
+    E(5, 5, "w", "Cinder Block Wall, Self-Appointed", "slow", "object", [], "l", { hp: 1.4, atk: 1.1, line: "It went up without a permit and has outlasted three boards." }),
+    E(5, 6, "s", "Scorpion in a Sun Visor", "poison", "bug", ["hat"], "m", { line: "Dinner is at four. It has always been at four." }),
+    E(5, 7, "r", "Reverse Mortgage Salamander", "sneak", "reptile", ["briefcase", "tie"], "m", { hp: 0.9, atk: 1.2, line: "You keep the house. It keeps everything the house was." }),
+    E(5, 8, "T", "Timeshare Closer, Hour Six", "root", "biped", ["clipboard", "tie"], "m", { hp: 1.2, atk: 1.1, line: "The presentation was ninety minutes. That was some time ago." }),
+    E(5, 9, "l", "Lava Lifeguard, Whistle Only", "zap", "biped", ["mic"], "m", { line: "No running. No diving. No surviving." }),
+    E(5, 10, "k", "Pickleball Elemental", "flit", "elemental", [], "m", { hp: 0.9, atk: 1.1, line: "It explains the kitchen rule while it kills you." }),
+    E(5, 11, "g", "Neighbourhood Watch Gargoyle", "zap", "brute", ["glasses", "phone"], "m", { hp: 1.2, line: "It has written down your plate. You do not have a plate." }),
+    E(5, 12, "h", "Man Whose Truck Has Hauled Nothing", "chase", "brute", ["hat"], "l", { hp: 1.3, atk: 1.1, line: "Lifted nine inches, for the groceries." }),
+    E(5, 13, "f", "Obsidian Lawn Flamingo, Load-Bearing", "root", "bird", [], "l", { hp: 1.3, atk: 1.2, line: "Decorative, per the bylaws. Hostile, per the flamingo." }),
+    E(5, 14, "E", "Grandfathered-In Fire Elemental", "burn", "elemental", ["fire"], "m", { hp: 1.1, atk: 1.1, line: "Its paperwork predates the rules, the county and the crust." }),
+    E(5, 15, "x", "Xeriscape Consultant, All Gravel", "chase", "biped", ["clipboard"], "m", { atk: 1.1, line: "Gravel tolerates drought. So, eventually, will you." }),
+    E(5, 16, "u", "Dune Buggy Uncle Who Knows a Shortcut", "flit", "brute", ["glasses"], "l", { hp: 1.1, atk: 1.2, line: "The shortcut is through you." }),
+    E(5, 17, "W", "Asphalt Wyrm of the Cul-de-Sac", "sneak", "serpent", [], "l", { hp: 1.2, atk: 1.2, line: "The limit is fifteen. It enforces the limit." }),
+    E(5, 18, "A", "Past Chair, Architectural Review Committee", "slow", "knight", ["clipboard", "shield"], "l", { hp: 1.5, atk: 1.2, line: "Your request to continue living was received and denied." }),
+    E(5, 19, "K", "Dale, President-for-Life of Ember Ridge Estates (A 55+ Active Lava Community)", "boss", "brute", ["crown", "clipboard"], "l", { line: "Motion to end you. Seconded by himself. Carried." }),
+  ],
 ];
 
 /** Deep-water sharks (classic, verbatim). Glyph Λ, behaviour "swim". */
@@ -177,8 +201,17 @@ export const RARES = [
   { id: "rare-desert-1", b: 4, base: 21, name: "Timeshare Sphinx, Presenting Until You Sign", ai: "zap", arch: "beast", acc: ["briefcase", "glasses"], size: "l" },
 ];
 
-/** Every enemy record, flat (125 + 5 sharks). Rares are separate. */
-export const ALL_ENEMIES = BEAST.flat().concat(SHARKS);
+/** Those who live on the ridges between biomes. crest: 1 = never leaves the rock; fly: 1 = goes anywhere. */
+export const CREST = [
+  { id: "crest-0", b: 3, t: 0, ch: "V", name: "Condor Circling Your Life Insurance", ai: "flit", arch: "bird", acc: [], size: "l", fly: 1, line: "It is not waiting for you to fall. It is waiting for the paperwork." },
+  { id: "crest-1", b: 3, t: 1, ch: "v", name: "Rock Pigeon With a Rock", ai: "zap", arch: "bird", acc: [], size: "s", fly: 1, line: "One rock. It has had years to choose it." },
+  { id: "crest-2", b: 3, t: 2, ch: "g", name: "Mountain Goat on Someone Else's Ledge", ai: "chase", arch: "beast", acc: [], size: "m", crest: 1, line: "It was here first, and second, and it will be here after." },
+  { id: "crest-3", b: 3, t: 3, ch: "h", name: "Ledge Hermit Who Was Here First", ai: "zap", arch: "biped", acc: ["hood", "staff"], size: "m", crest: 1, line: "He came up to be alone. You are making that difficult." },
+  { id: "crest-4", b: 3, t: 4, ch: "z", name: "Free Solo Skeleton, Unroped and Unbothered", ai: "chase", arch: "skeleton", acc: [], size: "m", crest: 1, line: "It fell once. It found the experience clarifying." },
+];
+
+/** Every enemy record, flat. Rares are separate. */
+export const ALL_ENEMIES = BEAST.flat().concat(SHARKS, CREST);
 const BY_ID = new Map(ALL_ENEMIES.map(e => [e.id, e]));
 for (const r of RARES) BY_ID.set(r.id, { ...BEAST[r.b][r.base], ...r, t: r.base, rare: true });
 /** Look up an enemy (or rare) record by id ("jungle-00", "shark-2", "rare-swamp-1"). */

@@ -16,8 +16,8 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] Random mob spawns +30%
 - [x] Balance: ordinary play is far too easy, then a dungeon boss kills in two hits (seen: 183 damage dealt with 80 HP at level 12). Souls-like rhythm: clear wind-up, roll or step away, opening to punish. Targets: mobs punish 3 to 5 mistakes, bosses need at least 4 hits to kill, with 1 second wind-ups
 - [x] Scythe: blade at a right angle, psycho-skeleton look, evil
-- [ ] Hellscape biome: rivers of glowing red lava, lots of burnt rock, existing effects (glow, haze, embers)
-- [ ] 20 new lava dwellers: original satire of retired Arizona boomers (HOA, golf carts, timeshares), dry comic voice, no real people
+- [x] Hellscape biome: rivers of glowing red lava, lots of burnt rock, existing effects (glow, haze, embers)
+- [x] 20 new lava dwellers: original satire of retired Arizona boomers (HOA, golf carts, timeshares), dry comic voice, no real people
 - [ ] Climbing: hold to climb, no attacking while climbing, 3 hits knock you off, fall damage
 - [ ] Walls between biomes taller and wider; climbing shortcuts treacherous; mountain-crest enemies and birds
 - [x] Planet grows in proportion to the added biome (many more biomes later); check old saves
