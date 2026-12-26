@@ -1,0 +1,41 @@
+<body style="margin:0;background:#000"><canvas id=c width=1600 height=900></canvas><script>
+const g=c.getContext('webgl2',{preserveDrawingBuffer:true}),F=`#version 300 es
+precision highp float; out vec4 o; uniform vec2 off; uniform vec3 hor,zen,ink,ink2,cl,clS,sunC; uniform vec3 sunD; uniform float night,time;
+float h1(float p){return fract(sin(p*127.1)*43758.5);} float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
+float fb(vec2 p){return n2(p)*.5+n2(p*2.1+7.)*.27+n2(p*4.3+3.)*.15+n2(p*9.1)*.08;}
+// long parallel pencil strokes. dens: share of the paper they cover
+float hatch(vec2 p,float ang,float dens,float s,float len){ float C=cos(ang),S=sin(ang); p=mat2(C,-S,S,C)*p*s; p.y+=(n2(p*vec2(.05,.12)+s)-.5)*2.2;
+  float a=0.; for(int k=0;k<3;k++){ float K=float(k),yy=p.y*(1.+K*.37)+K*.5,r=floor(yy),y=fract(yy)-.5,q=p.x/len+h1(r+K*50.)*9.,u=fract(q),id=h2(vec2(r+K*31.,floor(q)));
+    float w=(.2+.3*h2(vec2(id,r)))*smoothstep(0.,.08,u)*smoothstep(1.,.45,u); a=max(a,smoothstep(id-.12,id+.12,dens)*smoothstep(w,w*.45,abs(y))*(.6+.4*h1(id*9.))); }
+  return a; }
+// a puffy cloud: distance to a heap of circles with a flattish bottom. x: distance, y: height in the cloud 0..1, z: how far down the nearest puff
+vec3 cloud(vec2 p,float sd){ float d=9.,low=0.; for(int i=0;i<11;i++){ float I=float(i),t=(I+.5)/11.,x=(t-.5)*2.,top=(1.-x*x); vec2 c=vec2(x*.92+(h1(I+sd)-.5)*.16,.05+top*.34*h1(I*3.+sd+1.)); float r=.13+.17*top*(.6+.6*h1(I*7.+sd)); float q=length((p-c)*vec2(1.,1.15))-r; if(q<d){low=clamp(.5-(p.y-c.y)/r*.6,0.,1.);} d=min(d,q);} 
+  d=max(d,-(p.y+.07+.025*sin(p.x*17.+sd))); return vec3(d,p.y,low); }
+void main(){ vec2 uv=(gl_FragCoord.xy-off)/vec2(800.,450.); if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.)discard; vec2 P=vec2(uv.x*1.778,uv.y);
+  float e=uv.y; float gr=n2(gl_FragCoord.xy*.5)*.55+h2(floor(gl_FragCoord.xy*.8))*.45, tooth=smoothstep(.2,.6,gr+.12);
+  vec3 col=hor*(.95+.07*gr); vec2 gd=abs(fract(P*22.)-.5); col*=1.-.07*smoothstep(.47,.5,max(gd.x,gd.y));
+  float sd=exp(-dot(P-sunD.xy,P-sunD.xy)*(night>.5?16.:3.2));
+  // light round the sun, then the sky's own strokes, thicker towards the top
+  float W=.42; col=mix(col,sunC,hatch(P+5.,W,sd*1.25,38.,16.)*tooth*.8);
+  float t=smoothstep(-.05,1.,e+.25*(n2(P*1.6)-.5)); t*=1.-.75*sd;
+  col=mix(col,ink,hatch(P,W,t*1.15-.02,40.,22.)*tooth*.85); col=mix(col,zen,hatch(P+3.,W,t*1.3-.28,48.,26.)*tooth*.9); col=mix(col,ink2,hatch(P+9.,W+.03,t*1.1-.5,44.,18.)*tooth*.75);
+  // stars: four-point pencil sparkles
+  vec2 sp=P*9.,si=floor(sp),so=fract(sp)-.5-(vec2(h2(si+3.),h2(si+8.))-.5)*.6; float z=.05+.12*h2(si+5.),st=max(0.,1.-(abs(so.x)*abs(so.y)*2600.+max(abs(so.x),abs(so.y))/z));
+  col=mix(col,vec3(1.,.96,.84),night*step(.45,h2(si))*smoothstep(.2,.4,e)*smoothstep(0.,.35,st));
+  // sun or moon
+  float R=length(P-sunD.xy)+(n2(P*30.)-.5)*.006,rad=.055; float D=smoothstep(rad,rad-.004,R); vec3 dc=mix(sunC,vec3(1.),.45); dc=mix(dc,sunC*(night>.5?.72:.9),hatch(P,W,smoothstep(.02,-.05,(P-sunD.xy).y*1.+.01)*.9,95.,9.)*.8); col=mix(col,dc,D); col=mix(col,clS*.8,smoothstep(.004,.001,abs(R-rad))*.6);
+  // clouds: each with its own place, size and drift
+  for(int i=0;i<5;i++){ float I=float(i); vec3 q=i==0?vec3(.42,.66,.30):i==1?vec3(1.32,.74,.36):i==2?vec3(.95,.44,.17):i==3?vec3(.2,.3,.14):vec3(1.55,.3,.13);
+    vec2 cp=(P-vec2(mod(q.x+time*(.3+.2*h1(I)),1.9),q.y))/q.z; vec3 k=cloud(cp,I*13.+3.); float aa=.012/q.z*.3; float in_=smoothstep(aa,-aa,k.x);
+    vec3 cc=cl*(.96+.06*gr); float shade=smoothstep(.34,-.02,k.y)*.75+k.z*.45-.18; cc=mix(cc,mix(cl,clS,.45),smoothstep(.3,.75,shade)*.6);
+    cc=mix(cc,clS,hatch(P+I,.85,shade*1.15,95.*pow(.2/q.z,.35),7.)*tooth*.9); col=mix(col,cc,in_*.96);
+    col=mix(col,clS*.72,smoothstep(.0045/q.z,.0015/q.z,abs(k.x+.006))*(.55+.45*n2(P*40.))); }
+  o=vec4(col,1.);}`;
+const P=g.createProgram();for(const[t,s]of[[g.VERTEX_SHADER,`#version 300 es
+in vec2 a;void main(){gl_Position=vec4(a,0,1);}`],[g.FRAGMENT_SHADER,F]]){const q=g.createShader(t);g.shaderSource(q,s);g.compileShader(q);if(!g.getShaderParameter(q,g.COMPILE_STATUS))document.title=g.getShaderInfoLog(q);g.attachShader(P,q)}g.linkProgram(P);g.useProgram(P);
+g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
+const H=h=>[16,8,0].map(k=>(h>>k&255)/255),U=n=>g.getUniformLocation(P,n);
+const S=[{hor:0xf8e6cc,zen:0x8f9ed6,ink:0xf0a58c,ink2:0x7f7cc4,cl:0xfff3e4,clS:0xd08a98,sunC:0xffc766,sunD:[.3,.2,0],night:0,time:.1},{hor:0xf2eee0,zen:0x4f82d2,ink:0x7fa6dc,ink2:0x2f5fc0,cl:0xfffaf4,clS:0xa9a0cc,sunC:0xffd560,sunD:[.78,.86,0],night:0,time:.0},{hor:0xf6cf98,zen:0x5a4596,ink:0xe0705a,ink2:0x3b2c78,cl:0xffe0bc,clS:0xa2528a,sunC:0xffb03c,sunD:[1.45,.17,0],night:0,time:.7},{hor:0x3a4578,zen:0x161c4c,ink:0x2a3570,ink2:0x0c1030,cl:0x8b98c8,clS:0x39427e,sunC:0xf0e6c0,sunD:[.82,.8,0],night:1,time:.35}];
+S.forEach((s,i)=>{g.uniform2f(U('off'),i%2*800,i<2?450:0);for(const k in s)Array.isArray(s[k])?g.uniform3f(U(k),...s[k]):typeof s[k]=='number'&&s[k]>99?g.uniform3f(U(k),...H(s[k])):g.uniform1f(U(k),s[k]);g.drawArrays(g.TRIANGLES,0,3)});
+</script>

@@ -197,6 +197,8 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `main` · **Published** · **Coloured-pencil sky in 3D** (owner: "send it"). New `render3d/sky3d.js` (moved out of `view3d.js`): hatched strokes over paper for dawn, day, dusk, night and hell, a drawn sun, moon, star and clouds that still drift on their own. Same day/night clock. Haze at the horizon leans to the paper's colour; sunbeams (`post.js`) now fade away from the sun, because bright paper washed out the view.
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · Mock-up of a coloured-pencil sky (`docs/plans/pencil-sky.html`), from the owner's two reference pictures. Nothing in the game changed.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Published** (owner's OK) · **Ordinary monsters hit about a quarter softer in 3D** (owner: "common mobs are wiping the floor with me now"). `game/souls.js`: `blow` 2.6 to 2, and one blow takes at most 35% of full health (was 45%). Bosses unchanged; elites are softer too.
 - 2026-12-26 · `main` · **Published** as `f5a0d5a` the armour looks, roomier dungeons, boss portal, open ceiling and grander entrances (owner: "Publish to main"). Owner also decided the red cape stays as it is.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeons without a ceiling** (owner: "ceiling is invisible or higher so I can look down better"). Camera rises over the walls and near walls open up; a cut wall is dark inside on every graphics setting. The portal is a lit archway. Entrances outside are bigger, with two fire bowls.
