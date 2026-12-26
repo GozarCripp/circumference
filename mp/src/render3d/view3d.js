@@ -29,6 +29,7 @@ import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
 import { updateFire } from './fire3d.js';
+import { initSparks, updateSparks, clearSparks, spells } from './sparks3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
 export { touchStick, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
@@ -68,10 +69,10 @@ export function init(canvas2d) {
   initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene);
   me = makeHero(scene); initGore(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
-  control.initControl(canvas2d); initHud3(control); initAmbient(); setFx3d(true);
+  control.initControl(canvas2d); initHud3(control); initAmbient(); initSparks(scene, whereAt); setFx3d(spells);
   const t = () => performance.now(), hold = ms => { c.stop = Math.max(c.stop, t() + ms); };
   on('asset', () => { artVer++; }); on('terrain', invalidate);
-  for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; clearGore(); });
+  for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; clearGore(); clearSparks(); });
   const spill = (m, n, force) => { const r = disp.get(m) || m, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1; splash(r.x - dx / L * .15, r.y - dy / L * .15, standY(m.x, m.y) + .55 * size(m), dx / L, dy / L, n, force); };
   on('hit', e => {
     if (!e || !e.mon) return;
@@ -101,6 +102,11 @@ export function init(canvas2d) {
   autoTier = phone ? 'medium' : 'high';
   resize();
   return true;
+}
+/** Where whoever stands on (x, y) is drawn, for the spells: [x, y, ground, facing]. No tile: the hero. */
+function whereAt(x, y) {
+  if (x === undefined || (x === G.P.x && y === G.P.y && Math.hypot(c.x - x, c.y - y) < 1.5)) return [c.x, c.y, camZ, c.face];
+  const m = G.mons.find(q => q.x === x && q.y === y), r = m && disp.get(m); return [r ? r.x : x, r ? r.y : y, standY(Math.round(x), Math.round(y)), 0];
 }
 function dot() { const k = document.createElement('canvas'); k.width = k.height = 9; const g = k.getContext('2d'); g.fillStyle = '#2a0a3a'; g.fillRect(2, 2, 5, 5); g.fillRect(3, 1, 3, 7); g.fillRect(1, 3, 7, 3); g.fillStyle = '#fff'; g.fillRect(3, 3, 3, 3); return k; }
 
@@ -391,7 +397,7 @@ export function render(now) {
   updateWorld(Math.round(c.x), Math.round(c.y), artVer);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
   updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now);
-  creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
+  creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt); updateSparks(Math.min(100, raw), camZ, night);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
   gl.info.reset(); U.uPool.value = G.dg ? 1 : 0; U.uFine.value = tier === 'low' ? 0 : 1;

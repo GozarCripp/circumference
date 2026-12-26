@@ -11,6 +11,7 @@ import { workInfo } from '../game/turn.js';
 import { inRange, tagsOf } from '../game/combat.js';
 import { CLIMB } from '../game/climb.js';
 import { prey, wound } from './life3d.js';
+import { spells } from './sparks3d.js';
 import { shown } from '../game/monsters.js';
 import { isKnown, potCount } from '../game/potions.js';
 import { blocks, climbable, isDeep, monAt, npcAt, terr } from '../world/world.js';
@@ -196,6 +197,8 @@ function begin(what, w) {
   emit('swing', { heavy: mv.big, ms: mv.ms });
 }
 const reach = () => { const t = tagsOf(G.P.wep); return t.includes('ranged') ? 6 : t.includes('reach') ? 2.4 : 1.7; };
+/** A blade that meets bare rock or a wall throws sparks. */
+function rings(a) { const [x, y] = ahead(), t = terr(x, y), [fx, fy] = fwd(c.face); if (t.kind === 'solid' && t.key !== 'swall' && !G.P.wep?.fists && !tagsOf(G.P.wep).includes('ranged')) spells.clang(c.x + fx * .5, c.y + fy * .5, standY(pred.x, pred.y) + .8, -fx, -fy, a.big); }
 /** Who a swing is meant for: the locked monster, else the best one in reach in front of the hero. */
 function target(w) {
   if (c.lock && inRange(c.lock)) {
@@ -371,7 +374,7 @@ export function update(dt, t) {
       if (!a.work && !(a.m && G.mons.includes(a.m) && inRange(a.m))) a.m = target(w);
       if (a.m) { c.face = angle(a.m.x - c.x, a.m.y - c.y); run('strike', a.m, c.face, a.code); }
       else if (a.work) run('auto', { kind: 'work', x: a.work[0], y: a.work[1] });
-      else { const z = prey(reach() + .2, c.face); if (z) { wound(z, a.big ? 3 : 1); c.stop = t + 55; } }          // nobody in reach but the wildlife
+      else { const z = prey(reach() + .2, c.face); if (z) { wound(z, a.big ? 3 : 1); c.stop = t + 55; } else rings(a); }          // nobody in reach but the wildlife, or a wall
     }
     if (a.t >= a.dur) c.act = null;
   }
