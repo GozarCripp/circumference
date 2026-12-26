@@ -6,9 +6,9 @@ import { TERRAIN } from '../data/terrain.js';
 import { U, patch, hashc } from './mats.js';
 
 const N = 128, MAP = 128;                              // texels per layer (two tiles wide); tiles across the splat map
-export const LAYERS = ['', 'dirt', 'bed', 'silt', ...Object.values(TERRAIN).filter(d => d.kind === 'ground' || d.kind === 'solid').map(d => d.key), 'reed', 'tree', 'dtree'];
-const OWN = { dirt: '#6b5238', bed: '#a89a6c', silt: '#4c4a34' };
-const MOSS = { jwall: 1, swall: .7, wall: .75, cwall: .45, mwall: .25, rock: .3, pyr: .06, pwall: .05, srock: .04 };
+export const LAYERS = ['', 'dirt', 'bed', 'silt', 'lava', ...Object.values(TERRAIN).filter(d => d.kind === 'ground' || d.kind === 'solid').map(d => d.key), 'reed', 'tree', 'dtree'];
+const OWN = { dirt: '#6b5238', bed: '#a89a6c', silt: '#4c4a34', lava: '#4a3030' };
+const MOSS = { jwall: 1, swall: .7, wall: .75, cwall: .45, mwall: .25, rock: .3, pyr: .06, pwall: .05, srock: .04, crag: .55, basalt: 0 };          // for natural rock (rocks3d.js): how strongly its layers show
 const WET = { mud: 1, stone: .8, rubble: .5, grass: .3, jfloor: .6, ice: 1, pfloor: .35, dirt: .5 };
 const layer = k => Math.max(0, LAYERS.indexOf(k));
 
@@ -24,7 +24,12 @@ function cells(x, y, n, s) {
 /** One layer: colour strength k and height h (0..1) at texel (x, y). */
 function texel(key, kind, x, y, s) {
   const u = x / N, v = y / N, n = vn(u * 8, v * 8, 8, s) * .5 + vn(u * 16, v * 16, 16, s + 1) * .3 + vn(u * 32, v * 32, 32, s + 2) * .2, g = hashc(x, y, s);
-  if (kind === 'solid' && !/rock|mwall/.test(key)) {
+  if (key === 'lava') { const [e, id] = cells(u * 4, v * 4, 4, s), h = sm(Math.max(0, Math.min(1, e * 3.2 - .5 * (n - .3)))); return [.35 + .5 * h * (.6 + .6 * id) + .2 * n, h]; }     // plates of crust: the melt shows where they part (mats.js)
+  if (key === 'crust') { const r = .5 + .5 * Math.sin((v * 5 + vn(u * 3, v * 3, 3, s) * 2.6) * 6.283), [e] = cells(u * 3, v * 3, 3, s + 9), h = sm(Math.min(1, e * 7)); return [(.55 + .45 * h) * (.72 + .3 * r + .3 * n), h * (.35 + .3 * r + .25 * n)]; }     // ropy folds, split by cracks
+  if (key === 'crag') { const w = vn(u * 3, v * 3, 3, s + 3), b = .5 + .5 * Math.sin((v * 7 + w * 1.6 + .25 * n) * 6.283), [e] = cells(u * 2, v * 2, 2, s + 6), h = sm(Math.min(1, (e + .06 * (n - .5)) * 14)); return [(.72 + .2 * b + .4 * n) * (.72 + .28 * h), (.3 + .25 * b + .4 * n) * (.4 + .6 * h)]; }     // layers, and a few long cracks
+  if (key === 'basalt') { const g2 = vn(u * 26, v * 3, 78, s + 3), [e] = cells(u * 2, v * 2, 2, s + 6), h = sm(Math.min(1, e * 16)); return [(.62 + .4 * n + .3 * g2) * (.6 + .4 * h), (.3 + .3 * n + .3 * g2) * h]; }     // smooth, grained down the column, a crack here and there
+  if (key === 'ash') { const p = hashc(x >> 1, y >> 1, s + 3) > .993 ? .5 : 0, w = vn(u * 5, v * 9, 45, s + 4); return [.72 + .4 * n + .12 * w + p, .2 + .3 * n + .2 * w + p]; }
+  if (kind === 'solid' && !/rock|mwall|hwall|crag|basalt/.test(key)) {
     if (key === 'swall') { const p = Math.floor(u * 10), e = u * 10 - p, gap = Math.min(e, 1 - e), gr = vn(u * 40, v * 5, 40, s) * .3; return [.72 + .3 * hashc(p, 1, s) + gr - (gap < .09 ? .45 : 0), gap < .09 ? .1 : .6 + gr]; }      // planks
     const rows = key === 'pwall' || key === 'pyr' || key === 'cwall' ? 4 : 8, cols = rows, r = Math.floor(v * rows), o = u * cols + (r & 1) * .5, c = Math.floor(o) % cols, eu = o - Math.floor(o), ev = v * rows - r;
     const edge = Math.min(Math.min(eu, 1 - eu), Math.min(ev, 1 - ev)) * (8 / rows) - .03 * n * 4, h = sm(Math.max(0, Math.min(1, edge / .16)));      // courses of worn blocks with rounded edges
@@ -56,8 +61,15 @@ function make() {
 }
 const mod = v => ((v % MAP) + MAP) % MAP;
 /** Tell the splat map what covers tile (x, y); shown after splatDone(). */
-export function splat(x, y, key) { const o = (mod(y) * MAP + mod(x)) * 4; map[o] = layer(key); map[o + 1] = (WET[key] || 0) * 255; map[o + 3] = 255; }
+export function splat(x, y, key) { const o = (mod(y) * MAP + mod(x)) * 4; map[o] = layer(key); map[o + 1] = (WET[key] || 0) * 255; map[o + 2] = map[o + 3] = 0; }
+/** How hot tile (x, y) looks (0..1), and for lava which way it flows. */
+export function warm(x, y, k, flow) { const o = (mod(y) * MAP + mod(x)) * 4; map[o + 2] = Math.max(map[o + 2], k * 255); if (flow !== undefined) map[o + 3] = ((flow / 6.2832 % 1 + 1) % 1) * 255; }
+export const heatAt = (x, y) => map[(mod(y) * MAP + mod(x)) * 4 + 2] / 255;
 export const splatDone = () => { mapTex.needsUpdate = true; };
+/** Molten rock: its own light, no lamps. Drawn flush over the ground, with a ragged bank instead of square tiles. */
+export function lavaMaterial() { if (!made) make(); return patch(new THREE.MeshBasicMaterial(), { lava: layer('lava') }); }
+/** The material for natural rock. */
+export function rockMaterial(key) { if (!made) make(); return patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { land: 3, layer: layer(key), moss: MOSS[key], see: true }); }
 /** The material for a kind of ground or wall. */
 export function landMaterial(key, solid, see) {
   if (!made) make();

@@ -5,6 +5,7 @@
 // endTurn() now only marks "acted this tick"; an input that arrives after acting is queued for the next tick.
 // Never imports render/, ui/ or audio/; anything visible goes out on the bus.
 import { moveFor, minGap, validCode } from './moves.js';
+import { SOULS } from './souls.js';
 import { G, resetState, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
 import { TIMING, WS, dayInfo } from '../core/config.js';
@@ -36,6 +37,7 @@ const warned = new Set(); // one console line per distinct pipeline failure
 
 const POISON_BY = { name: 'a long weekend of poison', col: '#9f5' };
 const FIRE_BY = { name: 'your own campfire', flat: 1 };
+const LAVA_BY = { name: 'lava, at a walking pace', flat: 1 };
 const SEA_BY = { name: 'the sea, and your own choices', col: '#48f' };
 
 /** Run one pipeline stage; a throw is logged once and never escapes into the caller or an auto timer. */
@@ -49,6 +51,7 @@ function safe(label, fn) {
 
 const cheb = (x, y) => Math.max(Math.abs(x - G.P.x), Math.abs(y - G.P.y));
 const FIRE_TICKS = Math.round(1000 / TIMING.tick);                 // standing in a campfire burns once a second
+const LAVA_TICKS = 2;
 const campNear = r => { const c = G.P.camp; return !!c && !G.dg && Math.abs(c.x - G.P.x) <= r && Math.abs(c.y - G.P.y) <= r; };
 
 // =====================================================================================================================
@@ -125,10 +128,8 @@ export function act(dx, dy) {
 
 // ---- free movement (the 3D view) --------------------------------------------------------------------------------------
 // In 3D a hero glides; the view reports each tile it crosses into. Attacks and rolls run on their own timers, not on the
-// tick. A hero who plays this way has seat.souls set: monsters then telegraph their blows (game/monsters.js) and both
-// sides hit slower but harder (SOULS). Limits are enforced here because in a room these calls come from other devices.
-/** iframes: Elden Ring's medium roll, 13 frames at 30 fps. blow / strike: damage scale for the slower exchange. */
-export const SOULS = { iframes: 433, windup: 2, recover: 2, blow: 2.6, strike: 1.8, rollGap: 450 };
+// tick. A hero who plays this way has seat.souls set: monsters then telegraph their blows (game/monsters.js) and the
+// numbers come from game/souls.js. Limits are enforced here because in a room these calls come from other devices.
 const ms = () => performance.now();
 const pose = (t, a, k, mv) => { const p = t.pose || (t.pose = { a: 0, r: 0, s: 0 }); if (Number.isFinite(a)) p.a = a; if (k) p[k]++; if (mv !== undefined) p.m = mv; };
 
@@ -235,10 +236,10 @@ function monstersPhase(heroes) {
       if (!mons.includes(m) || m.former) continue;                   // Formers hunt on their own (game/formers.js)
       const target = heroesOn(key, m.x, m.y, AI_RANGE)[0];
       if (!target) continue;
-      if (offBeat(m) && !nextTo(m, target)) continue;
+      if (offBeat(m) && !nextTo(m, target) && !(m.wu > 0 || m.rc > 0)) continue;
       withPlayer(target, () => {
         if (G.over) return;
-        if (G.P.buffs && G.P.buffs.haste > 0 && G.turn % 2) return;
+        if (G.P.buffs && G.P.buffs.haste > 0 && G.turn % 2 && !(m.wu > 0)) return;   // a wind-up always lands when its glow says
         monAct(m);
         if (T().twice && !G.over) monAct(m);
       });
@@ -276,8 +277,9 @@ function heroPhase(resting) {
     if (G.over) return;
   }
 
-  // regeneration: resting every turn (double within 2 tiles of the camp), otherwise every 5th turn; space-age faster
-  if (P.hp < P.max) {
+  // regeneration: resting every turn (double within 2 tiles of the camp), otherwise every 5th turn; space-age faster.
+  // In 3D nothing mends while something awake is within 9 tiles: a mistake in a fight stays made
+  if (P.hp < P.max && !(T().souls && G.mons.some(m => m.awake && cheb(m.x, m.y) <= 9))) {
     if (resting) P.hp = Math.min(P.max, P.hp + (campNear(2) ? 2 : 1));
     else if (G.turn % 5 === 0 || (pc.space && G.turn % (6 - pc.space) === 0)) P.hp++;
   }
@@ -301,6 +303,8 @@ function heroPhase(resting) {
 
   // camp upkeep: wandering 30+ tiles away abandons the fire
   if (campAt(P.x, P.y) && Math.abs(G.turn - (T().burnt ?? -9)) >= FIRE_TICKS) { T().burnt = G.turn; hurt(FIRE_BY, 5, CAMP.burn, 'burn'); if (G.over) return; }
+  // lava burns twice a second, armour or not; two obsidian pieces shrug it off (combat.hurt)
+  if (terr(P.x, P.y).hot && Math.abs(G.turn - (T().seared ?? -9)) >= LAVA_TICKS) { T().seared = G.turn; hurt(LAVA_BY, Math.max(6, Math.round(P.max * .12)), 'You are standing in lava. It was here first.', 'burn'); if (G.over) return; }
   if (P.camp && !G.dg && Math.hypot(P.camp.x - P.x, P.camp.y - P.y) > 30) {
     P.camp = null; say(CAMP.lost); emit('camp', null);
   }
@@ -440,11 +444,15 @@ export function workHint(t) {
     : k === 'cactus' ? 'An axe would handle it. Hugging will not.'
       : (k === 'crag' || k === 'basalt') && !G.dg ? 'Walk into it and keep walking, and you will climb it. Coming down is quicker.'
       : k === 'rock' || k === 'srock' ? 'A pickaxe would fix that. Eventually.'
+        : k === 'crag' ? 'The bones of the ridge. No pickaxe has moved it. Hands and feet might get over it.'
+        : k === 'basalt' ? 'Burnt rock, harder than any pickaxe. It will take a climber, though it will not enjoy one.'
+        : k === 'btree' ? 'Charcoal, standing up out of habit. There is nothing left in it to chop.'
         : k === 'pyr' ? 'Built by someone who really wanted to be remembered, and wasn\'t. Find the entrance (∏).'
           : k === 'pwall' ? 'Tomb walls. Built to outlast you, which they will.'
             : k === 'jwall' ? 'Temple stone under a century of moss. The moss is winning, slowly, and has tenure.'
             : k === 'swall' ? 'Rotten timber, held up mostly by habit. Not by enough habit to walk through.'
             : k === 'cwall' ? 'Dungeon masonry. It has held better people than you, for longer.'
+            : k === 'hwall' ? 'Scorched stone, still warm. Whatever was cooked in here took its time.'
             : k === 'mwall' ? 'Solid mountain. It was here first and intends to make that everyone\'s problem.'
             : k === 'dlock' ? 'Locked. The key is on this floor somewhere, being guarded by someone with a grudge.'
             : G.dg && (k === 'srock' || k === 'rock' || k === 'wall') ? 'Load-bearing. Everything down here is, emotionally.'

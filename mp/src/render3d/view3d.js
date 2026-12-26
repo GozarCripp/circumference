@@ -22,7 +22,9 @@ import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
 import { moveFor } from '../game/moves.js';
+import { tell } from '../game/souls.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
+import { heatAt } from './land.js';
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
@@ -72,7 +74,7 @@ export function init(canvas2d) {
     if (!e || !e.mon) return;
     if (e.kind === 'bleed') { spill(e.mon, 5, .4); return; }
     if (e.kind === 'burn') return;
-    react.set(e.mon, { k: 'knock', t0: t(), big: e.exec || e.big });
+    if (!(e.mon.wu > 0 && react.has(e.mon))) react.set(e.mon, { k: 'knock', t0: t(), big: e.exec || e.big });   // hitting it must not hide its wind-up
     if (e.kind !== 'melee' && e.kind !== 'ranged') { hold(40); return; }
     spill(e.mon, e.exec ? 90 : e.big ? 38 : e.crit ? 28 : 14, e.exec ? 1.9 : e.big ? 1.4 : 1);
     if (e.kind === 'melee') me.blood(e.exec ? .6 : e.big ? .25 : .1);
@@ -80,9 +82,9 @@ export function init(canvas2d) {
   });
   on('stagger', e => { if (e && e.mon) { react.set(e.mon, { k: 'stag', t0: t() }); hold(110); kickT = t(); } });
   on('hurt', e => { hurtT = t(); if (e && e.by && Number.isFinite(e.by.x) && e.kind !== 'poison') react.set(e.by, { k: 'lunge', t0: t() }); });
-  on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t() }); });
+  on('windup', e => { if (e && e.mon) react.set(e.mon, { k: 'wind', t0: t(), ticks: e.ticks, big: e.big }); });
   on('whiff', e => { if (e && e.mon) react.set(e.mon, { k: 'lunge', t0: t() }); });
-  on('miss', e => { const m = e && [...react].find(([, r]) => r.k === 'wind' && t() - r.t0 > 300); if (m && e.why === 'dodged') react.set(m[0], { k: 'lunge', t0: t() }); });
+  on('miss', e => { if (e && e.why === 'dodged' && e.by && react.has(e.by)) react.set(e.by, { k: 'lunge', t0: t() }); });
   on('kill', e => {
     const m = e && e.mon; if (!m || !Number.isFinite(m.x)) return;
     const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
@@ -204,7 +206,7 @@ function updateSky() {
   // clouds drift west on the wind (moved whenever a frame is drawn; no extra frames just for them) and take the
   // light's tint: white by day, peach at dawn/dusk, dim indigo at night
   const sec = performance.now() / 1000;
-  COL.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255).multiplyScalar(0.35 + 0.65 * L);
+  COL.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255).multiplyScalar(0.35 + 0.65 * L).lerp(COL2.set(0x2a1214), .97 * hell);          // smoke over hell
   for (const c of sky3.clouds) {
     const az = c.az + sec * c.drift;
     placeSky(c.s, -Math.cos(az), c.el, Math.sin(az));
@@ -227,12 +229,14 @@ function initDome() {
       }` }));
   dome.renderOrder = -3; dome.frustumCulled = false; scene.add(dome);
 }
-const SKY_DAY = new THREE.Color(0xa9cdee), ZEN_DAY = new THREE.Color(0x3f7fd0), SKY_NIGHT = new THREE.Color(0x1a1a44), ZEN_NIGHT = new THREE.Color(0x070618), TOMB = new THREE.Color(0x0a0710), tint = new THREE.Color(), sky = new THREE.Color(), zen = new THREE.Color();
-let night = 0;
+const SKY_DAY = new THREE.Color(0xa9cdee), ZEN_DAY = new THREE.Color(0x3f7fd0), SKY_NIGHT = new THREE.Color(0x1a1a44), ZEN_NIGHT = new THREE.Color(0x070618), TOMB = new THREE.Color(0x0a0710), HELL = [new THREE.Color(0xa8583a), new THREE.Color(0x33222a)], HELL_N = [new THREE.Color(0x46160f), new THREE.Color(0x0e0508)], tint = new THREE.Color(), sky = new THREE.Color(), zen = new THREE.Color();
+let night = 0, hell = 0, haze = 0, lastLight = 0;                              // hell, haze: 0..1, eased, so the sky turns as you cross the ridge
 function updateLight(now) {
   const a = ambient(), L = a.light ?? 1, bio = biome(Math.round(c.x), Math.round(c.y)), flick = 1 + .07 * Math.sin(now / 90) + .05 * Math.sin(now / 37);
   night = G.dg ? 1 : Math.max(0, Math.min(1, (1 - L) / .5));
   dome.visible = !G.dg;
+  const dt = Math.min(1000, now - lastLight); lastLight = now;
+  hell += ((!G.dg && bio === 5 ? 1 : 0) - hell) * (1 - Math.exp(-dt / 900)); haze += (Math.max(hell * .3, G.dg ? 0 : heatAt(Math.round(c.x), Math.round(c.y))) - haze) * (1 - Math.exp(-dt / 400));
   if (G.dg) {
     sky.copy(TOMB); hemi.color.set(0x8a7ab0); hemi.groundColor.set(0x30243c); hemi.intensity = 1.7; sun.intensity = 0;
     torch.intensity = 4.6 * flick; torch.distance = (a.radius || 9) + 7; U.uMist.value = .25;
@@ -240,6 +244,7 @@ function updateLight(now) {
   } else {
     tint.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255);
     sky.copy(SKY_DAY).lerp(SKY_NIGHT, night).multiply(COL.copy(tint).lerp(COL2.set(1, 1, 1), .25)); zen.copy(ZEN_DAY).lerp(ZEN_NIGHT, night);
+    if (hell > .004) { sky.lerp(COL.copy(HELL[0]).lerp(HELL_N[0], night), hell); zen.lerp(COL.copy(HELL[1]).lerp(HELL_N[1], night), hell); }
     const up = sunDir.y > .02, dir = up ? sunDir : moonDir, low = up ? Math.min(1, sunDir.y * 2.6) : 1;
     sun.color.set(up ? 0xfff0d0 : 0x8fa8ff); if (up) sun.color.lerp(COL.set(0xff8a3a), 1 - low);
     sun.intensity = up ? .5 + 2.3 * Math.min(1, sunDir.y * 3) : .75;
@@ -249,11 +254,12 @@ function updateLight(now) {
     sun.target.position.set(gx, 0, gy); sun.position.add(sun.target.position);
     hemi.color.copy(sky).lerp(COL.set(0xffffff), .35); hemi.groundColor.set(0x6a5a48).lerp(COL.set(0x1c1a34), night); hemi.intensity = 1.35 - .55 * night;
     torch.intensity = 2.8 * night * flick; torch.distance = 9;
+    if (hell > .004) { sun.color.lerp(COL.set(0xff9a5a), .7 * hell); sun.intensity *= 1 - .3 * hell; hemi.color.lerp(COL.set(0xd88a70), .6 * hell); hemi.groundColor.lerp(COL.set(0xd8401a), .75 * hell); hemi.intensity += .35 * hell; }   // smoke above, fire below
     const dawn = a.t < .36 ? 1 : 0; U.uMist.value = Math.max(bio === 1 ? .6 : 0, dawn * .55 * (1 - Math.abs((a.t || 0) - .28) * 9 > 0 ? 1 : .4), night * .35);
-    scene.fog.near = 9; scene.fog.far = VIEW_FAR - 1 - 16 * night;
+    scene.fog.near = 9; scene.fog.far = VIEW_FAR - 1 - (16 - 7 * hell) * night;
   }
   scene.fog.color.copy(sky); gl.setClearColor(sky);
-  const u = dome.material.uniforms; u.hor.value.copy(sky); u.zen.value.copy(zen); u.glow.value.copy(sun.color).multiplyScalar(sunDir.y > -.1 ? 1 : 0); u.night.value = night;
+  const u = dome.material.uniforms; u.hor.value.copy(sky); u.zen.value.copy(zen); u.glow.value.copy(sun.color).multiplyScalar(sunDir.y > -.1 ? 1 : 0); u.night.value = night * (1 - .85 * hell);
   torch.position.set(pivot.x + Math.cos(c.yaw) * .7 * c.side + Math.sin(c.yaw) * .7, camZ + 1.65, pivot.y - Math.sin(c.yaw) * .7 * c.side + Math.cos(c.yaw) * .7);   // over the shoulder, so it lights the hero's back too
   U.uSky.value.copy(sky).lerp(zen, .35); U.uZen.value.copy(G.dg ? sky : zen); U.uSun.value.copy(sunDir.y > .02 ? sunDir : moonDir).normalize(); U.uSunCol.value.copy(sun.color).multiplyScalar(G.dg ? .15 : sunDir.y > .02 ? 1 : .35);
   U.uSee.value = Math.max(1.6, camD + .1); U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); U.uWind.value = G.dg ? 0 : bio === 3 ? 1.6 : 1;
@@ -261,7 +267,7 @@ function updateLight(now) {
 const COL2 = new THREE.Color();
 
 // ---- drifting motes: pollen, fireflies, snow, ash, sand; a box of points that wraps round the camera ---------------------
-const MOTES = [[0xfff3b0, .25, .05, 5], [0xcfe8a8, .15, .06, 5], [0xcfc8d8, .3, -.06, 4], [0xffffff, .7, -.9, 7], [0xe8cf98, 1.6, .02, 4]];   // colour, drift, fall, size by biome
+const MOTES = [[0xfff3b0, .25, .05, 5], [0xcfe8a8, .15, .06, 5], [0xcfc8d8, .3, -.06, 4], [0xffffff, .7, -.9, 7], [0xe8cf98, 1.6, .02, 4], [0xff6a1a, .25, .55, 5]];   // colour, drift, fall, size by biome
 function initDust() {
   const N = 420, p = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) p[i] = Math.random() * 22;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -277,7 +283,7 @@ function initDust() {
 }
 function updateDust(now) {
   const b = biome(Math.round(c.x), Math.round(c.y)), m = MOTES[b] || MOTES[2], u = dust.material.uniforms, ff = !G.dg && night > .5 && b < 3;
-  u.cam.value.copy(camera.position); u.t.value = now / 1000; u.col.value.set(ff ? 0xc8ff5a : G.dg ? 0xffc890 : m[0]); u.vel.value.set(G.dg ? .05 : ff ? .1 : m[1], G.dg ? .03 : ff ? .02 : m[2]); u.size.value = ff ? 5 : m[3]; u.fly.value = ff ? 1 : 0; u.amt.value = ff ? 1 : .6;
+  u.cam.value.copy(camera.position); u.t.value = now / 1000; u.col.value.set(ff ? 0xc8ff5a : G.dg ? 0xffc890 : m[0]); u.vel.value.set(G.dg ? .05 : ff ? .1 : m[1], G.dg ? .03 : ff ? .02 : m[2]); u.size.value = ff ? 5 : m[3]; u.fly.value = ff ? 1 : b === 5 && !G.dg ? .75 : 0; u.amt.value = ff || b === 5 ? 1 : .6;
 }
 
 // =====================================================================================================================
@@ -354,9 +360,13 @@ function creatures(now, dt) {
     const a = react.get(q);
     if (a) {
       const el = performance.now() - a.t0, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1;
-      if (a.k === 'wind') {                                      // the telegraph: crouch, lean back, burn red
-        if (el > 1600) react.delete(q);
-        else { const k = Math.min(1, el / 480); m.scale.y *= 1 - .16 * k; m.scale.x *= 1 + .1 * k; m.position.x += dx / L * .2 * k + Math.sin(now / 22) * .02 * k; m.position.z += dy / L * .2 * k; if (glow < .9) { m.material.emissive.setRGB(1, .28, .08); glow = .35 + 1.3 * k + .3 * Math.sin(now / 45); } }
+      if (a.k === 'wind') {                                      // the telegraph: crouch, lean back, burn red, then flash: roll now
+        if (!(q.wu > 0)) react.delete(q);                        // landed, or was spoiled
+        else {
+          const k = tell(el, a.ticks), B = a.big ? 1.9 : 1;
+          m.scale.y *= 1 - .16 * k * B; m.scale.x *= 1 + .1 * k * B; m.position.x += dx / L * .2 * k * B + Math.sin(now / 22) * .02 * k * B; m.position.z += dy / L * .2 * k * B;
+          if (k >= 1) { m.material.emissive.setRGB(1, .8, .45); glow = a.big ? 3 : 2.2; } else if (glow < .9) { m.material.emissive.setRGB(1, .28 - .2 * (B - 1), .08); glow = .35 + 1.3 * k * B + .3 * Math.sin(now / (a.big ? 110 : 45)); }
+        }
       } else if (a.k === 'stag') {                               // balance broken: reeling, glowing gold, open to an execution
         if (el > 1900) react.delete(q);
         else { m.rotation.z = .3 * Math.sin(now / 150) * (1 - el / 2400); m.scale.y *= .86; if (glow < .9) { m.material.emissive.setRGB(1, .74, .12); glow = 1.25 + .5 * Math.sin(now / 70); } }
@@ -467,7 +477,7 @@ export function render(now) {
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
   gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
-  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low)); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
+  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
   overlay();
   updateHud3(c, now);
   updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)));

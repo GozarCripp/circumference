@@ -15,6 +15,7 @@ function start(bus) {
   beds = { wind: noise('bandpass', 420, .6), water: noise('lowpass', 520, .4), bugs: noise('bandpass', 5200, 9), cave: tone(55), danger: tone(41) };
   lfo(.11, 190, beds.wind.b.frequency); lfo(.17, 160, beds.water.b.frequency); lfo(.4, .5, beds.cave.o.frequency); lfo(2.1, .03, beds.danger.g.gain);
   const am = ctx.createGain(); am.gain.value = .5; beds.bugs.g.disconnect(); beds.bugs.g.connect(am).connect(bus.out); lfo(17, .5, am.gain);     // crickets: noise chopped 17 times a second
+  beds.lava = noise('lowpass', 95, .8); lfo(.23, 35, beds.lava.b.frequency);                                                      // a low rumble under the rivers
   // lfo on danger's gain would leak when silent: gate it
   const gate = ctx.createGain(); gate.gain.value = 0; beds.danger.g.disconnect(); beds.danger.g.connect(gate).connect(bus.out); beds.danger.gate = gate; beds.danger.g.gain.value = .05;
 }
@@ -34,7 +35,7 @@ export function initAmbient() {
   on('stagger', () => { chirp(140, 45, 1, .4, .3, 'square'); chirp(900, 300, 1, .3, .08, 'sawtooth'); });
   on('hit', e => { if (e && (e.big || e.exec)) { chirp(e.exec ? 90 : 130, 30, 1, e.exec ? .5 : .28, .4); whoosh(e.exec ? 700 : 1100, .22, .5); } });
   on('dodge', e => whoosh(e && e.heavy ? 380 : 620, .32, .3));
-  on('windup', () => chirp(180, 260, 1, .22, .07, 'sawtooth'));
+  on('windup', e => (e && e.big ? chirp(70, 210, 1, 1, .16, 'sawtooth') : chirp(180, 260, 1, .22, .07, 'sawtooth')));
 }
 export function updateAmbient(now, night, danger) {
   if (now - last < 500) return;
@@ -42,12 +43,13 @@ export function updateAmbient(now, night, danger) {
   const bus = audioBus(); if (!bus) return;
   if (!beds) start(bus);
   const P = G.P, b = biome(P.x, P.y), dg = !!G.dg, t = ctx.currentTime, to = (g, v) => g.gain.setTargetAtTime(v, t, 1.2);
-  let wet = 0; for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (terr(P.x + x, P.y + y).kind === 'liquid') wet++;
-  to(beds.wind.g, dg ? .02 : [.05, .04, .07, .16, .12, .1][b]); to(beds.water.g, Math.min(.16, wet * .008));
+  let wet = 0, hot = 0; for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const d = terr(P.x + x, P.y + y); if (d.hot) hot++; else if (d.kind === 'liquid') wet++; }
+  to(beds.wind.g, dg ? .02 : [.05, .04, .07, .16, .12, .1][b]); to(beds.water.g, Math.min(.16, wet * .008)); to(beds.lava.g, b === 5 ? .14 + Math.min(.4, hot * .02) : 0);
   to(beds.bugs.g, dg ? 0 : [.05, .07, .03, 0, .02, 0][b] * (.25 + .75 * night)); to(beds.cave.g, dg ? .12 : 0); to(beds.danger.gate, danger ? 1 : 0);
   if (now < nextCall) return;
   nextCall = now + 1800 + Math.random() * 5200;
   if (dg) chirp(1500 + Math.random() * 600, 700, 1, .16, .05);                                   // a drip
+  else if (b === 5) { nextCall = now + 250 + Math.random() * (hot ? 900 : 3200); if (Math.random() < .85) whoosh(1800 + Math.random() * 2600, .05 + Math.random() * .05, .05 + Math.random() * .1); else chirp(95 + Math.random() * 40, 48, 1, .35, .09); }   // crackle, and now and then a bubble bursting
   else if (night > .5) { if (b === 1) chirp(190, 130, 3, .16, .06, 'square'); else if (b === 3) chirp(420, 620, 1, 1.5, .05); else chirp(420, 340, 2, .4, .06); }   // frogs, a wolf, an owl
   else if (b !== 4 || Math.random() < .3) { const f = 2100 + Math.random() * 1900; chirp(f, f * (Math.random() < .5 ? 1.35 : .75), 2 + Math.floor(Math.random() * 4), .09 + Math.random() * .06, .045); }   // birdsong
 }

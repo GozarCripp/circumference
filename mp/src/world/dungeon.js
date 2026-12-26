@@ -46,6 +46,8 @@ function guard(label, fn) {
 const ROUGH = ['jfloor', 'sfloor', 'cfloor', 'mfloor', 'pfloor', 'hfloor'];   // non-slippery floor per biome (icy patches)
 const typeOf = D => (D && DTYPE[D.type]) || DTYPE.pyramid;
 const dirOf = D => (D && D.dir === -1 ? -1 : 1);
+/** How far from home floor i fights like: the last one is 60 tiles harder than the door, however many floors there are. */
+const depth = (D, i) => D.d + 60 * i / Math.max(1, D.n - 1);
 const curFloor = () => (G.dg ? G.dg.floors[G.dg.i] : null);
 const fill = (str, D) => String(str || '').replace('{n}', D ? D.n : '?');
 
@@ -196,7 +198,7 @@ function genPyramidFloor(i, t = null) {
     }
     return null;
   };
-  const d = D.d + i * 25;
+  const d = depth(D, i);
   const walk1 = (x, y) => { const k = f.map[y] && f.map[y][x]; return !!k && !WALLISH.test(k); };
   for (let k = 0, n = spawnCount(2 + Math.floor(s * s / 240)); k < n; k++) {      // MULTIPLAYER: 1.3x..3.9x, half-full cap
     const p = spot(rooms.length > 1 ? rooms.slice(1) : rooms);
@@ -424,7 +426,7 @@ function genTyped(i, t) {
     }
     return null;
   };
-  const d = D.d + i * 20;
+  const d = depth(D, i);
   let nm = 2 + Math.floor(cells.length / 110);
   if (tw === 'swarm') nm = Math.round(nm * 1.5) + 2;
   if (tw === 'hoard') nm += 2;
@@ -657,7 +659,7 @@ function swarmSpawn(D) {
     const x = 1 + R(f.s - 2), y = 1 + R(f.s - 2), key = f.map[y][x];
     if (key === 'deep' || blocks(x, y) || !free(x, y) || isVis(x, y) || Math.max(Math.abs(x - P.x), Math.abs(y - P.y)) < 8) continue;
     if (key === 'up' || key === 'down' || key === 'chest' || key === 'dkey') continue;
-    const m = mkMon(x, y, D.d + D.i * 20);
+    const m = mkMon(x, y, depth(D, D.i));
     if (m) {
       G.mons.push(m);
       if (!f.sw) { f.sw = 1; say('Somewhere on this floor, a door opens and someone new starts their first day.'); }

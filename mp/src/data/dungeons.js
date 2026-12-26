@@ -1,4 +1,4 @@
-// data/dungeons.js — builder A. The 75 named dungeon types (15 per biome). Pure data, no imports.
+// data/dungeons.js — builder A. The named dungeon types (15 per biome, 5 in the Hellscape). Pure data, no imports.
 //
 // Entry: { id, biome, name, enter, layout, dir, floors:[min,max], wall, floor, twist, boss:{name,title},
 //          loot:{gold:[a,b], gearBonus}, weight }
@@ -270,9 +270,26 @@ export const DUNGEONS = [
   T('sandworm-leasehold', 4, 'The Interior of a Sandworm (Leasehold)', 'caves', 'down', [3, 5], 'srock', 'sand', 'swarm',
     'Gut Flora Representative Bacillus', 'Speaking for the Collective',
     'Technically a home: four walls, a roof, and a landlord who is also the building. The other tenants are numerous.'),
+
+  // ---- 5 Hellscape ----------------------------------------------------------------------------------------------
+  T('ember-clubhouse', 5, 'Ember Ridge Clubhouse (Members Only)', 'hall', 'down', [3, 4], 'hwall', 'hfloor', null,
+    'The Membership Chair, Who Remembers You', 'Keeper of the Guest List',
+    'The hall was old before the fire found it. The names on the wall are burned in, not painted, and the last one is still warm.'),
+  T('model-home', 5, 'The Model Home', 'maze', 'up', [3, 4], 'hwall', 'hfloor', 'trapped',
+    'The Stager, Who Lives in None of the Rooms', 'Interiors',
+    'Every table is laid. Every bed is made. Nobody has ever slept here, and the dust on the stairs shows where they tried.'),
+  T('presentation-centre', 5, 'The Timeshare Presentation Centre', 'down', 'down', [3, 5], 'hwall', 'hfloor', 'toll',
+    'The Closer, Hour Nine', 'He Has All Day. He Has Every Day.',
+    'The stairs go down past the last of the daylight. Far below a voice is still talking, patiently, to rows of chairs that have not been empty for years.'),
+  T('storage-units', 5, 'Storage Units, Climate Uncontrolled', 'down', 'down', [3, 5], 'hwall', 'hfloor', 'hoard',
+    'The Late Fee', 'It Has Been Accruing',
+    'Door after iron door, cut into the black rock by people who meant to come back. Something down here has kept the count for them.'),
+  T('eighteenth-hole', 5, 'The Eighteenth Hole', 'caves', 'down', [3, 5], 'hwall', 'hfloor', 'collapse',
+    'The Starter, Who Has You Down for Never', 'Pace of Play',
+    'Somebody laid these stones to keep something in. The fairway was added later. The roof has been listening to both ever since.'),
 ];
 
 /** id -> entry. */
 export const DTYPE = Object.fromEntries(DUNGEONS.map(d => [d.id, d]));
-/** biome index -> entries of that biome (15 each). */
-export const DUNGEONS_BY_BIOME = [0, 1, 2, 3, 4].map(b => DUNGEONS.filter(d => d.biome === b));
+/** biome index -> entries of that biome. */
+export const DUNGEONS_BY_BIOME = [0, 1, 2, 3, 4, 5].map(b => DUNGEONS.filter(d => d.biome === b));

@@ -1,6 +1,6 @@
 // render3d/roll.js — the dodge roll and stamina rules (pure numbers, no DOM: test/roll.mjs checks them).
 // Reference: Elden Ring at 30 fps. 13 invincible frames, then 8 frames of recovery (16 when heavily loaded); a roll costs
-// 12 stamina whatever you wear. Distances, the stamina pool and its regeneration are this game's own tuning.
+// the same stamina whatever you wear. Distances, the stamina pool and its regeneration are this game's own tuning.
 export const FRAME = 1000 / 30;
 export const ROLLS = {
   light:  { dist: 3.3, iframes: 13, recover: 8 },
@@ -8,7 +8,7 @@ export const ROLLS = {
   heavy:  { dist: 2.1, iframes: 13, recover: 16 },
   back:   { dist: 1.3, iframes: 6, recover: 8 },      // no direction held: a backstep
 };
-export const STAMINA = { max: 100, regen: 40, pause: 450, roll: 12, sprint: 11, charge: 1.6, execute: 35 };
+export const STAMINA = { max: 100, regen: 34, pause: 450, roll: 16, sprint: 11, charge: 1.6, execute: 35 };
 export const BUFFER_MS = 300;                          // input buffering: a press this early still counts
 const LAST = 4;                                        // frames of slide after the i-frames end
 
