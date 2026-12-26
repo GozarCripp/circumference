@@ -192,6 +192,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **No more black lines along small steps in the ground (3D):** a step's side now has the same ground as its top and takes light like a slope.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Climbing** (owner's request): push into the rock between biomes to climb it, hand over hand, on stamina. No attacking up there. Three hits knock you off; the fall costs 10 to 32% of health by depth; Roll lets go. Never in dungeons. Condors, pigeons, goats, a hermit and a skeleton live on the ridges. In 2.5D, walk into rock for three ticks. The scythe's slash trail follows its blade. New: `game/climb.js`, `render3d/climb3d.js`, `node test/climb.mjs`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The Hellscape** (owner's request): glowing lava rivers with drifting crust, burnt rock in rounded columns, smoky red sky, embers, heat haze, a rumble. 20 lava dwellers (retired desert boomers) with a line each, five hell dungeons, the ember gate. Test: `node test/hell.mjs`.
   - Lava burns 12% of max HP twice a second, armour or not; crust is safe; two obsidian pieces make you immune.

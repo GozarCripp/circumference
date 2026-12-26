@@ -22,7 +22,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] Walls between biomes taller and wider; climbing shortcuts treacherous; mountain-crest enemies and birds
 - [x] Planet grows in proportion to the added biome (many more biomes later); check old saves
 - [ ] Dungeons: build them up physically, more lighting (answers below)
-- [ ] Black lines along the small steps in the ground (3D): give the step sides the ground's colour
+- [x] Black lines along the small steps in the ground (3D): give the step sides the ground's colour
 - [ ] Tell the owner: old saves keep the hero but lose their map (the planet changes size)
 - [ ] Test all of it, then before/after pictures for the owner
 - [ ] Publish to `main`

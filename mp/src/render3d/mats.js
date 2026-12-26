@@ -82,7 +82,7 @@ float lh = 0., wet = 0., heat = 0.; vec3 nw = normalize(vNw);
 if (uFine < .5) {                                                                                               // the low setting: one layer, no weather
   vec2 q = nw.y > .5 ? vW.xz : abs(nw.x) > .5 ? vW.zy : vW.xy; float l = LAYER;
 #if LAND == 1
-  if (nw.y > .5) { l = floor(texelFetch(uMap, ivec2(mod(floor(vW.xz + .5 + (n2(vW.xz * 2.3) - .5) * .5), 128.)), 0).r * 255. + .5); if (l < .5) l = LAYER; } else l = 1.;
+  if (nw.y > .5) { l = floor(texelFetch(uMap, ivec2(mod(floor(vW.xz + .5 + (n2(vW.xz * 2.3) - .5) * .5), 128.)), 0).r * 255. + .5); if (l < .5) l = LAYER; }
 #endif
 #if LAND != 2
   heat = warmth(vW.xz); heat *= heat * .16 * smoothstep(1.2, 0., vW.y);
@@ -99,7 +99,7 @@ if (uFine < .5) {                                                               
     c /= sum; wet /= sum; lh = c.a; diffuseColor.rgb *= c.rgb * (.86 + .28 * grain);
     wet *= smoothstep(.56, .7, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
     if (vW.y < -.13) diffuseColor.rgb *= 1. + 1.5 * caustic(vW.xz) * uSunCol;                                 // light nets on a river bed
-  } else { vec4 c = texture(uTex, vec3((abs(nw.x) > .5 ? vW.zy : vW.xy) * .5, 1.)); lh = c.a; diffuseColor.rgb *= c.rgb * .8; }
+  } else { vec4 c = texture(uTex, vec3((abs(nw.x) > .5 ? vW.zy : vW.xy) * .5, LAYER)); lh = c.a; diffuseColor.rgb *= c.rgb * .92; }          // a step's side is the same ground as its top
   heat *= heat * (.08 + .5 * smoothstep(.3, .03, lh));                                                       // the cracks nearest the lava glow
 #elif LAND == 3
   vec3 w3 = pow(abs(nw), vec3(5.)); w3 /= w3.x + w3.y + w3.z;                                                   // natural rock: no straight courses, layers that dip and wander
@@ -120,6 +120,9 @@ if (uFine < .5) {                                                               
 #endif
 }`;
 const LANDN = `#include <normal_fragment_maps>
+#if LAND == 1
+  if (nw.y < .5) normal = normalize(normal + 1.6 * (viewMatrix * vec4(0., 1., 0., 0.)).xyz);          // and takes light like a slope, so no black lines
+#endif
 if (uFine > .5) normal = bump(normal, -vViewPosition, lh * .05 * smoothstep(16., 5., vViewPosition.z) * (1. - wet * .8));`;
 const LANDO = `
 if (wet > .01) { vec3 V = normalize(cameraPosition - vW), N = nw.y > .5 ? normalize(vec3(n2(vW.xz * 6. + uTime * .3) * .05 - .025, 1., .02 * sin(uTime + vW.x * 5.))) : normalize(nw + (lh - .5) * .3); float f = .04 + .96 * pow(1. - max(dot(N, V), 0.), 5.);
