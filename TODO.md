@@ -23,9 +23,9 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] Planet grows in proportion to the added biome (many more biomes later); check old saves
 - [x] Dungeons: build them up physically, more lighting (answers below)
 - [x] Black lines along the small steps in the ground (3D): give the step sides the ground's colour
-- [ ] Tell the owner: old saves keep the hero but lose their map (the planet changes size)
-- [ ] Test all of it, then before/after pictures for the owner
-- [ ] Publish to `main`
+- [x] Tell the owner: old saves keep the hero but lose their map (the planet changes size)
+- [x] Test all of it, then before/after pictures for the owner
+- [x] Publish to `main`
 - [ ] After publishing: an adversarial agent writes a list of follow-ups, plus a ponytail ultra audit of the whole game (report only)
 
 ## Dungeons: the owner's answers (2026-12-26)
