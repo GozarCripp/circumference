@@ -11,7 +11,7 @@ import { G, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
 import { BAG } from '../core/config.js';
 import { R, pick, slug, WK } from '../core/util.js';
-import { isDeep } from '../world/world.js';
+import { isDeep, blocks, climbable } from '../world/world.js';
 import { learnSpell, randomSpell } from './spells.js';
 
 // ---- data: VERBATIM from classic (already ported by the architect — keep the numbers and strings) -------------
@@ -178,12 +178,12 @@ export function defense() { return Object.values(G.P.arm).reduce((s, a) => s + (
 /** Count worn pieces by property: {heavy, dog?, bureau?, ghost?, obsidian?, space?} (classic pieces). */
 export function pieces() { const c = { heavy: 0 }; for (const a of Object.values(G.P.arm)) if (a) { if (a.prop) c[a.prop] = (c[a.prop] || 0) + 1; if (a.heavy) c.heavy++; } return c; }
 
-/** Nearest tile (hero's/monster's own first, then the 8 neighbours, then ring 2) with no item on it. null if none. */
+/** Nearest tile (hero's/monster's own first, then the 8 neighbours, then ring 2) that can be reached and has no item on it. null if none. */
 function freeSpot(x, y) {
   for (let r = 0; r <= 2; r++) {
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-      if (!G.items.has(WK(x + dx, y + dy))) return { x: x + dx, y: y + dy };
+      if (!G.items.has(WK(x + dx, y + dy)) && (!blocks(x + dx, y + dy) || climbable(x + dx, y + dy))) return { x: x + dx, y: y + dy };
     }
   }
   return null;

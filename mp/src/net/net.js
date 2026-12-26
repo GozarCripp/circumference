@@ -3,12 +3,14 @@
 //
 //   join:     a room code (or ?room=CODE in the link). Nobody answers within a few seconds -> you host it.
 //   host:     runs turn.worldTick on the clock; after every tick sends each client a 'view' of their hero's
-//             surroundings plus the events their hero caused; every 5 s sends everyone a full 'snap' of the world.
+//             surroundings plus the events their hero caused; every 5 s sends the next host in line a full 'snap'
+//             of the world, and everyone one a minute.
 //   client:   applies views to a mirror of G (bus.setMirror: simulation listeners stay quiet), sends verbs.
 //   handover: the host vanishes -> the next player in join order rebuilds the world from their latest snap and hosts;
 //             everyone sees the "hang in there!" screen meanwhile.
 //   dropouts: a hero whose player disconnects collapses where they stand, untouchable, for up to 5 minutes; the same
-//             browser rejoining (same per-room key) picks them back up.
+//             browser rejoining (same per-room key) picks them back up. Only a fingerprint of the key is shared.
+//   asleep:   a host whose device slept asks the room whether somebody took over; if so it comes back as a guest.
 import { G, say } from '../core/state.js';
 import { on, emit, setMirror } from '../core/bus.js';
 import { WS, TIMING } from '../core/config.js';
@@ -30,6 +32,7 @@ const SNAP_EVERY = 20;                   // ticks between full snapshots (handov
 const VIEW_R = 20;                       // what a client is sent around its hero (Chebyshev)
 const JOIN_WAIT = 6000;                  // ms of silence before a joiner opens the room itself
 const MOVE_WAIT = 10000;                 // ms to wait for the next host during a handover
+const SLEPT = 3000;                      // ms between two ticks that mean this device was asleep
 
 let T = null;                            // transport
 let role = 'solo';                       // 'solo' | 'joining' | 'host' | 'client' | 'moving'
@@ -40,10 +43,12 @@ let since = 0;                           // when this host opened the room (sett
 let lastSnap = null;                     // newest full world snapshot (clients keep it for handover)
 let myName = 'Wanderer';
 let timer = 0;
+let myFp = '';                           // fingerprint of this browser's key: what the room knows it by
+let ticked = 0, woke = 0;                // host: last tick, and when it last found out that it had slept
+let early = null;                        // a welcome from somebody who is not our host yet (they may be about to be)
 const sent = new Map();                  // host: peer -> {layer, modsN}
 
 export const roomRole = () => role;
-export const roomCode = () => code;
 export const roomPlayers = () => (players.sync(), players.players()).map(p => ({ id: p.seat && p.seat.id, name: p.seat && p.seat.name, me: players.isLocal(p),
   over: !!(p.seat && p.seat.over), collapsed: !!(p.seat && p.seat.collapsed) }));
 export const shareLink = () => location.origin + location.pathname + '?room=' + code;
@@ -58,7 +63,7 @@ export function newCode() {
 /** This browser's identity in room `code`: the same key on reconnect picks your collapsed hero back up. The tab keeps
  *  its own copy (sessionStorage) so a second tab of the same browser can be re-keyed into a separate hero. */
 function myKey(fresh = false) {
-  const k = 'circ.seat.key.' + code, mk = () => Math.random().toString(36).slice(2, 12);
+  const k = 'circ.seat.key.' + code, mk = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 12));   // randomUUID needs https or localhost
   try {
     let v = fresh ? '' : (sessionStorage.getItem(k) || localStorage.getItem(k));
     if (!v) v = mk();
@@ -66,6 +71,15 @@ function myKey(fresh = false) {
     return v;
   } catch (e) { return (!fresh && myKey.v) || (myKey.v = mk()); }
 }
+
+/** One-way fingerprint of a key (the key itself where the page is not on https or localhost: development only). */
+async function fingerprint(s) {
+  if (!crypto.subtle) return s;
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function identify(fresh) { myFp = await fingerprint(myKey(fresh)); }
+/** Ask to join: everyone hears the fingerprint; the key itself goes only to a host that asks for proof. */
+const hello = (to = null, raw) => send({ t: 'hello', ws: WS, key: myFp, raw, name: myName }, to);
 
 function setURL(c) {
   try {
@@ -107,8 +121,9 @@ export async function joinRoom(c) {
   role = 'joining';
   showHang('Knocking on the door of room ' + code + '...');
   try { T = await openTransport(netKind(), code); } catch (e) { console.error(e); hideHang(); role = 'solo'; say('Could not reach the room. The internet is, broadly, a rumour.', 'sys'); return; }
+  await identify();
   wireTransport();
-  send({ t: 'hello', ws: WS, key: myKey(), name: myName });
+  hello();
   clearTimeout(timer);
   timer = setTimeout(() => { if (role === 'joining') becomeHostFresh(); }, JOIN_WAIT);
 }
@@ -119,6 +134,7 @@ export async function hostRoom() {
   code = newCode();
   setURL(code);
   try { T = await openTransport(netKind(), code); } catch (e) { console.error(e); say('Could not open a room. The internet declined.', 'sys'); code = ''; return ''; }
+  await identify();
   wireTransport();
   becomeHostFresh(true);
   return code;
@@ -140,7 +156,7 @@ export async function leaveRoom(quiet = false) {
   clearTimeout(timer);
   const wasClient = role === 'client' || role === 'moving' || role === 'joining';
   if (T) { try { T.close(); } catch (e) { /* gone */ } }
-  T = null; role = 'solo'; hostPeer = ''; roster = []; lastSnap = null; sent.clear();
+  T = null; role = 'solo'; hostPeer = ''; roster = []; lastSnap = early = null; sent.clear();
   verbs.setRemote(null); setMirror(false);
   G.room = null;
   hideHang();
@@ -157,12 +173,13 @@ function send(msg, to = null) { if (T) T.send(msg, to); }
 
 function wireTransport() {
   T.onMsg((m, from) => { try { onMessage(m, from); } catch (e) { console.error('[net] message', m && m.t, e); } });
-  T.onJoin(peer => { if (role === 'joining') send({ t: 'hello', ws: WS, key: myKey(), name: myName }, peer); });
+  T.onJoin(peer => { if (role === 'joining') hello(peer); else if (role === 'host') broadcastRoster(peer); });      // two hosts find each other this way
   T.onLeave(peer => { try { onLeave(peer); } catch (e) { console.error('[net] leave', e); } });
 }
 
 /** The clock's tick (main.js): the host and solo players run the world; clients only mirror it. */
 export function tick() {
+  checkAwake();
   if (role === 'solo' || role === 'host') turn.worldTick();
   if (role === 'host') hostAfterTick();
 }
@@ -171,24 +188,50 @@ export function tick() {
 // Messages
 // =====================================================================================================================
 
+/** A host that slept may have been replaced: from now on it counts as the newest host, so it gives way to any other. */
+function checkAwake() {
+  const now = Date.now(), slept = role === 'host' && now - ticked > SLEPT;
+  ticked = now;
+  if (slept) { since = woke = now; hello(); }
+}
+/** This room has another host with a better claim: join them, and send our guests along. */
+function giveWay() { if (role === 'host') for (const r of roster) if (r.peer !== T.self) send({ t: 'moved' }, r.peer); }
+function rejoin() {
+  giveWay();
+  role = 'joining'; hostPeer = '';
+  showHang('This room has moved. Following it...');
+  hello();
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (role === 'joining') becomeHostFresh(); }, JOIN_WAIT);
+}
+
 function onMessage(m, from) {
   if (!m || typeof m !== 'object') return;
+  if (role === 'host') checkAwake();
   switch (m.t) {
     case 'version': if (role === 'joining') turnedAway('This room runs another version of the game. Reload the page to get the newest.'); break;
-    case 'hello': if (role === 'host') onHello(m, from); break;
+    case 'hello':
+      if (role !== 'host') break;
+      if (m.raw) fingerprint(String(m.raw)).then(f => { if (role === 'host') onHello(m, from, f === m.key); }).catch(e => console.error('[net] hello', e));
+      else onHello(m, from, false);
+      break;
+    case 'prove': if (role === 'joining' || (role === 'host' && Date.now() - woke < JOIN_WAIT)) hello(from, myKey()); break;
+    case 'moved': if (role === 'client' && from === hostPeer) rejoin(); break;
     case 'v': if (role === 'host') onVerb(m, from); break;
     case 'welcome':
       if (!m.snap || m.snap.ws !== WS) { if (role === 'joining') turnedAway('This room runs another version of the game. Reload the page; if that does not help, its host has to reload too.'); break; }
-      if (role !== 'host' || shouldYield(m.snap)) onWelcome(m, from); break;
+      if ((role === 'client' || role === 'moving') && from !== hostPeer) { early = { m, from }; break; }      // only our host may replace our world
+      if (role === 'host') { if (!shouldYield(m.snap)) break; giveWay(); }
+      onWelcome(m, from); break;
     case 'view': if ((role === 'client' || role === 'moving') && from === hostPeer) onView(m); break;
     case 'snap': if (from === hostPeer) { lastSnap = m.snap; roster = m.snap.roster || roster; keepRoom(lastSnap); } break;
     case 'roster':
       if (role === 'host' && from !== T.self && m.since && (m.since < since || (m.since === since && from < T.self))) {
         // two people opened the same room at once: the older host wins, this one joins it
-        role = 'joining'; hostPeer = ''; send({ t: 'hello', ws: WS, key: myKey(), name: myName }, from);
+        rejoin();
       } else if (from === hostPeer) roster = m.list || roster;
       break;
-    case 'rekey': if (role === 'joining') send({ t: 'hello', ws: WS, key: myKey(myKey() === m.key), name: myName }, from); break;
+    case 'rekey': if (role === 'joining') identify(myFp === m.key).then(() => hello(from)); break;
     case 'full': if (role === 'joining') turnedAway(`Room ${m.code || ''} is full (${MAX_PLAYERS} heroes). The planet has a capacity, apparently.`); break;
     default: break;
   }
@@ -200,6 +243,7 @@ function turnedAway(why) { role = 'solo'; leaveRoom().then(() => say(why, 'sys')
 const shouldYield = snap => !!(snap && snap.since && snap.since < since);
 
 function onLeave(peer) {
+  if (role === 'host') checkAwake();
   if (role === 'host') {
     const P = players.byPeer(peer);
     if (P) {
@@ -224,6 +268,7 @@ function onLeave(peer) {
 // ---- room memory: every device keeps the room's latest world, so an emptied room can be reopened ----------------------
 const roomKey = () => 'circ.room.' + code;
 function keepRoom(snap) {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('circ.room.') && k !== roomKey()) localStorage.removeItem(k); } catch (e) { /* no storage */ }   // only the newest room: they are big
   try { localStorage.setItem(roomKey(), JSON.stringify(snap)); }
   catch (e) { try { localStorage.removeItem(roomKey()); } catch (_) { /* full and stubborn */ } }
 }
@@ -254,7 +299,7 @@ function reopenRoom(snap) {
 function resumeRoom(snap) {
   snap = save.restoreSnapshot(snap);
   G.room = code;
-  const mine = (snap.heroes || []).find(h => h.key === myKey() && !h.over);
+  const mine = (snap.heroes || []).find(h => h.key === myFp && !h.over);
   players.rebuild(snap.heroes || [], mine ? mine.id : null);
   const gone = Math.round((Date.now() - (snap.t || Date.now())) / TIMING.tick);
   for (const P of players.players()) {
@@ -281,16 +326,16 @@ function becomeHostFresh(fresh = false) {
     const recent = kept.t && Date.now() - kept.t < COLLAPSE_TICKS * TIMING.tick;
     try { if (recent) resumeRoom(kept); else reopenRoom(kept); } catch (e) { console.error('[net] reopen', e); }
   }
-  G.room = code; role = 'host'; since = Date.now(); hostPeer = T.self;
+  G.room = code; role = 'host'; since = ticked = Date.now(); hostPeer = T.self;
   const me = players.local();
-  Object.assign(me.seat, { key: myKey(), peer: T.self, name: myName, collapsed: 0 });
+  Object.assign(me.seat, { key: myFp, peer: T.self, name: myName, collapsed: 0 });
   roster = [{ peer: T.self, key: me.seat.key, id: me.seat.id, name: myName }];
   hideHang();
   say(`Room ${code} is open. Share the link or the code; up to ${MAX_PLAYERS} heroes.`, 'sys');
   emit('room', { role, code });
 }
 
-function onHello(m, from) {
+function onHello(m, from, proven) {
   if (m.ws !== WS) { send({ t: 'version' }, from); return; }          // an old page: it ignores this, and our planet would not fit it
   const already = players.byPeer(from);
   if (already) {                                                     // a repeated hello from the same connection
@@ -302,6 +347,7 @@ function onHello(m, from) {
     send({ t: 'rekey', key: m.key }, from);                         // that hero is already being played (another tab)
     return;
   }
+  if (P && !proven) { send({ t: 'prove' }, from); return; }           // anyone can know the fingerprint; only its owner has the key
   if (P && P.seat.over) { players.removePlayer(P.seat.id); P = null; }    // a dead hero stays dead: start fresh
   if (!P) {
     if (players.players().filter(p => !p.seat.over).length >= MAX_PLAYERS) { send({ t: 'full', code }, from); return; }
@@ -366,7 +412,7 @@ function roomSnapshot() {
   return s;
 }
 
-function broadcastRoster() { send({ t: 'roster', list: roster, since }); }
+function broadcastRoster(to = null) { send({ t: 'roster', list: roster, since }, to); }
 
 /** A line in every living hero's log. */
 function tellAll(msg) { for (const p of players.players()) players.withPlayer(p, () => say(msg, 'sys')); }
@@ -382,7 +428,11 @@ function hostAfterTick() {
     }
     if (m.peer && m.peer !== T.self) sendView(P);
   }
-  if (G.turn % SNAP_EVERY === 0) { lastSnap = roomSnapshot(); send({ t: 'snap', snap: lastSnap }); keepRoom(lastSnap); }
+  if (G.turn % SNAP_EVERY === 0) {                                // it is big: the next host in line gets every one, the others one a minute
+    lastSnap = roomSnapshot(); keepRoom(lastSnap);
+    if (G.turn % (SNAP_EVERY * 12) === 0) send({ t: 'snap', snap: lastSnap });
+    else if (roster[1]) send({ t: 'snap', snap: lastSnap }, roster[1].peer);
+  }
 }
 
 const plainP = P => {
@@ -426,9 +476,10 @@ function sendView(P) {
 
 function onWelcome(m, from) {
   clearTimeout(timer);
+  early = null;
   setMirror(true);
   role = 'client'; hostPeer = from;
-  lastSnap = m.snap; roster = m.snap.roster || [];
+  lastSnap = m.snap; roster = m.snap.roster || []; keepRoom(lastSnap);
   save.restoreSnapshot(m.snap);
   G.room = code;
   players.rebuild(m.snap.heroes, m.you);
@@ -500,6 +551,7 @@ function handover(oldHost, skip = new Set()) {
   const next = order[0];
   if (!next || next.peer === T.self) { becomeHostFrom(oldHost); return; }
   hostPeer = next.peer;
+  if (early && early.from === hostPeer) { onWelcome(early.m, early.from); return; }      // they noticed before we did
   clearTimeout(timer);
   timer = setTimeout(() => { if (role === 'moving') { skip.add(next.peer); handover(oldHost, skip); } }, MOVE_WAIT);
 }
@@ -512,7 +564,7 @@ function becomeHostFrom(oldHost) {
   save.restoreSnapshot(lastSnap);
   G.room = code;
   players.rebuild(lastSnap.heroes, myId);
-  role = 'host'; since = Date.now(); hostPeer = T.self;
+  role = 'host'; since = ticked = Date.now(); hostPeer = T.self;
   const alive = new Set(T.peers());
   const keep = [];
   for (const P of players.players()) {

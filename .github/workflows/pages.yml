@@ -18,8 +18,10 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check world generation
-        run: node test/check.js
+      - name: Run the tests
+        run: |
+          node test/check.js
+          for t in test/*.mjs; do node "$t" || exit 1; done
       # main holds every version: / = 3D (?view=2.5d = 2.5D), /mp/ = live multiplayer, /classic/ = ASCII
       - name: Assemble site
         run: |

@@ -5,7 +5,7 @@
 //   press and hold -> inspect the tile (popup), monsters included: throw poison, cast at it, read its card
 //   double-tap     -> same tile within TIMING.dblTap: auto-walk there if turn.canAutoWalk, else run the open card's main
 //                     action (popup.confirmPrimary; risky ones still wait unless Menu > Double-tap is 'confirm all')
-//   drag > 10 px   -> pan the camera to peek (when the renderer exposes panBy / setPan)
+//   drag > 10 px   -> pan the camera to peek (when the renderer exposes panBy)
 //   pinch / wheel / + -  -> renderer.zoomBy(+-1)
 //   keyboard       -> screen-relative WASD/arrows, QEZC, wait, spell gems 1-4, G J B R K M, Esc
 //
@@ -79,7 +79,6 @@ export function initInput(canvas) {
   // Dragging is ignored gracefully when the renderer exposes no pan hook; the camera is the renderer's business.
   const pan = (dx, dy) => {
     if (typeof renderer.panBy === 'function') renderer.panBy(dx, dy);
-    else if (typeof renderer.setPan === 'function') renderer.setPan(dx, dy);
   };
 
   const zoom = d => renderer.zoomBy(d);

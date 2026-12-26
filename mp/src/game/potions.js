@@ -16,6 +16,7 @@ import { R, WK, wx, mod } from '../core/util.js';
 import { SPECIAL_STEP } from '../data/terrain.js';
 import { terr, free, los, isVis, calcVis, escapes } from '../world/world.js';
 import { shown } from './monsters.js';
+import { living, withPlayer } from './players.js';
 import { gainXP, die, damageMon, theName } from './combat.js';
 import {
   potRun, potName, potColor, potColorInfo, potSpriteId, isKnown, isPotKind, POTION_INFO,
@@ -261,19 +262,21 @@ export function throwPoison(m) {
   }, false);
 }
 
-/** Poisoned monsters lose HP each turn (bleed/burn tick in monsters.js; poison is ours, so it ticks on 'turn'). */
+/** Poisoned monsters lose HP each turn (bleed/burn tick in monsters.js; poison is ours, so it ticks on 'turn'),
+ *  once each, near whichever hero. */
 function tickMonsterPoison() {
-  if (G.over || !G.P || !G.mons) return;
-  const P = G.P;
-  for (const m of [...G.mons]) {
-    if (!(m.poison > 0) || !G.mons.includes(m)) continue;
-    if (Math.abs(m.x - P.x) > MON_AI_RANGE || Math.abs(m.y - P.y) > MON_AI_RANGE) continue;
-    m.poison--;
-    const d = 1 + R(2) + Math.floor((m.max | 0) * .04);
-    if (isVis(m.x, m.y) && shown(m)) say(`${theName(m, 1)} is poisoned. -${d}`);
-    damageMon(m, d, { kind: 'poison', silent: true });
-    if (G.over) return;
-  }
+  const done = new Set();
+  for (const h of living()) withPlayer(h, () => {
+    for (const m of [...G.mons]) {
+      if (G.over) return;
+      if (!(m.poison > 0) || done.has(m) || !G.mons.includes(m)) continue;
+      if (Math.abs(m.x - h.x) > MON_AI_RANGE || Math.abs(m.y - h.y) > MON_AI_RANGE) continue;
+      done.add(m); m.poison--;
+      const d = 1 + R(2) + Math.floor((m.max | 0) * .04);
+      if (isVis(m.x, m.y) && shown(m)) say(`${theName(m, 1)} is poisoned. -${d}`);
+      damageMon(m, d, { kind: 'poison', silent: true });
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -11,7 +11,6 @@ import { on } from '../core/bus.js';
 import { WS, BESTIARY_TOTAL, dayInfo } from '../core/config.js';
 import { TERRAIN } from '../data/terrain.js';
 import * as world from '../world/world.js';
-import * as turn from '../game/turn.js';
 import * as spells from '../game/spells.js';
 import * as loot from '../game/loot.js';
 import * as verbs from '../game/verbs.js';

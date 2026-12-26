@@ -201,15 +201,6 @@ export function monAct(m) {
   try { think(m); } catch (e) { warnOnce('ai', e); }
 }
 
-/** Every awake monster within 24 tiles takes its turn (statuses, ranged, melee, movement by behaviour). */
-export function monPhase() {
-  for (const m of [...G.mons]) {
-    if (G.over) break;
-    if (!G.mons.includes(m) || Math.abs(m.x - G.P.x) > AI_RANGE || Math.abs(m.y - G.P.y) > AI_RANGE) continue;
-    try { think(m); } catch (e) { warnOnce('ai', e); }
-  }
-}
-
 function think(m) {
   const P = G.P, see = isVis(m.x, m.y);
   // damage over time (classic numbers); combat.damageMon logs nothing when silent, so say the line here

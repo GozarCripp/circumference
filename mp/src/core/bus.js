@@ -18,7 +18,6 @@ let sink = null;       // MULTIPLAYER: while set, emits are captured here instea
 /** Subscribe a SIMULATION listener (game/ and world/ modules): it is skipped while this device is a mirror. */
 export function onSim(ev, fn) { return on(ev, p => { if (!mirror) fn(p); }); }
 export function setMirror(v) { mirror = !!v; }
-export const isMirror = () => mirror;
 
 /** Redirect every emit to fn(ev, payload) until capture(null). Returns the previous sink (so captures can nest). */
 export function capture(fn) { const prev = sink; sink = fn || null; return prev; }

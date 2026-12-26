@@ -46,9 +46,6 @@ const safe = (tag, fn, fallback) => { try { return fn(); } catch (e) { console.e
 const known = id => !!(G.P && G.P.spells && G.P.spells.includes(id));
 const clampMp = () => { const P = G.P; P.mp = Math.max(0, Math.min(P.mpMax || 0, Math.round(P.mp) || 0)); };
 
-/** Nothing global is registered: MP growth lives in combat.gainXP, buffs tick via tickSpells. Idempotent. */
-export function initSpells() { }
-
 /** Random spell id for a scroll drop, weighted by SPELLS[id].weight. */
 export function randomSpell() {
   const total = SPELL_IDS.reduce((a, id) => a + SPELLS[id].weight, 0);
@@ -56,9 +53,6 @@ export function randomSpell() {
   for (const id of SPELL_IDS) { r -= SPELLS[id].weight; if (r < 0) return id; }
   return SPELL_IDS[0];
 }
-
-/** Spells the hero knows, as SPELLS entries (for the hotbar and journal). */
-export function spellList() { return (G.P.spells || []).map(id => SPELLS[id]).filter(Boolean); }
 
 /** Read a scroll. 'learned' | 'known' (refills MP) | 'full' (4 gems: the scroll stays put). */
 export function learnSpell(id) {
@@ -146,8 +140,6 @@ function castGate() {
     }
   to = to || h;
   P.x = to.x; P.y = to.y;
-  for (let i = G.mons.length - 1; i >= 0; i--) if (Math.hypot(G.mons[i].x - P.x, G.mons[i].y - P.y) > 18) G.mons.splice(i, 1);
-  if (G.npcs) for (let i = G.npcs.length - 1; i >= 0; i--) if (Math.hypot(G.npcs[i].x - P.x, G.npcs[i].y - P.y) > 18) G.npcs.splice(i, 1);
   world.calcVis();
   emit('moved', { from, to: { x: P.x, y: P.y } });
   return { x: P.x, y: P.y };

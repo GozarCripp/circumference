@@ -15,6 +15,7 @@ import { FOLK, FOLK_BY, FOLK_TUNE as T, FOLK_LINES } from '../data/folk.js';
 import { gainXP, theName } from './combat.js';
 import * as potions from './potions.js';
 import * as dungeon from '../world/dungeon.js';
+import { heroesOn, living, seatOf, sync, withPlayer } from './players.js';
 
 const CHUNK = 16;
 const SALT = 7717;
@@ -157,17 +158,19 @@ function bark(n) {
 }
 
 function onTurn() {
-  if (G.dg || !Array.isArray(G.npcs) || !G.P) return;
-  const P = G.P;
-  for (let i = G.npcs.length - 1; i >= 0; i--) {
-    const n = G.npcs[i];
-    if (!n || !n.amb) continue;
-    if (Math.abs(n.x - P.x) >= T.forget || Math.abs(n.y - P.y) >= T.forget) { G.npcs.splice(i, 1); continue; }
-    if (Math.abs(n.x - P.x) > T.wanderR || Math.abs(n.y - P.y) > T.wanderR) continue;
-    safe('wander', () => wander(n));
-  }
-  let barked = false;
-  for (const n of G.npcs) if (n && n.amb && !barked) barked = safe('bark', () => bark(n), false);
+  sync();
+  const out = living().filter(h => !seatOf(h).dg);
+  if (!out.length) return;
+  withPlayer(out[0], () => {
+    for (let i = G.npcs.length - 1; i >= 0; i--) {
+      const n = G.npcs[i];
+      if (!n || !n.amb) continue;
+      const [near] = heroesOn('ow', n.x, n.y, T.forget - 1);
+      if (!near) G.npcs.splice(i, 1);
+      else if (cheb(n.x, n.y, near.x, near.y) <= T.wanderR) withPlayer(near, () => safe('wander', () => wander(n)));
+    }
+  });
+  for (const h of out) withPlayer(h, () => G.npcs.some(n => n && n.amb && safe('bark', () => bark(n), false)));
 }
 
 let wired = false;
@@ -206,25 +209,8 @@ function healBy(n) {
   return got;
 }
 
-// potions (builder C), defensively
-const hasGive = () => typeof potions.givePotion === 'function';
-function potLabel(pot) {
-  try { if (typeof potions.potName === 'function') { const s = potions.potName(pot); if (s) return String(s); } } catch (e) { warnOnce('potName', e); }
-  try { const c = G.run && G.run.pot && G.run.pot.colors && G.run.pot.colors[pot]; if (c && c.name) return c.name + ' potion'; } catch (e) { /* fall through */ }
-  return 'Unlabelled potion';
-}
-const colorName = pot => potLabel(pot).replace(/ potion$/i, '');
-function known(pot) {
-  try { if (typeof potions.isKnown === 'function') return !!potions.isKnown(pot); } catch (e) { warnOnce('isKnown', e); }
-  const k = G.run && G.run.pot && G.run.pot.known;
-  return Array.isArray(k) && k.includes(pot);
-}
-function give(pot, n = 1) {
-  if (!hasGive()) return false;
-  try { potions.givePotion(pot, n); return true; } catch (e) { warnOnce('givePotion', e); return false; }
-}
+const colorName = pot => potions.potName(pot).replace(/ potion$/i, '');
 function identify(pot) {
-  try { if (typeof potions.identify === 'function') { potions.identify(pot, 'appraise'); return true; } } catch (e) { warnOnce('identify', e); }
   const R0 = G.run && G.run.pot;
   if (!R0 || !Array.isArray(R0.known)) return false;
   if (!R0.known.includes(pot)) { R0.known.push(pot); emit('potion', { pot, by: 'appraise', first: true }); }
@@ -233,7 +219,7 @@ function identify(pot) {
 const heldUnknown = () => {
   const pots = G.P && G.P.pots;
   if (!pots || typeof pots !== 'object') return [];
-  return Object.keys(pots).filter(k => (pots[k] | 0) > 0 && !known(k));
+  return Object.keys(pots).filter(k => (pots[k] | 0) > 0 && !potions.isKnown(k));
 };
 
 // prices scale gently with level
@@ -253,11 +239,10 @@ const K = {};
 K.merchant = {
   menu(npc, d, text) {
     const acts = [];
-    if (!hasGive()) return view(npc, (text ? text + ' ' : '') + d.noStock, [act('appraise', `Appraise a bottle (${PRICE.appraise()} gold)`), bye()]);
     const stock = Array.isArray(npc.stock) ? npc.stock : (npc.stock = []);
     const counts = {};
     for (const k of stock) counts[k] = (counts[k] | 0) + 1;
-    for (const k of Object.keys(counts)) acts.push(act('buy:' + k, `Buy ${potLabel(k)} (${PRICE.potion()} gold) ×${counts[k]}`));
+    for (const k of Object.keys(counts)) acts.push(act('buy:' + k, `Buy ${potions.potName(k)} (${PRICE.potion()} gold) ×${counts[k]}`));
     acts.push(act('appraise', `Appraise a bottle (${PRICE.appraise()} gold)`));
     acts.push(bye());
     return view(npc, text || (stock.length ? d.browse : d.soldout), acts);
@@ -267,9 +252,9 @@ K.merchant = {
       const pot = id.slice(4), stock = npc.stock || [], i = stock.indexOf(pot), cost = PRICE.potion();
       if (i < 0) return this.menu(npc, d, d.soldout);
       if (!goldOk(cost)) return this.menu(npc, d, fill(d.poor, { k: cost - (G.P.gold | 0) }));
-      if (!give(pot, 1)) return this.menu(npc, d, d.noStock);
+      if (!potions.givePotion(pot, 1)) return this.menu(npc, d, d.noStock);
       spend(cost); stock.splice(i, 1);
-      say(`You buy ${/^[aeiou]/i.test(potLabel(pot)) ? 'an' : 'a'} ${potLabel(pot)} from ${npc.name} for ${cost} gold.`, 'loot');
+      say(`You buy ${/^[aeiou]/i.test(potions.potName(pot)) ? 'an' : 'a'} ${potions.potName(pot)} from ${npc.name} for ${cost} gold.`, 'loot');
       return this.menu(npc, d, spick(npc, d.bought, G.turn + stock.length) + (stock.length ? '' : ' ' + d.soldout));
     }
     if (id === 'appraise') {
@@ -285,7 +270,7 @@ K.merchant = {
       const color = colorName(pot);
       if (!identify(pot)) return this.menu(npc, d, d.noStock);
       spend(cost);
-      say(`${npc.name} identifies the ${color} potion. It is ${/^[aeiou]/i.test(potLabel(pot)) ? 'an' : 'a'} ${potLabel(pot)}.`, 'good');
+      say(`${npc.name} identifies the ${color} potion. It is ${/^[aeiou]/i.test(potions.potName(pot)) ? 'an' : 'a'} ${potions.potName(pot)}.`, 'good');
       return this.menu(npc, d, fill(d.appraised, { color, kind: (d.kinds && d.kinds[pot]) || pot }));
     }
     return this.menu(npc, d);
@@ -366,13 +351,12 @@ K.mlm = {
     if (id === 'upline') return this.menu(npc, d, d.upline);
     if (id === 'kit') {
       const cost = PRICE.kit(npc);
-      if (!hasGive()) return this.menu(npc, d, d.noStock);
       if (!goldOk(cost)) return this.menu(npc, d, fill(d.poor, { k: cost - (G.P.gold | 0) }));
       const pot = rollPot();
-      if (!give(pot, 1)) return this.menu(npc, d, d.noStock);
+      if (!potions.givePotion(pot, 1)) return this.menu(npc, d, d.noStock);
       spend(cost);
       const f = flags(npc); f.kits = (f.kits | 0) + 1;
-      say(`You buy a starter kit for ${cost} gold. It contains one ${potLabel(pot)} and a sense of obligation.`, 'loot');
+      say(`You buy a starter kit for ${cost} gold. It contains one ${potions.potName(pot)} and a sense of obligation.`, 'loot');
       return this.menu(npc, d, d.kit);
     }
     return this.menu(npc, d);
@@ -522,9 +506,9 @@ K.courier = {
       const f = flags(npc);
       if (f.done) return this.menu(npc, d, d.delivered);
       f.done = 1;
-      if (hasGive() && R(2) === 0) {
+      if (R(2) === 0) {
         const pot = rollPot();
-        if (give(pot, 1)) { say(`The parcel holds ${/^[aeiou]/i.test(potLabel(pot)) ? 'an' : 'a'} ${potLabel(pot)}.`, 'loot'); return this.menu(npc, d, d.parcelPot); }
+        if (potions.givePotion(pot, 1)) { say(`The parcel holds ${/^[aeiou]/i.test(potions.potName(pot)) ? 'an' : 'a'} ${potions.potName(pot)}.`, 'loot'); return this.menu(npc, d, d.parcelPot); }
       }
       const n = 8 + R(12) + 2 * lvl();
       earn(n);
@@ -587,6 +571,3 @@ export function choose(npc, actionId) {
     return h.do(npc, d, String(actionId));
   }, null);
 }
-
-/** For tests / tools: the kinds this module knows how to talk for. */
-export const FOLK_KINDS = FOLK.map(f => f.kind).filter(k => K[k]);

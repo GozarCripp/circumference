@@ -21,10 +21,9 @@ const LOG_KEEP = 30;
 const IMMEDIATE = ['floor', 'zone', 'levelup', 'equip', 'quest', 'chest', 'claim'];   // events that save at once
 
 // Floor-map packing: one character per tile.
-const TILE_TO_CH = { pwall: '#', pfloor: '.', up: '<', down: '>', chest: 'C', void: ' ' };
 const CH_TO_TILE = { '#': 'pwall', '.': 'pfloor', '<': 'up', '>': 'down', 'C': 'chest', ' ': 'void' };
 
-let sinceTurns = 0, lastAt = 0, wired = false;
+let sinceTurns = 0, lastAt = 0, wired = false, failed = false;
 
 // ---- small helpers --------------------------------------------------------------------------------------------
 const storageOk = () => { try { return typeof localStorage !== 'undefined' && !!localStorage; } catch (e) { return false; } };
@@ -41,13 +40,6 @@ const need = (cond, what) => { if (!cond) throw new Error('save: ' + what); };
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const isArr = Array.isArray;
 
-function packMap(map) {
-  return map.map(row => {
-    let s = '';
-    for (let x = 0; x < row.length; x++) s += TILE_TO_CH[row[x]] || ' ';
-    return s;
-  });
-}
 function unpackMap(rows, s) {
   need(isArr(rows) && rows.length === s, 'floor rows');
   return rows.map(r => {
@@ -129,7 +121,7 @@ export function initSave() {
   });
   for (const ev of IMMEDIATE) on(ev, () => { saveGame(); });
   on('newgame', () => { saveGame(); });
-  on('death', () => { wipeSave(); });
+  on('death', () => { if (!G.room) wipeSave(); });                 // in a room the slot holds a separate solo life
   try {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveGame(); });
     if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { saveGame(); });
@@ -146,14 +138,17 @@ export function saveGame() {
     try { json = JSON.stringify(snapshot(false)); localStorage.setItem(SAVE_KEY, json); }
     catch (e) {
       try { json = JSON.stringify(snapshot(true)); localStorage.setItem(SAVE_KEY, json); }
-      catch (e2) { return false; }
+      catch (e2) {
+        if (!failed) { failed = true; say('This life could not be saved: the browser has no room left for it.', 'bad'); }
+        return false;
+      }
     }
-    sinceTurns = 0; lastAt = Date.now();
+    failed = false; sinceTurns = 0; lastAt = Date.now();
     return true;
   } catch (e) { return false; }
 }
 
-/** Restore a saved life into G. Returns false if there is none, or it is corrupt (this game's own slot is then wiped;
+/** Restore a saved life into G. Returns false if there is none, or it is corrupt (this game's own slot is then moved to '<slot>.bad';
  *  the old shared slot is left as it is). Never throws. */
 export function loadGame() {
   let raw = null, old = false;
@@ -168,7 +163,7 @@ export function loadGame() {
     if (old) saveGame();
     return true;
   } catch (e) {
-    if (!old) wipeSave();
+    if (!old) { wipeSave(); try { localStorage.setItem(SAVE_KEY + '.bad', raw); } catch (_) { /* no room for a copy */ } }
     return false;
   }
 }

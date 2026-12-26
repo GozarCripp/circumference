@@ -522,7 +522,6 @@ function beastFeat(n, r) {
 }
 function beast(c, K) {
   const f = beastFeat(K.name, K.r), bk = f.bulk, col = K.col, dk = sh(col, -1), dk2 = sh(col, -2), lt = sh(col, 1);
-  const furShade = f.spots || f.shag ? 1 : 0;
   // far legs
   c.R(-5.5, -7, 2.6, 7, dk2); c.R(1.6, -7, 2.6, 7, dk2); c.R(-6, -1.2, 3.4, 1.2, dk2); c.R(1.4, -1.2, 3.6, 1.2, dk2);
   // tail
@@ -1241,9 +1240,6 @@ export function makeNPC(id) {
   }
   return makeSprite(res.cv, B.ax, B.ay);
 }
-
-/** Ambient-folk sprite ids (World Life points folk at these via npc.look). */
-export const FOLK_LOOKS = ['folk-merchant', 'folk-gossip', 'folk-pilgrim', 'folk-tourist', 'folk-mlm', 'folk-surveyor', 'folk-hermit', 'folk-flat', 'folk-influencer', 'folk-ghost', 'folk-busker', 'folk-coach', 'folk-courier', 'folk-assessor'];
 
 function npcProp(c, a, key, K) {
   const H = a.head, T = a.torso, hand = a.hand;

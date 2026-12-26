@@ -19,7 +19,6 @@ const mod = (a, n) => ((a % n) + n) % n;
 let quality = 1, slow = 0, lastDraw = 0;
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) quality = 0; } catch (e) { /* no DOM */ }
 export const getQuality = () => quality;
-export const setQuality = q => { quality = q; slow = NaN; };          // tests: also switches the governor off
 /** Is it time for another idle frame? */
 export const ambienceDue = now => quality > 0 && now - lastDraw >= FRAME_MS;
 /** Feed the last frame's cost: a sustained overrun halves the wildlife and weather, then switches them off. */
@@ -303,4 +302,3 @@ export function emissives(add, night, now) {
     if (h !== P && h.seat && !h.seat.over && (h.seat.dg ? h.seat.dg.k + '#' + h.seat.fi : 'ow') === wasIn && isVis(h.x, h.y)) add(h.x + .5, h.y + .5, 3, .85 * night, RGB.hero, 8);
   for (const c of zoo) if (c.sp.glow && isVis(Math.round(c.x), Math.round(c.y))) add(c.x + .5, c.y + .5, 1.5, .5 * twinkle(c, now) * (.3 + .7 * night), c.sp.glow, c.z);
 }
-export const critterCount = () => zoo.length;

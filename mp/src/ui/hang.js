@@ -74,5 +74,3 @@ export function hideHang() {
   node.style.display = 'none';
   cancelAnimationFrame(raf);
 }
-
-export const hangVisible = () => !!node && node.style.display === 'flex';

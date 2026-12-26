@@ -4,7 +4,6 @@
 export const VERSION = '0.3.0-foreverquest';
 
 // ---- v0.3 content scale (see docs/ARCHITECTURE-v0.3.md) ----------------------------------------
-export const DUNGEON_TYPES_PER_BIOME = 15;   // named dungeon types per biome (75 total; the pyramid is one of the desert's)
 export const NPCS_PER_RUN = 12;              // quest-givers drawn from the NPC pool each life (Brenda + Phil always included)
 export const POTION_KINDS = ['heal', 'tele', 'nuke', 'poison'];
 export const NUKE_R = 10;                    // nuke: Chebyshev radius 10 around the drinker = 21x21 blast

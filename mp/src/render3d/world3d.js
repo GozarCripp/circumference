@@ -6,7 +6,6 @@ import { G } from '../core/state.js';
 import { WS } from '../core/config.js';
 import { TERRAIN, BIOME_GROUND } from '../data/terrain.js';
 import { terr, isSeen, heightAt, elevAt, groundKey, biome, fbm } from '../world/world.js';
-import * as assets from '../art/assets.js';
 import { patch, crisp, hashc } from './mats.js';
 import { landMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm, shine } from './land.js';
 import { ROCKY, rockGeometry } from './rocks3d.js';
@@ -179,7 +178,8 @@ export const invalidate = (now) => { built = ''; if (now === true) work = null; 
 /** Rebuild when needed: a few rows a frame while the old land stays up (all at once for the first look at a place). */
 export function updateWorld(px, py, artVer) {
   if (G.dg) updateDungeon(performance.now());
-  const P = G.P, sig = [G.dg ? G.dg.k + G.dg.i + '|' + (G.turn >> 2) : 'ow', artVer, P.camp ? P.camp.x + ',' + P.camp.y : ''].join('|');
+  let seen = 0; if (G.dg) for (const s of G.seen) seen += s;                     // a change to a tile arrives as 'terrain'
+  const P = G.P, sig = [G.dg ? G.dg.k + G.dg.i + '|' + seen : 'ow', artVer, P.camp ? P.camp.x + ',' + P.camp.y : ''].join('|');
   if (sig === built && Math.max(Math.abs(px - cx), Math.abs(py - cy)) < (G.dg ? 1 : REBUILD) && !work) { grow(px, py); return; }
   if (!work) {
     const place = sig.split('|')[0], jump = place !== placeWas || Math.max(Math.abs(px - cx), Math.abs(py - cy)) > REBUILD * 3;

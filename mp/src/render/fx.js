@@ -599,9 +599,6 @@ export function fxActive() {
   return list.length > 0 || flashRecs.length > 0 || shk.dur > 0 || screenFlash.a > 0 || lvlText.t >= 0 || deathFx.t >= 0 || nukeFx.t >= 0 || burning;
 }
 
-/** Live entry count (debug / cap test). */
-export function fxCount() { return list.length; }
-
 /** Current screen-shake offset in device px. */
 export function shake() {
   if (!(shk.dur > 0)) return { x: 0, y: 0 };

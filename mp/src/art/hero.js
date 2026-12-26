@@ -19,9 +19,6 @@ import { canvas, makeSprite, outline, rect, px, shade, toRGB, toHex, grid } from
 import { BOX } from '../../assets/manifest.js';
 import { slug } from '../core/util.js';
 
-/** Draw order of hero layers, back to front. assets.heroSprite() composites them. */
-export const HERO_LAYERS = ['base', 'legs', 'body', 'arms', 'head', 'wep'];
-
 // ---- data mirrored from game/loot.js (kept in sync by hand so art never imports gameplay) ---------------------------
 /** Armour materials in loot.js order: [name, colour]. Obsidian/Diamond/Space-Age get richer art colours below. */
 const MATS = [['Leather', '#a86'], ['Iron', '#bbb'], ['Bone', '#eed'], ['Dog', '#c96'], ['Bureaucrat', '#99a'],
@@ -612,7 +609,3 @@ export function makeItem(name) {
   outline(c);
   return makeSprite(c, B.ax, B.ay);
 }
-
-/** Every layer / icon name this module can make (handy for galleries and tests). */
-export const HERO_LAYER_NAMES = ['base', 'swim'].concat(MAT_SLUGS.flatMap(m => SLOT_IDS.map(s => s + '-' + m)), WEP_SLUGS.map(w => 'wep-' + w));
-export const ITEM_NAMES = WEP_SLUGS.map(w => 'wep-' + w).concat(MAT_SLUGS.flatMap(m => SLOT_IDS.map(s => 'arm-' + m + '-' + s)), ['potion', 'gold', 'scroll'], Object.keys(POTION_TINT).map(k => 'potion-' + k));

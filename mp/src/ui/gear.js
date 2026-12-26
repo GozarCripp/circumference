@@ -4,11 +4,10 @@
 import { G } from '../core/state.js';
 import { on } from '../core/bus.js';
 import { BAG } from '../core/config.js';
-import { SLOTS, MATERIALS, defense, pieces, gearDesc, equip, dropGear } from '../game/loot.js';
+import { SLOTS, MATERIALS, defense, pieces, gearDesc } from '../game/loot.js';
 import * as assets from '../art/assets.js';
 import { el, css, tap, showPanel, hidePanel } from './dom.js';
-import { belt, drink } from '../game/potions.js';
-import { endTurn } from '../game/turn.js';
+import { belt } from '../game/potions.js';
 import * as verbs from '../game/verbs.js';
 
 let inited = false;

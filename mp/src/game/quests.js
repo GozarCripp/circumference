@@ -74,7 +74,6 @@ const qs = () => {
 };
 const defOf = id => NPCS[id] || null;
 const missionDef = id => MISSION_BY_ID[id] || null;
-const questDef = missionDef;
 const entryOf = npcId => qs().active.find(e => e.npc === npcId) || null;
 const safe = (tag, fn, fallback) => { try { return fn(); } catch (e) { console.error('[quests.' + tag + ']', e); return fallback; } };
 const shortName = id => { const d = NPC_BY_ID[id]; return d ? d.short || d.name.split(/[,(]/)[0].trim() : 'somebody'; };
