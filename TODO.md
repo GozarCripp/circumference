@@ -11,7 +11,7 @@ Short running memory, so no session has to re-read everything. Keep it under a p
 ## The "battle world" update (owner's request, 2026-12-25 evening)
 How: Fable plans, Opus 5.6 agents build.
 
-- [ ] Plan (Fable): balance numbers, work packages. Will be saved as `docs/plans/battle-world.md`
+- [x] Plan (Fable): `docs/plans/battle-world.md`. Phase 1 = W world, B balance, S scythe and lights. Phase 2 = H hell, C climbing, D dungeons. Phase 3 = integrate, test, publish
 - [x] Enemies in 3D: a second picture at right angles through each one, so they show from every side
 - [x] Random mob spawns +30%
 - [ ] Balance: ordinary play is far too easy, then a dungeon boss kills in two hits (seen: 183 damage dealt with 80 HP at level 12). Souls-like rhythm: clear wind-up, roll or step away, opening to punish. Targets: mobs punish 3 to 5 mistakes, bosses need at least 4 hits to kill, with 1 second wind-ups
@@ -22,6 +22,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [ ] Walls between biomes taller and wider; climbing shortcuts treacherous; mountain-crest enemies and birds
 - [ ] Planet grows in proportion to the added biome (many more biomes later); check old saves
 - [ ] Dungeons: build them up physically, more lighting (answers below)
+- [ ] Tell the owner: old saves keep the hero but lose their map (the planet changes size)
 - [ ] Test all of it, then before/after pictures for the owner
 - [ ] Publish to `main`
 - [ ] After publishing: an adversarial agent writes a list of follow-ups, plus a ponytail ultra audit of the whole game (report only)
