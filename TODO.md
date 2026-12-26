@@ -41,7 +41,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N11. Auto-target: the game faces the closest or most dangerous enemy, bosses as you walk in; the player attacks and rolls. Smoother tracking (live)
 - [x] N12. Real fire: coal traps that smoulder, flare and die down, embers and smoke; the same fire on torches, braziers and campfires (live)
 - [x] N13. Animation audit: `docs/audits/2026-12-26-animation.md`, 61 findings
-- [ ] N15. Swarm on the audit's list (owner: "swarm it"), four agents: hero body, monsters and shots, world, interface. Left for later: 4 (staff look), 10, 18 weather, 19 fishing, 27, 48, 49, 50, 51, 57
+- [ ] N15. Swarm on the audit's list (owner: "swarm it"), four agents: hero body, monsters and shots, world, interface. All 61 (owner). Also running: 18 weather, 51 spells in 3D. Second wave, after these merge: weapon families, whip, staff and spell gestures (4, 48, 49, 50), co-op friends (57), people and plants (10, 27), fishing (19)
 - [x] N14. Touch buttons, from the owner's red marks: Roll as big as Hit and further left, Use bigger in the gap between them, no Lock button (live)
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
