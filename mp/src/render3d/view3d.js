@@ -29,7 +29,7 @@ import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
-export { touchStick, padsAt, padsDim } from './hud3.js';
+export { touchStick, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
 import { climbMove, climbAt } from './climb3d.js';
 import * as control from './control.js';

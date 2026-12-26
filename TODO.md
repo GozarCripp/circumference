@@ -36,6 +36,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N6. Touch buttons covered the Gear panel: hidden while a panel is open
 - [x] N7. Ordinary monsters hit about a quarter softer
 - [x] N8. Coloured-pencil sky for 3D: hatched dawn, day, dusk and night over paper, clouds drifting on their own, same day/night timing. Mock-up: `docs/plans/pencil-sky.html`, code: `render3d/sky3d.js`
+- [x] N9. Touch: Hit and Roll bigger, all buttons static, only the movement stick floats (on the branch; publishing waits for the owner's OK)
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
 - [x] All 18 ponytail audit findings (`docs/audits/2026-12-26-ponytail.md`)
