@@ -18,8 +18,8 @@ import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 import { initParts, lay, start, partsDone, clearParts, changedAt, updateParts } from './parts3d.js';
 import { ease } from './monmotion.js';
 
-const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 17;
-const CAP = 8192, PROP_CAP = 2048, GRASS_CAP = 5200;
+const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 20;
+const CAP = 8192, PROP_CAP = 2048, GRASS_CAP = 6600;
 const ZG = 0.11, ZS = 0.24, WALL_H = 1.9;           // world units per height unit: ground, solid columns; wall height
 export const PX = 26;                                // art pixels per world unit
 /** How far the land reaches: shorter on low graphics. */
@@ -100,8 +100,13 @@ export function texOf(spr) { let t = texes.get(spr); if (!t) texes.set(spr, t = 
 
 function propFor(key, kind) {
   const id = key + kind; let m = props.get(id);
-  if (!m) { const mesh = propMesh(key, kind, PROP_CAP); mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(mesh); props.set(id, m = batch(mesh, PROP_CAP)); }
+  if (!m) props.set(id, m = plants(propMesh(key, kind, PROP_CAP)));
   return m;
+}
+/** A batch whose copies can come and go softly: each carries a mark, 1 coming, -1 going, 0 neither (mats.js, fade). */
+function plants(mesh) {
+  mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.geometry.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(PROP_CAP), 1)); scene.add(mesh);
+  return Object.assign(batch(mesh, PROP_CAP), { marks: new Float32Array(PROP_CAP), keep: 0, some: false, had: false });
 }
 
 // ---- grass and flowers: small cards scattered on living ground near the hero ---------------------------------------
@@ -124,10 +129,12 @@ function initGrass() {
 const batch = (mesh, cap) => ({ mesh, cap, n: 0, shown: 0, more: 0, mat: new Float32Array(cap * 16), col: new Float32Array(cap * 3), next: new Int32Array(cap * 2), tiles: new Int32Array(cap * 2) });
 function flush(m) {
   const { mesh } = m, put = (attr, src, k) => { attr.array.set(src.subarray(0, m.n * k)); attr.clearUpdateRanges(); attr.addUpdateRange(0, m.n * k); attr.needsUpdate = true; };
+  if (m.marks && (m.some || m.had)) mark(m, m.n, Math.max(m.n, m.shown));
   mesh.count = m.shown = m.n; m.more = 0; mesh.visible = m.n > 0; mesh.boundingSphere = null;
   [m.tiles, m.next] = [m.next, m.tiles];
   if (m.n) { put(mesh.instanceMatrix, m.mat, 16); put(mesh.instanceColor, m.col, 3); }
 }
+function mark(m, n, high) { const a = m.mesh.geometry.attributes.aFade; a.array.set(m.marks.subarray(0, n)); a.array.fill(0, n); a.clearUpdateRanges(); a.addUpdateRange(0, high); a.needsUpdate = true; m.had = n > 0 && m.some; }
 
 // ---- things that move (parts3d.js): copies added after the built ones, written anew each frame -----------------------------
 const live = new Set();
@@ -190,7 +197,7 @@ function lift(now) {
 const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3(), Q = new THREE.Quaternion(), QY = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), SC = new THREE.Vector3(), COL = new THREE.Color();
 function add(m, x, y, col) {
   M4.toArray(m.mat, m.n * 16); col.toArray(m.col, m.n * 3);
-  m.next[2 * m.n] = x; m.next[2 * m.n + 1] = y;
+  m.next[2 * m.n] = x; m.next[2 * m.n + 1] = y; if (m.marks) { m.marks[m.n] = coming; if (coming) m.some = true; }
   m.n++;
 }
 /** A box of any size centred at (cx, cy) on the map, from z0 up by h; picks as tile (x, y). col tints it (beams). */
@@ -250,18 +257,18 @@ function solidTop(d, x, y) {
 
 /** What a tile's ground is made of. */
 const under = (d, x, y) => (d.hot ? 'lava' : ROCKY(d.key) ? BIOME_GROUND[biome(x, y)] : d.kind === 'solid' ? (G.dg ? groundKey(x, y) : 'dirt') : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.key === 'vent' ? groundKey(x, y) : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
-let work = null, built = '', cx = 0, cy = 0, grassAt = '';
+let work = null, built = '', cx = 0, cy = 0, grassAt = '', grassX = 0, grassY = 0;
 const SPAN = 2 * DRAW_R + 3, tall = new Uint8Array(SPAN * SPAN);
 let lamps = [], fires = [], shown = [];                            // lights and flames found while building; they change over with the meshes
 const emit = (...a) => lamps.push(a), burn = (...a) => fires.push(a);
 export const invalidate = (now) => { built = ''; if (now === true) { work = null; clearParts(); } };
 
 /** Rebuild when needed: a few rows a frame while the old land stays up (all at once for the first look at a place). */
-export function updateWorld(px, py, artVer, now) { land(px, py, artVer); lift(now); moveParts(now); }
+export function updateWorld(px, py, artVer, now) { land(px, py, artVer); grow(px, py); lift(now); settle(now); moveParts(now); }
 function land(px, py, artVer) {
   let seen = 0; if (G.dg) for (const s of G.seen) seen += s;                     // a change to a tile arrives as 'terrain'
   const P = G.P, sig = [G.dg ? G.dg.k + G.dg.i + '|' + seen : 'ow', artVer, P.camp ? P.camp.x + ',' + P.camp.y : ''].join('|');
-  if (sig === built && Math.max(Math.abs(px - cx), Math.abs(py - cy)) < (G.dg ? 1 : REBUILD) && !work) { grow(px, py); return; }
+  if (sig === built && Math.max(Math.abs(px - cx), Math.abs(py - cy)) < (G.dg ? 1 : REBUILD) && !work) return;
   if (!work) {
     const place = sig.split('|')[0], jump = place !== placeWas || Math.max(Math.abs(px - cx), Math.abs(py - cy)) > REBUILD * 3;
     built = sig; cx = px; cy = py; placeWas = place; if (jump) clearParts(); work = build(jump);
@@ -273,11 +280,21 @@ function land(px, py, artVer) {
 }
 const BUDGET = 1.5;                                  // ms of rebuilding per frame
 let placeWas = '';
+// ---- plants and trees come into range, and change to their finer shape, by dissolving: the new land is drawn over the last one for a moment
+const FADE = 800;                                     // ms
+let coming = 0, upX = 0, upY = 0, oldX = 0, oldY = 0, inT = 0;       // the mark being placed; the centre of the land on screen, and of the one it replaced; when it did
+function settle(now) {
+  if (!inT) return;
+  const k = U.uIn.value = Math.min(1, Math.max(0, (now - inT) / FADE)); if (k < 1) return;
+  inT = 0; oldX = upX; oldY = upY;
+  for (const m of props.values()) if (m.had) { const high = m.shown; m.shown = m.keep; m.mesh.count = m.shown + m.more; m.mesh.visible = m.mesh.count > 0; mark(m, 0, high); }
+}
 function* build(jump) {
   const P = G.P;
   const R = G.dg ? 20 : VIEW_FAR, sideR = R + 1;
   for (const m of meshes.values()) m.n = 0;
-  for (const m of props.values()) m.n = 0;
+  for (const m of props.values()) { m.n = 0; m.some = false; }
+  const same = cx === upX && cy === upY, ox = jump || G.dg ? cx : same ? oldX : upX, oy = jump || G.dg ? cy : same ? oldY : upY, going = [], fine = (density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR) ** 2;
   tall.fill(0); lamps = []; fires = []; shown = [];
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : under(d, cx + x, cy + y)); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
@@ -305,11 +322,18 @@ function* build(jump) {
     if (d.key === 'portal' && G.dg) continue;
     if (d.key === 'portal') { beam(x, y, top, d.color, 3); continue; }
     if (d.key === 'up' || d.key === 'down' || d.key === 'torch') continue;
-    if (d.kind === 'prop' && dd <= (d.tall ? PROP_FAR * PROP_FAR : LOW_FAR * LOW_FAR)) (/^[db]?tree$/.test(d.key) ? tree : prop)(d.key, x, y, top, dd);
+    if (d.kind !== 'prop') continue;
+    const far = (d.tall ? PROP_FAR : LOW_FAR) ** 2, was = (x - ox) ** 2 + (y - oy) ** 2, wood = /^[db]?tree$/.test(d.key), put = wood ? tree : prop, plain = wood && dd > fine, plainWas = wood && was > fine;
+    if (dd <= far) { coming = was <= far && plain === plainWas ? 0 : 1; put(d.key, x, y, top, plain); coming = 0; }
+    if (was <= far && density >= .5 && (dd > far || plain !== plainWas)) going.push([put, d.key, x, y, top, plainWas]);
   } }
   yield;
   if (!G.dg && P.camp) { const { x, y } = P.camp, z = standY(x, y); prop('campfire', x, y, z); burn(x, y, z + .06, 'campfire'); emit(x, y, z + 1, 'torch'); }
+  for (const m of props.values()) m.keep = m.n;
+  coming = -1; for (const [put, ...a] of going) put(...a); coming = 0;                // last in their batches, so they can be let go of without a rebuild
   for (const m of [...meshes.values(), ...props.values()]) flush(m);
+  if (jump || G.dg) { inT = 0; U.uIn.value = 1; oldX = cx; oldY = cy; } else if (!same) { inT = clock; U.uIn.value = 0; oldX = ox; oldY = oy; }
+  upX = cx; upY = cy;
   splatDone(); partsDone(); reveal(shown, jump);
   clearEmitters(); for (const l of lamps) light(...l); setFires(fires);
 }
@@ -358,11 +382,11 @@ function prop(key, x, y, z) {
 const robbed = new WeakSet();                        // a guest in co-op is told of the chest, but not that the floor is looted
 on('chest', () => { if (G.dg) robbed.add(G.dg.floors[G.dg.i]); });
 
-function tree(key, x, y, z, dd) {
-  const dead = key !== 'tree', near = density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR, far = dd > near * near, r = hashc(x, y, 33);
+function tree(key, x, y, z, far) {
+  const dead = key !== 'tree', r = hashc(x, y, 33);
   const kind = dead ? Math.floor(r * DEAD_KINDS) : r > .95 ? TREE_KINDS - 1 : Math.floor(r / .95 * (TREE_KINDS - 1)), id = (dead ? 'dtree' : key) + kind + far;
   let m = props.get(id);
-  if (!m) { const mesh = treeMesh(kind, dead, far, PROP_CAP); mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(mesh); props.set(id, m = batch(mesh, PROP_CAP)); }
+  if (!m) props.set(id, m = plants(treeMesh(kind, dead, far, PROP_CAP)));
   if (m.n >= m.cap) return;
   const s = .8 + .5 * hashc(y, x, 34);
   M4.compose(V3.set(x, z, y), QY.setFromAxisAngle(UP, hashc(x, y, 35) * 6.28), SC.set(s, s * (.9 + .25 * hashc(y, x, 36)), s));
@@ -374,9 +398,9 @@ let density = 1;
 export function setGrass(d) { density = d; grassAt = ''; }
 function grow(px, py) {
   if (!grass) initGrass();
-  const at = Math.round(px / 4) + ',' + Math.round(py / 4) + (G.dg ? 'd' : '');
-  if (at === grassAt) return;
-  grassAt = at; grass.n = 0;
+  const at = G.dg ? 'd' : 'o';                        // every 2 tiles, or the edge would reach the blades still full grown (mats.js, PUSH)
+  if (at === grassAt && Math.max(Math.abs(px - grassX), Math.abs(py - grassY)) < 2) return;
+  grassAt = at; grassX = px; grassY = py; grass.n = 0;
   if (density > 0) for (let j = -GRASS_R; j <= GRASS_R; j++) for (let i = -GRASS_R; i <= GRASS_R; i++) {
     if (i * i + j * j > GRASS_R * GRASS_R) continue;
     const x = px + i, y = py + j; if (G.dg && !isSeen(x, y)) continue;
