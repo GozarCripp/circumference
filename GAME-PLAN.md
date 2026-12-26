@@ -197,7 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
-- 2026-12-26 · `main` · **Published** the armour looks, roomier dungeons, boss portal, open ceiling and grander entrances (owner: "Publish to main"). Owner also decided the red cape stays as it is.
+- 2026-12-26 · `main` · **Published** as `f5a0d5a` the armour looks, roomier dungeons, boss portal, open ceiling and grander entrances (owner: "Publish to main"). Owner also decided the red cape stays as it is.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeons without a ceiling** (owner: "ceiling is invisible or higher so I can look down better"). Camera rises over the walls and near walls open up; a cut wall is dark inside on every graphics setting. The portal is a lit archway. Entrances outside are bigger, with two fire bowls.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Roomier dungeons** (owner: "too many maze hallways, need rooms with 2-3 squares of hall separating them"). One carver replaces four: 4-7 rooms of at least 7x7, straight halls 2-3 long and 2-3 wide. A dead boss opens a `portal` tile by the chest that leads outside. Guests now get tile changes on their floor (locks, traps, portal). Floors already visited in a save keep their old layout.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Armour looks like what it is** (owner: "Diamond helmet is green right now? No dogs on the dog armor?"). The 3D hero showed the quality colour; now each of the 9 materials has its own colour, surface and pieces (`data/gearlook.js`, `render3d/trims-hard.js`, `trims-odd.js`), shared with the icons. Quality is one small gem. Line-up of every set: `mp/lineup.html`. New test `test/gearlook.mjs`.
