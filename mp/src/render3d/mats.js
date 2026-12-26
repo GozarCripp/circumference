@@ -5,12 +5,12 @@ import { WS } from '../core/config.js';
 
 export const CURVE = Math.PI / WS;                     // ground at distance d sinks d²/2R below the hero's horizon
 export const U = {
-  uHero: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCurve: { value: CURVE }, uWind: { value: 1 }, uMist: { value: 0 },
+  uHero: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCurve: { value: CURVE }, uWind: { value: 1 }, uMist: { value: 0 }, uGust: { value: 0 }, uWet: { value: 0 },          // uGust, uWet: weather3d.js
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSee: { value: 0 }, uOver: { value: 0 },
   uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uPool: { value: 0 },                        // land.js: material layers, which tile has which
   uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Matrix4() }, uRefr: { value: 0 },   // post.js: the scene without its water
 };
-const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind; varying vec3 vW;\n';
+const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind, uGust; varying vec3 vW;\n';
 /** The sky and sun as seen in a mirror. */
 export const ENV = `uniform vec3 uSun, uSunCol, uSky, uZen;
 vec3 env(vec3 r){ return mix(uSky, uZen, smoothstep(0., .7, r.y)) + uSunCol * (pow(max(dot(r, uSun), 0.), 90.) * 3. + pow(max(dot(r, uSun), 0.), 9.) * .18); }
@@ -26,6 +26,7 @@ const SWAY = `
   { vec3 ip = instanceMatrix[3].xyz; float h = max(0., transformed.y);
     float gust = .6 + .4 * sin(uTime * .5 + ip.x * .13 + ip.z * .09);
     transformed.x += sin(uTime * 1.9 + ip.x * .7 + ip.z * .5) * SWAYK * h * h * gust * uWind;
+    if (uGust > 0.) transformed.xz += normalize(vec2(instanceMatrix[0][0], instanceMatrix[2][0])) * SWAYK * h * h * uGust * (.35 + .5 * gust + .16 * sin(uTime * 5.3 + ip.x * 2.1 + ip.z * 1.3));      // a gale lays everything over one way, however each plant was turned
 #ifdef PUSH
     vec2 away = ip.xz - uHero; float near = 1. - smoothstep(.15, .75, length(away));
     transformed.y *= 1. - .6 * near;                    // grass lies down under the hero's feet
@@ -73,7 +74,7 @@ const WATERF = `
 // land: layers blended by height, then weather
 const LANDV = 'varying vec3 vNw;\n';
 const MAPS = 'precision highp sampler2DArray; uniform sampler2DArray uTex; uniform highp sampler2D uMap;\n';
-const LANDF = MAPS + `uniform float LAYER, MOSSK, uFine; varying vec3 vNw;
+const LANDF = MAPS + `uniform float LAYER, MOSSK, uFine, uWet; varying vec3 vNw;
 float warmth(vec2 p){ float h = 0.; vec2 b = floor(p), f = p - b; for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), q = mix(1. - f, f, o); h += q.x * q.y * texelFetch(uMap, ivec2(mod(b + o, 128.)), 0).b; } return h; }     // how near the lava is
 vec3 bump(vec3 n, vec3 pos, float h){ vec3 a = dFdx(pos), b = dFdy(pos), r1 = cross(b, n), r2 = cross(n, a); float d = dot(a, r1); vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(d) * n - g); }
 `;
@@ -97,7 +98,7 @@ if (uFine < .5) {                                                               
       s[i] = texture(uTex, vec3(vW.xz * .5, l)); w[i] = m.g; vec2 q = mix(1. - f, f, o); k[i] = q.x * q.y; heat += k[i] * m.b; k[i] = k[i] > .001 ? k[i] + s[i].a * .38 : 0.; top = max(top, k[i]); }
     vec4 c = vec4(0.); float sum = 0.; for (int i = 0; i < 4; i++) { float q = max(0., k[i] - top + .16); c += s[i] * q; wet += w[i] * q; sum += q; }
     c /= sum; wet /= sum; lh = c.a; diffuseColor.rgb *= c.rgb * (.86 + .28 * grain);
-    wet *= smoothstep(.56, .7, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
+    wet = max(wet, uWet * .8) * smoothstep(.56 - .1 * uWet, .7, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
     if (vW.y < -.13) diffuseColor.rgb *= 1. + 1.5 * caustic(vW.xz) * uSunCol;                                 // light nets on a river bed
   } else { vec4 c = texture(uTex, vec3((abs(nw.x) > .5 ? vW.zy : vW.xy) * .5, LAYER)); lh = c.a; diffuseColor.rgb *= c.rgb * .92; }          // a step's side is the same ground as its top
   heat *= heat * (.08 + .5 * smoothstep(.3, .03, lh));                                                       // the cracks nearest the lava glow
@@ -118,7 +119,8 @@ if (uFine < .5) {                                                               
   wet = nw.y > .5 ? 0. : .13 * smoothstep(.5, .8, run) * (1. - moss);
   diffuseColor.rgb *= col;
 #endif
-}`;
+}
+diffuseColor.rgb *= 1. - .36 * uWet;                                                                           // rain-soaked ground is darker`;
 // torchlight painted on the floor map (dungeon3d.js), smooth from tile to tile
 const POOL = `
 if (uPool > .5) { float w = 0.; vec2 b = floor(vW.xz), f = vW.xz - b; for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), q = mix(1. - f, f, o); w += q.x * q.y * texelFetch(uMap, ivec2(mod(b + o, 128.)), 0).a; }

@@ -29,6 +29,7 @@ import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
 import { updateFire } from './fire3d.js';
+import { initWeather, updateWeather, weatherLight, W } from './weather3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
 export { touchStick, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
@@ -65,7 +66,7 @@ export function init(canvas2d) {
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 90 });
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
   scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
-  initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene);
+  initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene); initWeather(scene);
   me = makeHero(scene); initGore(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); setFx3d(true);
@@ -168,9 +169,10 @@ function updateLight(now) {
     if (hell > .004) { sun.color.lerp(COL.set(0xff9a5a), .7 * hell); sun.intensity *= 1 - .3 * hell; hemi.color.lerp(COL.set(0xd88a70), .6 * hell); hemi.groundColor.lerp(COL.set(0xd8401a), .75 * hell); hemi.intensity += .35 * hell; }   // smoke above, fire below
     const dawn = a.t < .36 ? 1 : 0; U.uMist.value = Math.max(bio === 1 ? .6 : 0, dawn * .55 * (1 - Math.abs((a.t || 0) - .28) * 9 > 0 ? 1 : .4), night * .35);
     scene.fog.near = 9; scene.fog.far = VIEW_FAR - 1 - (16 - 7 * hell) * night;
+    weatherLight(sky, zen, sun, hemi, scene.fog, night);
   }
   scene.fog.color.copy(sky); gl.setClearColor(sky);
-  if (!G.dg) paintSky(a, sky, night, hell);
+  if (!G.dg) paintSky(a, sky, night, hell, W);
   torch.position.set(pivot.x + Math.cos(c.yaw) * .7 * c.side + Math.sin(c.yaw) * .7, camZ + 1.65, pivot.y - Math.sin(c.yaw) * .7 * c.side + Math.cos(c.yaw) * .7);   // over the shoulder, so it lights the hero's back too
   U.uSky.value.copy(sky).lerp(zen, .35); U.uZen.value.copy(G.dg ? sky : zen); U.uSun.value.copy(sunDir.y > .02 ? sunDir : moonDir).normalize(); U.uSunCol.value.copy(sun.color).multiplyScalar(G.dg ? .15 : sunDir.y > .02 ? 1 : .35);
   U.uSee.value = Math.max(1.6, camD + .1); U.uOver.value = open; U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); U.uWind.value = G.dg ? 0 : bio === 3 ? 1.6 : 1;
@@ -194,7 +196,7 @@ function initDust() {
 }
 function updateDust(now) {
   const b = biome(Math.round(c.x), Math.round(c.y)), m = MOTES[b] || MOTES[2], u = dust.material.uniforms, ff = !G.dg && night > .5 && b < 3;
-  u.cam.value.copy(camera.position); u.t.value = now / 1000; u.col.value.set(ff ? 0xc8ff5a : G.dg ? 0xffc890 : m[0]); u.vel.value.set(G.dg ? .05 : ff ? .1 : m[1], G.dg ? .03 : ff ? .02 : m[2]); u.size.value = ff ? 5 : m[3]; u.fly.value = ff ? 1 : b === 5 && !G.dg ? .75 : 0; u.amt.value = ff || b === 5 ? 1 : .6;
+  u.cam.value.copy(camera.position); u.t.value = now / 1000; u.col.value.set(ff ? 0xc8ff5a : G.dg ? 0xffc890 : m[0]); u.vel.value.set(G.dg ? .05 : ff ? .1 : m[1], G.dg ? .03 : ff ? .02 : m[2]); u.size.value = ff ? 5 : m[3]; u.fly.value = ff ? 1 : b === 5 && !G.dg ? .75 : 0; u.amt.value = (ff || b === 5 ? 1 : .6) * (b < 3 ? 1 - W.k : 1);
 }
 
 // =====================================================================================================================
@@ -390,7 +392,7 @@ export function render(now) {
   control.update(dt, t0);
   updateWorld(Math.round(c.x), Math.round(c.y), artVer);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
-  updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now);
+  updateSky(ambient(), camera.position, !G.dg); updateLight(now); updateWeather(now, camera, camZ, c.yaw, night, tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now);
   creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
@@ -399,7 +401,7 @@ export function render(now) {
   if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
   overlay();
   updateHud3(c, now);
-  updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)), c.yaw);
+  updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)), c.yaw, W);
   stats.ms = performance.now() - t0; stats.frame += (raw - stats.frame) * .05;
   govern(raw);
 }
