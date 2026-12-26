@@ -467,7 +467,7 @@ function sendView(P) {
   if (G.mods.size !== st.modsN) { v.mods = [...G.mods]; st.modsN = G.mods.size; }
   v.heroes = players.players().filter(h => h !== P).map(h => ({
     id: h.seat.id, name: h.seat.name, x: h.x, y: h.y, dk: h.seat.dg ? h.seat.dg.k : null, fi: h.seat.fi, over: h.seat.over,
-    collapsed: h.seat.collapsed, hp: h.hp, max: h.max, lvl: h.lvl, arm: h.arm, wep: h.wep, buffs: h.buffs, pose: h.seat.pose,
+    collapsed: h.seat.collapsed, hp: h.hp, max: h.max, lvl: h.lvl, arm: h.arm, wep: h.wep, buffs: h.buffs, pose: h.seat.pose, fish: (a => (a && a.kind === 'fish' ? { x: a.x, y: a.y, t: a.t } : null))(h.seat.auto),
   }));
   if (G.turn % SNAP_EVERY === 1) v.q = { quests: G.quests, dex: [...G.dex], run: G.run, home: G.home };
   send(v, m.peer);
@@ -527,7 +527,7 @@ function onView(v) {
     let o = G.players.get(h.id);
     if (!o) { o = newPlayer(); players.seatOf(o).id = h.id; G.players.set(h.id, o); }
     Object.assign(o, { x: h.x, y: h.y, hp: h.hp, max: h.max, lvl: h.lvl, arm: h.arm, wep: h.wep, buffs: h.buffs });
-    Object.assign(o.seat, { name: h.name, dg: h.dk ? (G.pyr.get(h.dk) || { k: h.dk, floors: [] }) : null, fi: h.fi | 0, over: !!h.over, collapsed: h.collapsed || 0, pose: h.pose });
+    Object.assign(o.seat, { name: h.name, dg: h.dk ? (G.pyr.get(h.dk) || { k: h.dk, floors: [] }) : null, fi: h.fi | 0, over: !!h.over, collapsed: h.collapsed || 0, pose: h.pose, auto: h.fish ? { kind: 'fish', ...h.fish } : null });
   }
   for (const id of [...G.players.keys()]) if (!keep.has(id)) G.players.delete(id);
   players.refresh();                                              // G now shows the local hero's layer

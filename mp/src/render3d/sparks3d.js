@@ -116,6 +116,11 @@ export const spells = {
     put(SPARK, x, y, z, { life: .09, size: .2, col: '#fff0c8', glow: 3.5 }); glare({ x: x + dx * .2, y: y + dy * .2, z: z + .1, col: 0xffc070, power: big ? 9 : 5, reach: 4, ms: 130 });
   },
   work(t, stone) { if (!stone) return false; const [x, y, z] = place(), dx = x - t.x, dy = y - t.y, L = Math.hypot(dx, dy) || 1; spells.clang(t.x + dx / L * .55, t.y + dy / L * .55, z + .8, dx / L, dy / L); return true; },
+  /** Rings on water at (x, y): a float settling, or (big) something under it, with drops. */
+  ripple(x, y, z, big) {
+    ring(x, y, z - .03, big ? .6 : .3, big ? 1 : 1.4, '#a9cfe0', { glow: 0, cover: .4 }); if (!big) return;
+    ring(x, y, z - .03, .4, .8, '#a9cfe0', { glow: 0, cover: .4, wait: .16 }); spray(SPARK, 14, x, y, z + .03, 1.1, { g: 7, vz: 1.9, life: .6, size: .026, glow: 0, cover: .8, floor: z }, ['#dff2ff', '#ffffff']);
+  },
   /** A blow on a monster: armour and shields throw sparks, frost monsters throw ice. */
   struck(m, big) {
     const rec = enemyById(m.id); if (!rec) return; const steel = rec.arch === 'knight' || rec.acc.includes('shield'), ice = rec.acc.includes('ice'); if (!steel && !ice) return;

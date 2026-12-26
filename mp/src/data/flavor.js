@@ -72,6 +72,17 @@ export const CAMP = {
   lost: 'Your camp, left unattended, is presumably now a rental.',
 };
 
+// ---- fishing --------------------------------------------------------------------------------
+export const FISHING = {
+  danger: 'You cannot fish while something is considering you as bait.',
+  early: ['You reel in too early. The hook is empty, and so was the gesture.', 'Nothing yet. The fish has asked for more time and will be granted it.', 'You pull up a clean hook. The fish were still in committee.'],
+  late: ['Too late. The fish has taken the bait and left no forwarding address.', 'It got away. In the version you tell people, it was enormous.', 'The float comes back up alone. The fish considers the matter closed.'],
+  fish: ['You catch a fish and eat it on the spot. No permit was shown, or asked for.', 'A fish. It looks at you as one looks at an unexpected fee, and then it is lunch.', 'You land a catfish, small, with only one profile. It is delicious.', 'You catch a fish. It had been meaning to get out of the water for years.', 'A perch, of about average ambition. You eat it standing up, like a professional.'],
+  junk: ['You catch a boot. The other one is presumably still in use.', 'You catch some weed. It has been certified organic, by itself.', 'You land a bottle with a message in it. The message is a parking fine.', 'You catch a sign reading NO FISHING. You put it back.', 'You reel in another fishing line. Someone on the far shore is briefly very happy.'],
+  coins: ['You land a wet purse. Its owner is no longer in a position to object.', 'A fish with coins in it. It had been saving for a pond.', 'You hook somebody\'s wish. The refund is modest.'],
+  odd: ['Something heavy. It is not a fish, and it is not on the list of things that are not fish.', 'You land lost property. The lake asks you to sign for it.'],
+};
+
 // ---- death ---------------------------------------------------------------------------------
 export const EPITAPHS = [
   'Your ghost files a complaint. It is ignored.', // classic

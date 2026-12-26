@@ -13,6 +13,7 @@ import { pickup, equip, dropGear } from './loot.js';
 import * as quests from './quests.js';
 import * as life from './life.js';
 import { climb, fall, handsFull } from './climb.js';
+import { cast, reel } from './fish.js';
 import { isLocal, seatOf } from './players.js';
 
 let remote = null;   // (name, args) => void, set by the net layer on a client
@@ -29,7 +30,9 @@ export const VERBS = {
   /** This hero is played in 3D (free movement, telegraphed blows) or not. */
   souls: on => { seatOf(G.P).souls = !!on; },
   held: dir => turn.setHeld(dir),
-  auto: a => turn.startAuto(a),
+  auto: a => { if (a && a.kind !== 'fish') turn.startAuto(a); },            // a line is cast below, where the host sets when it bites
+  fish: (x, y) => cast(x, y),
+  reel: () => reel(),
   stop: () => turn.stopAuto(),
   camp: () => turn.makeCamp(),
   wait: () => turn.endTurn(true),
