@@ -60,7 +60,7 @@ export function mkMon(x, y, d, ft) {
   if (!(b >= 0 && b < BEAST.length)) b = 0;
   let t = R(Math.min(23, 2 + Math.floor(d / 12)) + 1);
   t = Math.max(0, Math.min(23, t + tierShift()));   // soft adaptive difficulty (game/director.js)
-  if (d > 150 && R(30) === 0 && bossAllowed()) t = 24;
+  if (d > 150 && R(39) === 0 && bossAllowed()) t = 24;   // 1 in 30, thinned by formers.SPAWN: more monsters, not more bosses
   const forced = ft != null;
   if (forced) t = ft;
   t = Math.max(0, Math.min(24, t | 0));
@@ -108,7 +108,7 @@ export function spawnAround() {
     };
     try {
       if (cx || cy) {
-        const n = spawnCount((R(3) === 0 ? 1 : 0) + (d > 60 && R(2) === 0 ? 1 : 0) + (d > 200 ? 1 : 0));   // MULTIPLAYER: 1x..3x
+        const n = spawnCount((R(3) === 0 ? 1 : 0) + (d > 60 && R(2) === 0 ? 1 : 0) + (d > 200 ? 1 : 0));   // MULTIPLAYER: 1.3x..3.9x
         for (let i = 0; i < n; i++) {
           const s = spot();
           if (s && !crowded(s.x, s.y, G.mons, (x, y) => !blocks(x, y) && !isDeep(x, y), 16)) G.mons.push(mkMon(s.x, s.y, d));
@@ -130,11 +130,11 @@ export function spawnAround() {
   for (let i = G.mons.length - 1; i >= 0; i--) if (!near(G.mons[i])) G.mons.splice(i, 1);
 }
 
-/** Deep-water check from endTurn: 1-in-10 chance per turn to surface a shark 4+ tiles away (classic). */
+/** Deep-water check from endTurn: 13% chance per turn to surface a shark 4+ tiles away (classic). */
 export function maybeSpawnShark() {
   const P = G.P;
   if (G.dg || !isDeep(P.x, P.y)) return false;
-  if (R(10) !== 0) return false;
+  if (R(100) >= 13) return false;
   if (G.mons.some(m => m.ai === 'swim' && Math.abs(m.x - P.x) < 14 && Math.abs(m.y - P.y) < 14)) return false;
   for (let i = 0; i < 25; i++) {
     const x = P.x + R(15) - 7, y = P.y + R(15) - 7;
