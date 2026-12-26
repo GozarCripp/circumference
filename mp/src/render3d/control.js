@@ -12,7 +12,7 @@ import { inRange, tagsOf } from '../game/combat.js';
 import { CLIMB } from '../game/climb.js';
 import { prey, wound } from './life3d.js';
 import { shown } from '../game/monsters.js';
-import { isKnown, potCount } from '../game/potions.js';
+import { isKnown, potCount, potColor } from '../game/potions.js';
 import { blocks, climbable, isDeep, monAt, npcAt, terr } from '../world/world.js';
 import { panelOpen } from '../ui/dom.js';
 import { titleVisible } from '../ui/title.js';
@@ -36,6 +36,7 @@ export const c = {
   lookT: -1e9, back: 0,          // when you last turned the camera yourself; until when it is swinging round behind you
   cl: null, grab: 0,             // on the rock: see climbing(); how far into taking hold (0..1)
   hold: false,                   // attack is held down: the blow charges
+  show: null,                    // { k: 'camp' | 'throw', t, dur }: something the body does that never keeps you from doing anything else
 };
 const held = new Set(), stick = { x: 0, y: 0 }, pad = { x: 0, y: 0, sprint: false, was: [], bT: 0 };
 const wounds = new WeakMap(), eye = { m: null, x: 0, y: 0 };      // monster -> { n: share of your health, t }; the locked monster's place, smoothed
@@ -50,7 +51,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const solid = (x, y) => !(x === pred.x && y === pred.y) && (blocks(x, y) || !!monAt(x, y) || !!npcAt(x, y));
 
 export function initControl(canvas) {
-  const reset = () => { c.fresh = true; c.lock = null; alone = false; c.act = c.cl = null; soulsT = -1e9; };
+  const reset = () => { c.fresh = true; c.lock = null; alone = false; c.act = c.cl = c.show = null; soulsT = -1e9; };
   for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, reset);
   on('kill', e => { if (e && e.mon === c.lock) c.lock = null; });
   on('hurt', e => { if (e && e.by && e.by.atk && e.by !== G.P) { const o = wounds.get(e.by), t = now(); wounds.set(e.by, { n: (o ? fade(o.n, t - o.t) : 0) + e.dmg / G.P.max, t }); } });
@@ -58,9 +59,10 @@ export function initControl(canvas) {
   on('fall', e => { if (e) c.cl = { fall: fallMove(c.x, c.y, c.cl ? c.cl.z : standY(e.from.x, e.from.y), e.to.x, e.to.y), z: 0, hits: 0 }; });
   on('grip', e => { if (c.cl && e) { c.cl.hits = e.hits; c.cl.jolt = 1; } });
   document.addEventListener('mouseup', e => { if (e.button === 0) c.hold = false; });
-  on('spell', () => { if (!c.act) c.act = { k: 'cast', t: 0, dur: 380 }; });
-  on('potion', e => { if (e && e.by === 'drink') c.act = { k: 'drink', t: 0, dur: 900 }; });          // head back, slow feet, no rolling until it is down
-  on('work', () => { if (!c.act) c.act = { k: 'swing', t: 0, dur: 420, style: 'chop', done: true }; });
+  on('spell', e => { if (!c.act && !(e && e.id === 'feign')) c.act = { k: 'cast', t: 0, dur: 380 }; });
+  on('potion', e => { const col = e && potColor(e.pot); if (e && e.by === 'drink') c.act = { k: 'drink', t: 0, dur: 900, col }; else if (e && e.by === 'throw') { c.show = { k: 'throw', t: 0, dur: 420, col }; c.face = angle(e.to.x - c.x, e.to.y - c.y); } });          // head back, slow feet, no rolling until it is down
+  on('camp', e => { if (e) c.show = { k: 'camp', t: 0, dur: 1900 }; });
+  on('work', e => { if (!c.act || c.act.done || c.act.k === 'work') c.act = { k: 'work', t: 0, dur: e && e.left ? 340 : 300, left: e && e.left }; });   // starts in the wood: each blow the game counts is one the body strikes
   document.addEventListener('mousemove', e => {
     if (document.pointerLockElement !== canvas && !(e.buttons && e.target === canvas)) return;
     if (!busy() && Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) look(e.movementX, e.movementY);   // browsers sometimes report one wild jump
@@ -314,6 +316,7 @@ export function update(dt, t) {
   if (busy() && !(G.over && c.cl && c.cl.fall)) { c.vx = c.vy = 0; c.moving = 0; if (panelOpen() || titleVisible()) releaseAll(); return; }
   if (t < c.stop) return;                                       // hit-stop: everything holds its breath
   const s = dt / 1000;
+  if (c.show && ((c.show.t += dt) > c.show.dur || c.act || c.cl || (c.show.k === 'camp' && c.moving > .5))) c.show = null;
 
   // the game moved us (auto-walk, stairs, ice, a teleport) or the host disagrees
   if (!c.cl && (P.x !== pred.x || P.y !== pred.y)) {
@@ -353,7 +356,7 @@ export function update(dt, t) {
   if (c.cl) { climbing(dt, t, w); return; }
   if (buf && !buf.seen) { buf.seen = true; buf.t = t; }          // counted from the first frame that sees it, or a stutter would swallow the press
   if (buf && t - buf.t > BUFFER_MS) buf = null;
-  if (buf && (!c.act || c.act.k === 'cast' || (c.act.k === 'swing' && ((c.act.done && c.act.t > c.act.dur * .7) || c.act.ch > 0) && buf.what === 'roll'))) { const b = buf.what; buf = null; begin(b, w); }
+  if (buf && (!c.act || c.act.k === 'cast' || c.act.k === 'work' || (c.act.k === 'swing' && ((c.act.done && c.act.t > c.act.dur * .7) || c.act.ch > 0) && buf.what === 'roll'))) { const b = buf.what; buf = null; begin(b, w); }
 
   let mx = 0, my = 0, lx = 0, ly = 0;
   c.sprinting = false;
@@ -383,7 +386,8 @@ export function update(dt, t) {
     c.vx += ((w ? w.x * sp : 0) - c.vx) * k; c.vy += ((w ? w.y * sp : 0) - c.vy) * k;
     if (Math.hypot(c.vx, c.vy) < .02) c.vx = c.vy = 0;
     mx = c.vx * s + lx; my = c.vy * s + ly;
-    const to = c.lock && !c.sprinting ? angle(eye.x - c.x, eye.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
+    const fire = !w && !c.lock && P.camp && ((c.show && c.show.k === 'camp') || (G.auto && G.auto.kind === 'rest')) && Math.hypot(P.camp.x - c.x, P.camp.y - c.y) < 3;
+    const to = fire ? angle(P.camp.x - c.x, P.camp.y - c.y) : c.lock && !c.sprinting ? angle(eye.x - c.x, eye.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
     c.face = wrap(c.face + wrap(to - c.face) * (1 - Math.exp(-dt / 70)));
   }
   if (t > tired) c.stam = Math.min(STAMINA.max, c.stam + STAMINA.regen * s);

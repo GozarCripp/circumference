@@ -1,5 +1,6 @@
 // render3d/hero3d.js — the hero: a sculpted, figure that wears the equipped gear, and the poses it moves through.
-// Every joint eases toward its target angle, so any two poses blend: that is all the "animation blending" there is.
+// Each frame sets a target for every joint. A change of pose is blended two ways: joints ease toward their targets (T.fast, ms), or
+// for timed moves such as blows the difference at the moment of change fades out over T.mix ms, so the move itself keeps its timing.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { bloody } from './gore.js';
 import { U, ENV } from './mats.js';
@@ -7,6 +8,7 @@ import { slug } from '../core/util.js';
 import { LOOKS } from '../data/gearlook.js';
 import { TRIMS as HARD } from './trims-hard.js';
 import { TRIMS as ODD } from './trims-odd.js';
+import { HIP, THIGH, SHIN, ease as soft, stride, foot, leg, hipTurn, strike, beat, jolt } from './motion.js';
 
 // ---- the figure: sculpted in Blender by docs/blender/hero.py, skinned to the joints below ------------------------------
 // If a file cannot load, this module fails to import and the game falls back to the 2.5D view.
@@ -121,7 +123,29 @@ const WORN = /^(Fist Weapons|Claws)$/, PAIR = WORN, SHOULDER = /great|scythe/i, 
 /** How a weapon is carried at rest. */
 const carry = t => (WORN.test(t) ? 'worn' : /bow$/i.test(t) && t !== 'Crossbow' ? 'bow' : UPRIGHT.test(t) ? 'upright' : SHOULDER.test(t) ? 'shoulder' : 'low');
 
-/** One figure: { root, update(P, st, dt) }. st: { x, z, y, face, speed, act, swim, dead, hurt }. */
+// the bottle somebody drinks from or throws: body, neck and cork turned on a lathe, in the steel's shader so nothing new compiles
+const FLASK = new THREE.LatheGeometry([[0, 0], [.036, .004], [.046, .03], [.043, .062], [.018, .088], [.016, .115], [.022, .118], [.022, .126], [.012, .127], [.012, .142], [0, .143]].map(p => new THREE.Vector2(...p)), 10);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), mix = (a, b, k) => a + (b - a) * k;
+// how each blow is held at the top (up) and where it ends (out); `there`: how much of its way it has gone when it lands
+const CUT = { up: { aRx: 1.35, aRz: .5, haX: -2.4, chY: -1.1 }, out: { aRx: 1.4, haX: -2.4, chY: 1.2, chX: -.3, lLx: .5, lRx: -.5 }, there: .56 };
+const BLOWS = {
+  right: CUT, left: { ...CUT, up: { ...CUT.up, aRz: -.5, chY: 1.1 }, out: { ...CUT.out, chY: -1.2, lLx: -.5, lRx: .5 } },
+  chop: { up: { aRx: 2.9, haX: -.3, chX: .25, chY: -.2 }, out: { aRx: 1, haX: -2.7, chX: -.55, chY: .25, lRx: .6, lLx: -.5 }, there: .76 },
+  slam: { up: { aRx: 3.05, haX: .15, chX: .42, chY: -.15, lLx: .6, kLx: -1 }, out: { aRx: .75, haX: -2.75, chX: -.95, lLx: .95, kLx: -1.2, lRx: -.55, kRx: -.7 }, there: .74, hop: .1 },
+  up: { up: { aRx: -.55, haX: -2.5, chX: -.45, chY: -.5, kLx: -.9, kRx: -.9, lLx: .5, lRx: .3 }, out: { aRx: 2.7, haX: -1.5, chX: .3, chY: .45 }, there: .6 },
+  thrust: { up: { aRx: -.5, haX: -.19, chY: -.75, chX: -.1, lRx: .2 }, out: { aRx: 1.55, haX: -1.98, chY: .65, chX: -.42, lLx: .8, lRx: -.7, kLx: -.7 }, there: .84 },
+  spin: { up: { aRx: 1.3, aRz: .5, haX: -2.2, chY: -.9 }, out: { aRx: 1.45, aRz: .35, haX: -2.25, chY: .3, chX: -.15, kLx: -.6, lLx: .4 }, there: .4 },
+  punchR: { up: { chY: -.5, aRx: -.5, fRx: 2.2, aLx: .9, fLx: 1.9, lLx: .45, lRx: -.45, kLx: -.5 }, out: { chY: .75, chX: -.3, aRx: 1.55, fRx: .05, aLx: .7, fLx: 2.1, lLx: .45, lRx: -.45, kLx: -.5 }, there: .86 },
+  punchL: { up: { chY: .5, aLx: -.5, fLx: 2.2, aRx: .9, fRx: 1.9, lLx: .45, lRx: -.45, kLx: -.5 }, out: { chY: -.75, chX: -.3, aLx: 1.55, fLx: .05, aRx: .7, fRx: 2.1, lLx: .45, lRx: -.45, kLx: -.5 }, there: .86 },
+};
+// a blow starts in the hips and arrives in the hand: when each joint sets off (share of the way to contact) and how much further along it is on contact
+const HIPS = [0, .22], CHEST = [.1, .05], ARM = [.22, 0], HAND = [.32, -.08], ORDER = { lLx: HIPS, lRx: HIPS, kLx: HIPS, kRx: HIPS, hy: HIPS, chX: CHEST, chY: CHEST, aRx: ARM, aRz: ARM, aLx: ARM, aLz: ARM, fRx: HAND, fLx: HAND, haX: HAND };
+const KNEEL = { midX: 0, midY: .39, lLx: .12, kLx: -1.85, lRx: .02, kRx: -1.85, chX: -.42, neX: -.35, aLx: .25, aRx: .2, fLx: .2, fRx: .2, haX: -.7 };
+const PRONE = { midX: -1.5, midY: .1, lLx: .02, kLx: -.12, lRx: .1, kRx: -.5, chX: 0, neX: .1, aLx: 2.5, aLz: -.35, fLx: .5, aRx: .1, aRz: .85, fRx: .2, haX: .6 };
+const SUPINE = { midX: 1.48, midY: .1, lLx: .02, kLx: -.1, lRx: .75, kRx: -1.35, chX: .06, neX: -.1, aLx: .15, aLz: -1.15, fLx: .3, aRx: .05, aRz: 1, fRx: .15, haX: -2.35 };
+
+/** One figure: { root, update(P, st, dt) }. st: { x, z, y, face, speed, act, swim, wade, dead, sit, hit }. hit: { a: where it came from, n: 0..1 how
+ *  hard, t: ms ago }. */
 export function makeHero(scene) {
   const root = new THREE.Group(); scene.add(root);
   // joints at rest, in the sculpt's own measure; each is given relative to its parent
@@ -173,10 +197,25 @@ export function makeHero(scene) {
   }
 
   const T = {};                                                                      // joint targets this frame
+  // every joint the poses move: target's name -> what it turns. cur: where it is, off: the fading difference left by a change of pose
+  const RIG = Object.entries({ midX: [mid.rotation, 'x'], midY: [mid.position, 'y'], midZ: [mid.position, 'z'], shX: [mid.position, 'x'], hy: [hips.rotation, 'y'], chX: [chest.rotation, 'x'], chY: [chest.rotation, 'y'], chZ: [chest.rotation, 'z'], neX: [neck.rotation, 'x'], neY: [neck.rotation, 'y'],
+    lLx: [lL.rotation, 'x'], lRx: [lR.rotation, 'x'], lLz: [lL.rotation, 'z'], lRz: [lR.rotation, 'z'], kLx: [kL.rotation, 'x'], kRx: [kR.rotation, 'x'], aLx: [aL.rotation, 'x'], aLy: [aL.rotation, 'y'], aLz: [aL.rotation, 'z'], aRx: [aR.rotation, 'x'], aRz: [aR.rotation, 'z'],
+    fLx: [fL.rotation, 'x'], fRx: [fR.rotation, 'x'], haX: [hand.rotation, 'x'], haZ: [hand.rotation, 'z'], roll: [grip.rotation, 'y'] }).map(([k, [o, ax]]) => ({ k, o, ax, cur: k === 'midY' ? .8 : 0, off: 0 })), R = Object.fromEntries(RIG.map(r => [r.k, r]));
+  const g = {}, fo = {}, le = {}, slot = new THREE.Quaternion(), EU = new THREE.Euler(), V = new THREE.Vector3(), flask = new THREE.Mesh(FLASK.clone(), steel()), fcol = new THREE.BufferAttribute(new Float32Array(FLASK.attributes.position.count * 4), 4);
+  flask.geometry.setAttribute('color', fcol); flask.visible = false; gripL.add(flask); flask.rotation.set(-.34, .16, -.88);           // its neck at the mouth in the drinking pose
+  let mode = '', from = null, fade = 0, fadeMs = 0, slowF = 0, slowS = 0, spd = 0, ox = 0, oy = 0, dir = 0, rev = false, turn = 0, feet = null, stepAt = 1, stepFrom = 0, was = 0, headY = 0, wet = 0, down = 0, sat = 0, knelt = 0, stroke = 0, stow = 1e4, flaskCol = '', supine = false, slotOf = grip, warm = 3;
+  /** The wrist, so that the weapon's angle does not depend on the elbow's. */
+  const wrist = () => (held === 'worn' ? 0 : T.haX - T.fRx);
+  /** Lay pose o over the targets, p of the way. */
+  const over = (p, o) => { if (p > 0) for (const k in o) T[k] = mix(T[k], o[k], p); };
+  /** Both legs by where their soles go: ahead and aside of the hips, h: hip height over the ground. */
+  const legs = (h, lf, ls, lh, rf, rs, rh) => { leg(lf, ls, h - lh, T.midX, le); T.lLx = le.x; T.lLz = le.z; T.kLx = le.k; leg(rf, rs, h - rh, T.midX, le); T.lRx = le.x; T.lRz = le.z; T.kRx = le.k; };
+  /** Middle height at which the lower sole just touches the ground, with the legs as they are. */
+  const stand = () => Math.max(THIGH * Math.cos(T.lLx + T.midX) + SHIN * Math.cos(T.lLx + T.kLx + T.midX), THIGH * Math.cos(T.lRx + T.midX) + SHIN * Math.cos(T.lRx + T.kRx + T.midX)) + HIP;
   /** On the rock: up the face hand over hand, over the lip, on all fours across the top, crouched at rest, or falling. */
   function climb(at, now) {
     const r = Math.cos(at.ph * Math.PI), e = Math.sin(now / 520);
-    T.two = 0; T.fast = 70;
+    T.fast = 70;
     if (at.k === 'face') Object.assign(T, { midX: -.1, midY: .6, chX: .02, chY: .2 * r, neX: .3, aLx: 2.35 + .6 * r, fLx: .95 - .75 * r, aLz: -.22, aRx: 2.35 - .6 * r, fRx: .95 + .75 * r, aRz: .22, lLx: .95 - .6 * r, kLx: -1.35 + .75 * r, lRx: .95 + .6 * r, kRx: -1.35 - .75 * r, lLz: -.3, lRz: .3 });
     else if (at.k === 'lip') Object.assign(T, { midX: -.35, midY: .5, chX: -.55, neX: .5, aLx: 1.9 - 1.3 * at.ph, fLx: 1.1 - .9 * at.ph, aRx: 1.7 - 1.2 * at.ph, fRx: 1.2 - at.ph, lLx: 1.9, kLx: -1.9, lRx: .3 + at.ph, kRx: -.5 - at.ph });
     else if (at.k === 'crawl') Object.assign(T, { midX: -.95, midY: .4, chX: -.12, neX: .75, aLx: 1.35 + .45 * r, fLx: .25, aRx: 1.35 - .45 * r, fRx: .25, lLx: 1.15 - .4 * r, kLx: -1.6, lRx: 1.15 + .4 * r, kRx: -1.6, lLz: -.15, lRz: .15 });
@@ -187,64 +226,112 @@ export function makeHero(scene) {
   return { root, blood(k) { if (bloody()) wu.uBlood.value = Math.min(1, wu.uBlood.value + k); }, dispose() { scene.remove(root, trail); tgeo.dispose(); trail.material.dispose(); wmat.dispose(); skel.dispose(); for (const m of [...Object.values(parts), ...Object.values(trim)]) m.material.dispose(); }, update(P, st, dt) {
     dress(P);
     root.position.set(st.x, st.z, st.y); root.rotation.y = st.face;
-    const run = Math.min(1, st.speed / 3.4), now = performance.now();
-    walk += st.speed * dt * .0042;
-    const sw = Math.sin(walk) * run, idle = Math.sin(now / 520);
-    Object.assign(T, { midX: 0, midY: .56 + Math.abs(Math.cos(walk)) * .05 * run + idle * .004, chX: .06 + .16 * run, chY: -sw * .16, hx: 0, neX: -.06 - .1 * run, lLx: sw * .95, lRx: -sw * .95,
-      aLx: -sw * .8 + .1, aLz: -.12, aRx: sw * .45 + .35, aRz: .16 + idle * .02, haX: -.75, haZ: -.6, fast: 85,
-      fLx: .35 + .9 * run, fRx: .4 + .5 * run, kLx: -.1 - 1.2 * run * Math.max(0, Math.cos(walk)), kRx: -.1 - 1.2 * run * Math.max(0, -Math.cos(walk)), lLz: -.1 * (1 - run), lRz: .1 * (1 - run) });
-    // chest leans toward -z (forward) for a negative rotation about x
-    T.chX = -T.chX;
-    const a = st.act; let tr = 0;
-    T.roll = 0; T.two = two && (held !== 'shoulder' || a) ? 1 : 0;
+    const now = performance.now(), v = st.speed, near = ms => 1 - Math.exp(-dt / ms), a = st.act, swims = st.swim && !st.cl;
+    // how it travels: which way against the facing, how fast, and a slower copy of that, so that a change of speed can be leaned into
+    const mx = st.x - ox, my = st.y - oy; ox = st.x; oy = st.y; if (v > .15 && mx * mx + my * my > 1e-9) dir = wrap(Math.atan2(-mx, -my) - st.face);
+    spd += (v - spd) * near(45); const vf = v * Math.cos(dir), vs = -v * Math.sin(dir), pf = clamp(vf - slowF, -4, 2.5), ps = clamp(vs - slowS, -3, 3); slowF += (vf - slowF) * near(210); slowS += (vs - slowS) * near(210);
+    const run = Math.min(1, spd / 3.4), dash = clamp((spd - 3.7) / 1.7, 0, 1), calm = clamp(1 - spd * 1.4, 0, 1), braking = pf < -1.6 && v < 1.5 ? clamp((-pf - 1.6) / 1.6, 0, 1) : 0;
+    // the hips turn into the way of travel while the chest keeps to the facing; standing, the feet stay planted and catch up in small steps
+    if (feet === null) { feet = was = st.face; }
+    const turned = wrap(st.face - was); was = st.face; if (dt > 0) headY += (clamp(turned / dt * 90, -.6, .6) - headY) * near(110);
+    if (calm < .5) { const h = hipTurn(dir, rev); rev = h.rev; turn += (h.turn * (dash > .3 ? .3 : 1) - turn) * near(95); feet = st.face + turn; stepAt = 1; } else {
+      let o = wrap(feet - st.face); if (stepAt >= 1 && Math.abs(o) > .5) { stepAt = 0; stepFrom = o; }
+      if (stepAt < 1) { stepFrom = wrap(stepFrom - turned); stepAt = Math.min(1, stepAt + dt / 300); feet = st.face + stepFrom * (1 - soft(stepAt)); }
+      o = clamp(wrap(feet - st.face), -1.05, 1.05); feet = st.face + o; turn += (o - turn) * near(50);
+    }
+    // stride: each sole is put on the ground and stays there while the body passes over it
+    stride(spd, Math.cos(dir), g); walk = (walk + spd * dt / 1000 / g.len) % 1; wet += ((st.wade ? 1 : 0) - wet) * near(160);
+    const sw = Math.cos(walk * 2 * Math.PI) * run, e = calm, breath = Math.sin(now / 610), sway = clamp(Math.sin(now / 2900) * 2.2, -1, 1) * .032 * e, look = Math.sin(now / 2300) * Math.sin(now / 3700);
+    const q = dir - R.hy.cur, cf = Math.cos(q) * (1 - e), cs = -Math.sin(q) * (1 - e), stepping = stepAt < 1 ? Math.sin(stepAt * Math.PI * 2) * .09 : 0;
+    let jx = 0, jz = 0, jy = 0, dip = 0; const hit = st.hit, rolling = a && a.k === 'roll';
+    if (hit && hit.t < 900 && !rolling && !st.cl) {                                     // thrown away from the blow; a big one buckles the knees and takes a step
+      const big = clamp((hit.n - .12) * 4, 0, 1), rel = wrap(hit.a - st.face), j = jolt(hit.t, 48 + 50 * big) * Math.min(.62, .16 + hit.n * 1.15) * (a ? .4 : 1);
+      jx = Math.cos(rel) * j; jz = -Math.sin(rel) * j; jy = -Math.sin(rel) * j * .8 + Math.cos(rel) * j * .3; dip = big * .17 * jolt(hit.t - 50, 120) * (a ? .3 : 1);
+    }
+    const bend = .03 + .12 * g.half * run + .03 * wet, h = THIGH + SHIN - bend - dip - .05 * braking - g.bob * (1 - e) * Math.cos((walk - g.duty / 2) * 4 * Math.PI) + breath * .002;
+    Object.assign(T, { midX: -.05 * Math.max(0, cf) * run - .15 * dash - .03 * pf * Math.min(1, run + e), midY: 0, midZ: 0, shX: sway, hy: turn - sw * .12, chX: -.05 - .05 * run - .2 * dash + .016 * breath - .045 * pf, chY: sw * .14, chZ: -.03 * ps - sway * 1.2, neX: .01 + .06 * run + .3 * dash - .01 * breath, neY: headY + look * .5 * e,
+      aLx: -sw * (.5 + .4 * dash) + .08 + .1 * dash, aLy: 0, aLz: -.13 - .02 * breath, aRx: sw * .4 + .33, aRz: .16 + .02 * breath, fLx: .3 + .55 * run + .75 * dash + .15 * sw, fRx: .38 + .4 * run + .3 * dash, haX: -.75, haZ: -.6, roll: 0, fast: 14, mix: 190 });
+    const pose = (k, sd) => { foot(k, g.duty, fo); const s = fo.s - .12, lift = fo.h * (g.lift + .13 * wet) * (1 - e); return [s * g.half * cf + (sd < 0 ? .05 : -.05) * e, s * g.half * cs * .7 + sd * (.03 * e - .035 * run) - sway, lift + Math.max(0, -sd * stepping)]; };
+    const [lf, ls, lh] = pose(walk, -1), [rf, rs, rh] = pose(walk + .5, 1); legs(h, lf + .3 * braking - dip * .5, ls, lh, rf - dip * 1.6, rs, rh); T.midY = h + HIP;
+    let doing = 'go', spin = 0, tr = 0;
     if (held === 'shoulder') Object.assign(T, { aRx: .75 + sw * .08, fRx: 1.75, haX: .95, haZ: 0, aRz: .1 });
-    else if (held === 'upright') Object.assign(T, { aRx: .55 + sw * .12, fRx: .7, haX: .15 - .5 * run, haZ: -.05, aRz: .12 }), T.two = 0;
+    else if (held === 'upright') Object.assign(T, { aRx: .55 + sw * .12, fRx: .7, haX: .15 - .5 * run, haZ: -.05, aRz: .12 });
     else if (held === 'bow') Object.assign(T, { haX: .45 - sw * .45 - .35, haZ: 0 });
     // left alone for a while, the hero strikes a pose
-    still = run > .02 || a || st.dead || st.swim || st.cl || st.hurt > 0 ? 0 : still + dt;
-    if (still > 5000) Object.assign(T, { chY: .55, chX: .12, neX: .1, aLx: 2.1, aLz: .5, fLx: 2.1, aRz: .55, ...(held === 'low' ? { aRx: -.35, fRx: .5 } : {}), lLx: .35, lLz: -.2, kLx: -.5, lRx: -.12, lRz: .16, fast: 170 });
-    if (st.dead) Object.assign(T, { midX: -1.5, midY: .16, lLx: 0, lRx: .2, aLx: 2.6, aRx: 2.4, fLx: .3, fRx: .2, kRx: -.5, fast: 160 });
-    else if (st.cl) climb(st.cl, now);
-    else if (a && a.k === 'roll') {
-      const k = Math.min(1, a.t / (a.dur * .82)), tuck = Math.sin(Math.min(1, k * 1.15) * Math.PI);
-      Object.assign(T, { chX: -1.2 * tuck, neX: -.9 * tuck, lLx: 2 * tuck, lRx: 1.8 * tuck, aLx: 1.2 * tuck, aRx: 1.1 * tuck, fLx: .4 + 1.3 * tuck, fRx: .4 + 1.1 * tuck, kLx: -2.1 * tuck, kRx: -2 * tuck, haX: -.6, fast: 28, midY: .56 - .24 * tuck });
-      mid.rotation.x = -Math.PI * 2 * Math.min(1, k * 1.06); T.midX = null;
-      if (k >= .95) mid.rotation.x = 0;
-    } else if (a && a.k === 'back') Object.assign(T, { chX: -.5, midY: .5 + .1 * Math.sin(Math.min(1, a.t / 260) * Math.PI), lLx: .9, lRx: -.5, aLx: .8, fast: 45 });
-    else if (a && a.k === 'drink') { const e = Math.min(1, 3 * Math.sin(Math.min(1, a.t / a.dur) * Math.PI)); Object.assign(T, { aLx: 1.5 * e, fLx: 1.9 * e, neX: -.35 * e, chX: -.12 * e }); }
-    else if (a && a.k === 'cast') { const e = Math.sin(Math.min(1, a.t / a.dur) * Math.PI); Object.assign(T, { aLx: 1.6 * e, aRx: 1.7 * e, haX: -1.7, chX: -.2 * e, fast: 40 }); }
-    else if (a && a.k === 'swing') {
-      const k = a.t / a.dur, at = (a.at || a.dur * .42) / a.dur, up = k < at * .72, thru = Math.min(1, Math.max(0, (k - at * .72) / (at * .55)));
-      const S = a.style, g = S === 'left' ? -1 : 1, slow = Math.max(1, a.dur / 520), ch = a.ch > 60 && up ? Math.min(1, a.ch / 750) : 0;
-      T.fast = up ? 58 * slow : 24 * Math.sqrt(slow); T.fRx = up ? .9 : .08; T.fLx = up ? 1.1 : .5; T.kLx = T.kRx = -.35; T.aRz = .16; T.haZ = 0;
-      if (S === 'chop') Object.assign(T, up ? { aRx: 2.9, haX: -.3, chX: .25, chY: -.2 } : { aRx: 1, haX: -2.7, chX: -.55, chY: .25, lRx: .6, lLx: -.5 });
-      else if (S === 'slam') Object.assign(T, up ? { aRx: 3.05, haX: .15, chX: .42, chY: -.15, midY: .6 + .12 * Math.min(1, k / at), lLx: .6, kLx: -1 } : { aRx: .75, haX: -2.75, chX: -.95, midY: .42, lLx: .95, kLx: -1.2, lRx: -.55, kRx: -.7 });
-      else if (S === 'up') Object.assign(T, up ? { aRx: -.55, haX: -2.5, chX: -.45, chY: -.5, midY: .48, kLx: -.9, kRx: -.9, lLx: .5, lRx: .3 } : { aRx: 2.7, haX: -1.5, chX: .3, chY: .45, midY: .62 });
-      else if (S === 'thrust') Object.assign(T, up ? { aRx: -.5, haX: -1.7, chY: -.75, chX: -.1, lRx: .2 } : { aRx: 1.55, haX: -1.98, chY: .65, chX: -.42, lLx: .8, lRx: -.7, kLx: -.7, midY: .5 });
-      else if (S === 'punchR' || S === 'punchL') { const R = S === 'punchR', P1 = { chY: (up ? -.5 : .75) * (R ? 1 : -1), chX: up ? 0 : -.3, lLx: .45, lRx: -.45, kLx: -.5 }; Object.assign(T, P1, R ? (up ? { aRx: -.5, fRx: 2.2, aLx: .9, fLx: 1.9 } : { aRx: 1.55, fRx: .05, aLx: .7, fLx: 2.1 }) : (up ? { aLx: -.5, fLx: 2.2, aRx: .9, fRx: 1.9 } : { aLx: 1.55, fLx: .05, aRx: .7, fRx: 2.1 })); T.fast = up ? 45 : 18; }
-      else if (S === 'shot') Object.assign(T, { aRx: 1.5, fRx: 0, haX: held === 'bow' ? -.72 : -2.25, aLx: 1.5, fLx: up ? 1.1 + .9 * Math.min(1, k / at) : .5, aLz: .35, chY: up ? .45 : .25, chX: up ? .05 : .15, fast: 50 });
-      else if (S === 'spin') { Object.assign(T, up ? { aRx: 1.3, aRz: .5, haX: -2.2, chY: -.9, midY: .5 } : { aRx: 1.45, aRz: .35, haX: -2.25, chY: .3, chX: -.15, midY: .52, kLx: -.6, lLx: .4 }); mid.rotation.y = up ? 0 : Math.PI * 2 * Math.min(1, (k - at * .72) / (.8 - at * .72)) ** .8 % (Math.PI * 2); }
-      else Object.assign(T, up ? { aRx: 1.35, aRz: .5 * g, haX: -2.4, chY: -1.1 * g } : { aRx: 1.4, haX: -2.4, chY: 1.2 * g, chX: -.3, lLx: .5 * g, lRx: -.5 * g });
-      if (S === 'right' || S === 'left' || S === 'spin') T.roll = Math.PI / 2 * g;
-      if (T.two && S !== 'shot' && held !== 'worn') { T.aLx = T.aRx * .96; T.aLz = .62; T.aRz -= .42; T.fLx = T.fRx + .15; }     // both hands on it
+    const lies = st.dead || (P.buffs && P.buffs.feign > 0 && !a && v < .3 && !st.cl), sits = st.sit && !a && !lies, camps = a && a.k === 'camp' && a.t < a.dur - 350;
+    still = run > .02 || a || lies || sits || swims || st.cl || (hit && hit.t < 900) || sat > 0 || down > 0 ? 0 : still + dt;
+    if (still > 5000) { doing = 'pose'; Object.assign(T, { chY: .55, chX: .1 + .016 * breath, neX: .1, neY: .3 + look * .3, aLx: 2.1, aLz: .5, fLx: 2.1, aRz: .55, ...(held === 'low' ? { aRx: -.35, fRx: .5 } : {}), lLx: .35, lLz: -.2, kLx: -.5, lRx: -.12, lRz: .16, kRx: -.05, hy: 0, fast: 170, mix: 0 }); T.midY = stand(); }
+    if (swims) {                                                                        // upright and treading until it goes somewhere, then long pulls with a frog's kick
+      const go = soft((spd - .3) / 1.1); stroke = (stroke + dt / mix(1500, 1250, go)) % 1; const c = Math.cos(stroke * 2 * Math.PI), s = Math.sin(stroke * 2 * Math.PI), ext = .5 + .5 * c, pull = Math.max(0, s), tuck = Math.max(0, -s);
+      Object.assign(T, { midX: mix(-.12, -1.2, go), midY: mix(.05 + .03 * c, .34 + .03 * pull, go), shX: 0, hy: 0, chX: mix(-.1, .12 * pull, go), chY: 0, chZ: 0, neX: mix(.1, .95, go), aLx: mix(.85 + .15 * s, 1.5 + 1.35 * ext, go), aRx: mix(.85 - .15 * s, 1.5 + 1.35 * ext, go), aLz: mix(-.75 - .3 * c, -.12 - .95 * pull, go), aRz: mix(.75 - .3 * c, .12 + .95 * pull, go),
+        fLx: mix(.55, .15 + 1.5 * tuck, go), fRx: mix(.55, .15 + 1.5 * tuck, go), haZ: 0, lLx: mix(.55 + .35 * s, .1 + 1.1 * tuck, go), lRx: mix(.55 - .35 * s, .1 + 1.1 * tuck, go), kLx: mix(-1 - .45 * c, -.12 - 1.7 * tuck, go), kRx: mix(-1 + .45 * c, -.12 - 1.7 * tuck, go), lLz: mix(-.2, -.1 - .45 * tuck, go), lRz: mix(.2, .1 + .45 * tuck, go), fast: 60, mix: 0 }); T.haX = mix(-.9, .4 - T.aRx, go); doing = 'swim';
+    }
+    // down by the fire, on one knee over it, and flat on the ground: each is a way down that the hero comes back up by, faster when wanted
+    const up = a || run > .1 ? 3.2 : 1.5, to = (n, on, ms) => clamp(n + (on ? dt : -dt * up) / ms, 0, 1);
+    sat = to(sat, sits && !swims, 800); knelt = to(knelt, camps && !swims, 420); down = !st.dead && (swims || st.cl) ? 0 : clamp(down + (lies ? dt * (st.dead ? 1 : 1.25) : -dt * up), 0, 960); if (lies && down <= dt * 1.25) supine = !!st.dead && !!hit && hit.t < 1500 && Math.cos(hit.a - st.face) > .1;   // it falls the way the blow threw it
+    if (sat > 0) { const p = soft(sat), hh = mix(h, .06, p); over(p, { midX: .05, midZ: .34, hy: 0, chX: -.3 + .016 * breath, chY: .05, neX: .12, neY: look * .4, aLx: 1.05, aLz: -.1, fLx: .75, aRx: .75, aRz: .2, fRx: .9, haX: 0 }); legs(hh, .4 * p, -.05 * p, 0, .61 * p, .16 * p, .02 * p); T.midY = hh + HIP; }
+    if (knelt > 0) { const p = soft(knelt), hh = mix(h, .33, p), k = a && a.k === 'camp' ? a.t : 0, spark = k > 850 ? Math.max(0, Math.sin((k - 850) / 230 * Math.PI)) ** 3 : 0, lay = k < 850 ? Math.sin(k / 850 * Math.PI * 3) : 0; over(p, { midX: -.1, hy: 0, chX: -.62 + .06 * lay, chY: .12 * lay, neX: -.1, aLx: 1.05 + .2 * lay, aLz: .12, fLx: .55, aRx: 1.1 - .2 * lay + .3 * spark, aRz: -.14, fRx: .5 + .75 * spark, haX: 0 }); legs(hh, .3 * p, -.03, 0, 0, .02, 0); T.lRx = mix(T.lRx, .1, p); T.kRx = mix(T.kRx, -1.75, p); T.midY = hh + HIP; }
+    if (down > 0) { const p = soft(down / 380), k = clamp((down - 330) / 560, 0, 1) ** 2, fall = supine ? SUPINE : PRONE; over(p, KNEEL); over(p, { hy: 0, chY: 0, neY: 0, chZ: 0, midZ: 0, shX: 0, lLz: -.12, lRz: .14 }); if (k > 0) { over(k, fall); if (supine) { const q = soft(k * 2.6); T.lLx = mix(T.lLx, 1.5 - T.midX, q); T.lRx = mix(T.lRx, 2.23 - T.midX, q); T.kLx = mix(T.kLx, -.1, q); T.kRx = mix(T.kRx, -1.35, q); } T.midY += .16 * Math.sin(k * Math.PI) * (1 - k); } T.haZ = 0; }
+    const at = a && (a.at || a.dur * .42), key = a && a.k === 'swing' ? a : null;
+    if (st.dead || (down > 0 && !a)) doing = 'down';
+    else if (st.cl) { climb(st.cl, now); T.hy = T.shX = T.midZ = T.chZ = T.neY = 0; T.mix = 0; doing = 'climb'; }
+    else if (rolling) {
+      const k = Math.min(1, a.t / (a.dur * .82)), tuck = Math.sin(Math.min(1, k * 1.15) * Math.PI); doing = 'roll';
+      Object.assign(T, { chX: -1.2 * tuck, neX: -.9 * tuck, lLx: 2 * tuck, lRx: 1.8 * tuck, aLx: 1.2 * tuck, aRx: 1.1 * tuck, fLx: .4 + 1.3 * tuck, fRx: .4 + 1.1 * tuck, kLx: -2.1 * tuck, kRx: -2 * tuck, haX: -.6, fast: 28, mix: 0, midY: .8 - .34 * tuck, hy: 0, chY: 0, neY: 0, shX: 0, haZ: 0 });
+      T.midX = k >= .95 ? 0 : -Math.PI * 2 * Math.min(1, k * 1.06); R.midX.cur = T.midX;
+    } else if (a && a.k === 'back') { doing = 'back'; Object.assign(T, { chX: -.5, midY: .72 + .14 * Math.sin(Math.min(1, a.t / 260) * Math.PI), lLx: .9, lRx: -.5, aLx: .8, haZ: 0, hy: 0, fast: 45, mix: 0 }); }
+    else if (a && a.k === 'drink') { const p = soft(a.t / 230) * (1 - soft((a.t - a.dur + 260) / 260)), gulp = Math.sin(a.t / 62) * .03; doing = 'drink'; over(p, { aLx: 1.55 + gulp, aLy: -.9, aLz: 0, fLx: 1.45, neX: .42 + gulp, neY: 0, chX: .13, haZ: 0 }); }
+    else if (a && a.k === 'throw') { const p = strike(a.t, 0, 95, .6), q = soft((a.t - 200) / 220); doing = 'throw'; over(1 - q, { aLx: mix(3.3, .7, p), aLz: -.15, fLx: mix(1.5, .1, p), chY: mix(.5, -.5, p), chX: mix(.12, -.28, p), hy: turn - .15 * p }); T.mix = 60; }
+    else if (a && a.k === 'cast') { const e = Math.sin(Math.min(1, a.t / a.dur) * Math.PI); doing = 'cast'; Object.assign(T, { aLx: 1.6 * e, aRx: 1.7 * e, haX: -1.7, chX: -.2 * e, fast: 40, mix: 0 }); }
+    else if (a && a.k === 'work') {                                                    // felling, mining: in the wood on the beat of the game's own blows
+      const p = a.left ? beat(a.t, 250) : 1 - soft(a.t / 300), B = BLOWS.chop; doing = 'work';
+      Object.assign(T, { aRz: .16, haZ: 0, hy: 0, lLx: .42, kLx: -.4, lRx: -.36, kRx: -.25, lLz: -.08, lRz: .08, mix: 90 }); T.aRx = mix(2.35, 1.15, p); T.fRx = mix(1.05, .3, p); T.haX = mix(-.35, -2, p); T.chX = mix(.12, -.38, p); T.chY = mix(-.35, .2, p);
+      T.aLx = T.aRx * .96; T.aLz = .62; T.aRz -= .42; T.fLx = T.fRx + .15; T.midY = stand();
+    } else if (key && a.style === 'shot') {                                             // draw, hold, loose
+      const k = a.t / a.dur, up = k < at / a.dur * .72; doing = 'shot';
+      Object.assign(T, { fRx: 0, kLx: -.35, kRx: -.35, aRz: .16, haZ: 0, aRx: 1.5, haX: held === 'bow' ? -.72 : -2.25, aLx: 1.5, fLx: up ? 1.1 + .9 * Math.min(1, k * a.dur / at) : .5, aLz: .35, chY: up ? .45 : .25, chX: up ? .05 : .15, fast: 50, mix: 0 });
+    } else if (key) {
+      const B = BLOWS[a.style] || CUT, wound = a.ch > 60 && !a.free, ch = wound ? Math.min(1, a.ch / 750) : 0, begin = Math.max(at * .45, at - 170), hipX = swims ? .35 : 1, L = at - begin; doing = 'swing' + a.style + (wound ? '+' : '');
+      const rest = soft((a.t - Math.max(at + 90, a.dur * .72)) / (a.dur * .4)), was = { ...T };
+      T.fRx = .9; T.fLx = 1.1; T.kLx = T.kRx = -.35; T.aRz = .16; T.haZ = 0; T.lLx = .12; T.lRx = -.05; T.chX = -.06; T.lLz = -.08; T.lRz = .08; if (swims) for (const k of ['lLx', 'lRx', 'kLx', 'kRx', 'lLz', 'lRz']) T[k] = was[k];
+      Object.assign(T, B.up); T.hy = (B.up.chY || 0) * .45;
+      for (const k in ORDER) {
+        const o = k === 'haX' && a.style === 'thrust' ? ARM : ORDER[k], end = k === 'fRx' ? B.out.fRx ?? .08 : k === 'fLx' ? B.out.fLx ?? .5 : k === 'hy' ? (B.out.chY || 0) * .5 : B.out[k] ?? (k === 'aRz' ? .16 : T[k]);
+        if (!wound) T[k] = mix(T[k], end, strike(a.t, begin + L * o[0], at, Math.min(.96, B.there + o[1])));
+      }
+      if (swims) { T.midX = -.4; T.midY = .06; T.lLx = mix(was.lLx, T.lLx, .3); T.lRx = mix(was.lRx, T.lRx, .3); T.kLx = was.kLx; T.kRx = was.kRx; }
+      if (a.style === 'right' || a.style === 'left' || a.style === 'spin') T.roll = Math.PI / 2 * (a.style === 'left' ? -1 : 1);
+      if (two && held !== 'worn') { T.aLx = T.aRx * .96; T.aLz = .62; T.aRz -= .42; T.fLx = T.fRx + .15; }     // both hands on it
       if (ch) { T.aRx += Math.sin(now / 17) * .05 * ch; T.chX += .12 * ch; }
-      if (!up && S !== 'shot' && k < at + .32) tr = Math.sin(Math.min(1, (k - at * .72) / (at * .28 + .32)) * Math.PI);
-    } else if (st.swim) Object.assign(T, { midX: -1.15, midY: .3, neX: .9, aLx: 2.4 + sw, aRx: 2.4 - sw, lLx: .3 * Math.sin(now / 130), lRx: -.3 * Math.sin(now / 130), haX: -.4 });
-    if (st.grab > 0 && !st.cl && !a) { const g = Math.min(1, st.grab * 1.6); T.aLx += (2.7 - T.aLx) * g; T.fLx += (.4 - T.fLx) * g; T.aRx += (1.9 - T.aRx) * g; T.neX = .2 * g; }   // feeling for a hold
-    const sling = st.cl && !st.dead && held !== 'worn' ? back : grip;
-    if (wep.parent !== sling) { sling.add(wep); if (sling === back) wep.position.set(.22 * len, -.42 * len, 0), wep.rotation.z = .48; else wep.position.set(0, 0, 0), wep.rotation.z = 0; }
-    if (a && a.k !== 'cast') T.haZ = 0;
-    if (!(a && a.k === 'swing' && a.style === 'spin')) mid.rotation.y = 0;
-    if (st.hurt > 0) { T.chX += .5 * st.hurt; T.neX = .3 * st.hurt; }
-    const k = 1 - Math.exp(-dt / T.fast);
-    if (T.midX !== null) ease(mid, 'x', T.midX, 1 - Math.exp(-dt / 70));
-    mid.position.y += (T.midY / .7 - mid.position.y) * k;                              // poses are written for a .56 hip; the sculpt's is .8
-    ease(chest, 'x', T.chX, k); ease(chest, 'y', T.chY, k); ease(neck, 'x', T.neX, k); ease(lL, 'x', T.lLx, k); ease(lR, 'x', T.lRx, k);
-    ease(aL, 'x', T.aLx, k); ease(aL, 'z', T.aLz, k); ease(aR, 'x', T.aRx, k); ease(aR, 'z', T.aRz, k); ease(fL, 'x', T.fLx, k); ease(fR, 'x', T.fRx, k); ease(kL, 'x', T.kLx, k); ease(kR, 'x', T.kRx, k); ease(lL, 'z', T.lLz, k); ease(lR, 'z', T.lRz, k); ease(hand, 'x', held === 'worn' ? 0 : T.haX - T.fRx, k); ease(grip, 'y', T.roll, 1 - Math.exp(-dt / 40)); ease(hand, 'z', T.haZ, k);
-    ease(wep, 'y', P.wep && P.wep.type === 'Scythe' && !a ? Math.PI / 2 : 0, k);          // at rest its blade arches over the head: from behind it would be edge on
+      if (a.style === 'spin' && !wound) spin = Math.PI * 2 * soft((a.t - begin) / (a.dur * .88 - begin)) ** 1.5;            // the blade comes past the front as it lands, then goes all the way round
+      if (rest) over(rest * .75, was);
+      if (!swims) T.midY = stand() + (B.hop || 0) * Math.sin(Math.PI * clamp((a.t - at * .3) / (at * .75), 0, 1)) * (wound ? 0 : 1);
+      T.mix = Math.max(50, at * .62 - a.t);
+      const k = a.t / a.dur, c = at / a.dur; if (!wound && k > c * .72 && k < c + .32) tr = Math.sin(Math.min(1, (k - c * .72) / (c * .28 + .32)) * Math.PI);
+    }
+    if (st.grab > 0 && !st.cl && !a) { const p = Math.min(1, st.grab * 1.6); T.aLx += (2.7 - T.aLx) * p; T.fLx += (.4 - T.fLx) * p; T.aRx += (1.9 - T.aRx) * p; T.neX = .2 * p; }   // feeling for a hold
+    if (doing === 'climb') T.midY /= .7;                                                // the climbing poses are written for a .56 hip; the sculpt's is .8
+    // the weapon goes on the back when the hands are wanted: over the shoulder, and it changes hands while the arm is there
+    const sling = held !== 'worn' && !st.dead && (st.cl || sits || camps || (sat > .5 && !a)) ? back : st.dead ? wep.parent : grip;
+    if (slotOf !== sling) { slotOf = sling; stow = 0; }
+    stow += dt; if (key) stow = Math.max(stow, 1e3);
+    if (wep.parent !== sling && stow > 150) { root.updateMatrixWorld(true); sling.attach(wep); }
+    const onBack = wep.parent === back, w4 = near(key ? 14 : 60), low = sat > .3; if (onBack) low ? V.set(.22 * len, -.42 * len, 0) : V.set(.2, .16 + Math.max(0, len - 1.05), 0); else V.set(0, 0, 0); wep.position.lerp(V, w4);
+    wep.quaternion.slerp(slot.setFromEuler(EU.set(0, !onBack && P.wep && P.wep.type === 'Scythe' && !a ? Math.PI / 2 : 0, onBack ? (low ? .48 : Math.PI - .46) : 0)), w4);       // at rest a scythe's blade arches over the head: from behind it would be edge on
+    if (stow < 330 && held !== 'worn' && !key && !rolling) over(Math.sin(stow / 330 * Math.PI) ** .7, { aRx: 2.75, aRz: .1, fRx: 2.3, haX: 1.6 });
+    // the bottle: in the left hand from the belt until it is empty, or until it is thrown
+    const has = a && ((a.k === 'drink' && a.t > 70 && a.t < a.dur - 130) || (a.k === 'throw' && a.t < 95)); flask.visible = !!has || warm > 0; flask.scale.setScalar(has ? 1 : 1e-3); if (warm) warm--;   // drawn unseen at first, so that its shader is ready
+    if (has && a.col !== flaskCol) { TC.set(flaskCol = a.col); for (let i = 0; i < fcol.count; i++) { const y = FLASK.attributes.position.getY(i), k = .75 - .3 * (y > .086); y > .126 ? fcol.setXYZW(i, .3, .17, .08, 0) : fcol.setXYZW(i, TC.r * k, TC.g * k, TC.b * k, 1); } fcol.needsUpdate = true; }
+    // blend into this frame's targets
+    if (doing !== mode || (a && a !== from)) { mode = doing; from = a; fade = 0; fadeMs = T.mix; for (const r of RIG) r.off = fadeMs ? r.cur - (r.k === 'haX' ? wrist() : T[r.k]) : 0; }
+    fade += dt; const left = fadeMs ? 1 - soft(fade / fadeMs) : 0, k = near(T.fast);
+    for (const r of RIG) r.cur += ((r.k === 'haX' ? wrist() : T[r.k]) + r.off * left - r.cur) * (r.k === 'midX' && T.fast > 40 ? near(70) : k);
+    for (const r of RIG) r.o[r.ax] = r.cur;
+    chest.rotation.y = R.chY.cur - R.hy.cur + jy; chest.rotation.x += jx; chest.rotation.z += jz; mid.rotation.x += jx * .35; mid.rotation.z = jz * .3; mid.rotation.y = spin % (Math.PI * 2);
+    neck.rotation.x += jx * .6; neck.rotation.y = clamp(R.neY.cur - R.chY.cur * .7, -1.1, 1.1) - jy * .5; neck.rotation.z = -jz * .4; root.position.y -= .28 * wet;
     // the cape: hangs, streams out with speed, and its lower half lags behind (jiggle)
-    const fly = -.05 - .6 * run - .08 * Math.sin(now / 340) * (1 + run) - chest.rotation.x * (1 - run * .5);
-    ease(c1, 'x', Math.min(.05, fly), 1 - Math.exp(-dt / 110)); ease(c2, 'x', -.06 - .35 * run + .16 * Math.sin(now / 210 - .9) * (.4 + run), 1 - Math.exp(-dt / 190)); ease(c1, 'z', sw * .1, 1 - Math.exp(-dt / 160));
+    const wind = run * (.35 + .65 * Math.cos(dir)), fly = -.05 - .6 * wind - .08 * Math.sin(now / 340) * (1 + wind) - chest.rotation.x * (1 - wind * .5);
+    ease(c1, 'x', Math.min(.05, fly), 1 - Math.exp(-dt / 110)); ease(c2, 'x', -.06 - .35 * wind + .16 * Math.sin(now / 210 - .9) * (.4 + wind), 1 - Math.exp(-dt / 190)); ease(c1, 'z', sw * .1 - ps * .05, 1 - Math.exp(-dt / 160));
     SLOTS.forEach((p, si) => trim[p].wag.forEach((w, i) => { swing[si][i].rotation[w.ax] = Math.sin(now / 190 + i * 1.7) * w.amp; }));
     // a blade remembers its work for a while; a held blow heats it
     wu.uBlood.value = Math.max(0, wu.uBlood.value - dt / 40000);

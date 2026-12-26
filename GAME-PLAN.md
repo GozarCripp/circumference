@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The hero's body** (audit 1, 2, 7-9, 13, 14, 35, 38, 40-42, 46, 47, 55, 56, 60): side and back steps instead of moonwalking; blows wind through hips, shoulder and hand; its own sprint; flinches by direction and size; a living idle; a swing for every chop; bottle, throw, playing dead, sitting by the fire, making camp, stowing the weapon, wading, treading water, a fall by the direction of the blow. Pure maths in `render3d/motion.js`, `test/motion.mjs`. Rules and timing untouched.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Interface animation** (audit 6, 21, 25, 26, 36, 61): you watch the hero fall, then the words, then the button (hammering Hit cannot press it); new places come up out of the dark; panels fade and slide but give control back at once; the aiming dot fades and slides; picked-up things hop to the hero; new gear glints. New `test/panels.mjs`.
 - 2026-12-26 · `main` · **Published** auto-target, the new touch buttons and the real fire (owner's OK).
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Animation audit** (owner asked for every asset and action): `docs/audits/2026-12-26-animation.md`, 61 findings by group and size.
