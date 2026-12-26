@@ -2,7 +2,7 @@
 
 This is the single source of truth for where the project stands, so nothing is lost between sessions.
 
-> **HARD RULE:** every change to the project is logged in this file, in **§8 Change log** (newest first), in the same commit as the change. Decisions also go into §3, and new known issues into §5. When memory is compacted or anything about past work is unclear, read this file first.
+> **HARD RULE:** every change to the project is logged in this file, in **§8 Change log** (newest first), in the same commit as the change. Decisions also go into §3, and new known issues into §5. When memory is compacted, read `TODO.md` first (one page), then only the section needed here.
 
 Technical detail per chunk lives in `docs/plans/live-and-multiplayer.md`.
 
@@ -141,6 +141,8 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 ## 5. Known limitations and to-dos
 
+**Open tasks live in `TODO.md`.** This section keeps known issues.
+
 - **3D view, not yet tried on:** a real graphics card, a real phone, a real gamepad or a real internet room. Combat balance is a first guess.
 - **3D wildlife is per screen**, like the 2.5D critters: two players see different animals, and a kill shows only on your own screen. No loot from it yet.
 - **3D monsters are still pictures with the black outline drawn in**, until the owner's drawings replace them.
@@ -177,6 +179,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **`TODO.md`: a one-page running memory** (owner: "running memory that doesn't require tokens", "use the GitHub as a reference too"). Holds what's live, the "battle world" update list and the dungeon interview; `CLAUDE.md` now says to read it first and keep it pushed.
 - 2026-12-25 · `gozarbloode/zen-mccarthy-atmbir` · **Round, stylised scenery, floating touch controls, huntable wildlife** (owner, from an iPad: "bizarre aberrations", "thin black outlines", "wildlife can't be attacked and is choppy", "cactus are still the intersected art style", "rounder... more stylized", "controls need to float and pop up wherever I click"). Published to `main` with the owner's OK (undo: `git revert -m 1` of the merge commit).
   - Removed: contact shadows (SSAO), which drew ghost boxes round things; the hero's and weapons' black outline shells. See-through dither now only affects what stands between the camera and the hero. Puddles are smaller and fainter.
   - `render3d/props3d.js` (new): real models for cactus, pillar, bush, reed, stump, chest, doors, key, traps, campfire. No scenery is made of crossed pictures now, except grass and flowers. Trees have smooth trunks and round puffs for crowns. Test: `node test/props.mjs`.
