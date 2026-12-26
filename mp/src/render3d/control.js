@@ -339,7 +339,7 @@ export function update(dt, t) {
   }
   if (!a || !a.r) {
     const slow = a ? .3 : 1, wet = isDeep(pred.x, pred.y);
-    c.sprinting = !!w && !a && !wet && (sprintKey || pad.sprint) && c.stam > 0;
+    c.sprinting = !!w && !a && !wet && (sprintKey || pad.sprint);
     const sp = w ? (wet ? SWIM : c.sprinting ? SPRINT : WALK) * w.m * slow : 0;
     const k = 1 - Math.exp(-dt / (w ? 75 : 60));               // acceleration, and a short skid to a stop
     c.vx += ((w ? w.x * sp : 0) - c.vx) * k; c.vy += ((w ? w.y * sp : 0) - c.vy) * k;
@@ -347,7 +347,6 @@ export function update(dt, t) {
     mx = c.vx * s + lx; my = c.vy * s + ly;
     const to = c.lock && !c.sprinting ? angle(c.lock.x - c.x, c.lock.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
     c.face = wrap(c.face + wrap(to - c.face) * (1 - Math.exp(-dt / 70)));
-    if (c.sprinting) spend(STAMINA.sprint * s);
   }
   if (t > tired) c.stam = Math.min(STAMINA.max, c.stam + STAMINA.regen * s);
   c.stam = Math.max(-15, c.stam);                               // the last swing may overdraw, and costs you the wait
