@@ -100,6 +100,12 @@ const dungeon = (t, k) => { const Q = { k, n: t.floors[0], d: 60, floors: [], i:
   assert.equal(save.saveGame(), false); save.saveGame(); assert.equal(said(), 1); full = false; assert.ok(save.saveGame());
   emit('death', {}); assert.equal(store.get(SAVE_KEY), '');
 }
+{ // an older tab left open neither overwrites nor ends the life a newer tab is playing, and says so once
+  start(); G.room = null; save.loadGame(); assert.ok(save.saveGame());
+  const key = SAVE_KEY + '.tab'; store.set(key, 'newer'); store.set(SAVE_KEY, 'theirs');
+  assert.equal(save.saveGame(), false); save.saveGame(); emit('death', {}); save.wipeSave(); assert.equal(store.get(SAVE_KEY), 'theirs');
+  assert.equal(G.log.filter(l => /newer tab/.test(l.msg)).length, 1);
+}
 console.error = err;
 assert.deepEqual(errors, []);
 console.log('room ok');

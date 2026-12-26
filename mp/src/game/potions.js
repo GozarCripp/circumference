@@ -15,7 +15,8 @@ import { POTION_KINDS, NUKE_R, NUKE_SELF_DMG, WS } from '../core/config.js';
 import { R, WK, wx, mod } from '../core/util.js';
 import { SPECIAL_STEP } from '../data/terrain.js';
 import { terr, free, los, isVis, calcVis, escapes } from '../world/world.js';
-import { shown } from './monsters.js';
+import { shown, dot } from './monsters.js';
+import { bossy } from './souls.js';
 import { living, withPlayer } from './players.js';
 import { gainXP, die, damageMon, theName } from './combat.js';
 import {
@@ -153,8 +154,8 @@ function doNuke(known, cname) {
   say(known
     ? 'You drink a Nuke potion. You were warned. You wrote the warning.'
     : `You drink the ${cname} potion. For one brief, thermonuclear moment you are the most important thing on the planet.`, 'bad');
-  // 1. every monster in the square dies (NPCs are not in G.mons and are spared)
-  const victims = G.mons.filter(m => m && Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) <= r);
+  // 1. every ordinary monster in the square dies (NPCs are not in G.mons and are spared); the great ones lose a quarter, below
+  const hit = G.mons.filter(m => m && Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) <= r), great = hit.filter(bossy), victims = hit.filter(m => !bossy(m));
   let xp = 0;
   for (const m of victims) {
     const i = G.mons.indexOf(m);
@@ -169,11 +170,12 @@ function doNuke(known, cname) {
   // 2. every ground item in the square is vaporised
   let gone = 0;
   for (const k of [...G.items.keys()]) if (keyCheb(k) <= r) { G.items.delete(k); gone++; }
+  for (const m of great) damageMon(m, m.max / 4, { kind: 'nuke', msg: `${theName(m, 1)} loses a quarter of itself and all of its patience.` });   // after the sweep, so what they drop survives
   // 3. the news
   const n = victims.length;
   if (n === 1) say(`${theName(victims[0], 1)} ceases to be, along with any outstanding grievances. (+${xp} XP)`, 'good');
   else if (n > 1) say(`${n} things within ten tiles cease to be, along with their belongings and any outstanding grievances. (+${xp} XP)`, 'good');
-  else say('The blast finds nobody worth vaporising. The scenery takes it personally.');
+  else if (!great.length) say('The blast finds nobody worth vaporising. The scenery takes it personally.');
   if (gone) say(gone === 1 ? 'Something lying on the ground is reduced to a rumour.' : `${gone} things lying on the ground are reduced to rumours.`);
   emit('nuke', { x, y, r, kills: n });
   if (xp > 0) gainXP(xp);
@@ -272,7 +274,7 @@ function tickMonsterPoison() {
       if (!(m.poison > 0) || done.has(m) || !G.mons.includes(m)) continue;
       if (Math.abs(m.x - h.x) > MON_AI_RANGE || Math.abs(m.y - h.y) > MON_AI_RANGE) continue;
       done.add(m); m.poison--;
-      const d = 1 + R(2) + Math.floor((m.max | 0) * .04);
+      const d = dot(m, 1 + R(2) + Math.floor((m.max | 0) * .04));
       if (isVis(m.x, m.y) && shown(m)) say(`${theName(m, 1)} is poisoned. -${d}`);
       damageMon(m, d, { kind: 'poison', silent: true });
     }

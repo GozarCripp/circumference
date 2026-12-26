@@ -16,7 +16,7 @@ import {
   initWorld, blocks, isDeep, terr, calcVis, isSeen, isVis, monAt, npcAt, campAt, free, findPath,
   zoneAt, setTerrain, dist0, escapes,
 } from '../world/world.js';
-import { enterPyr, dungeonStep, restCursed } from '../world/dungeon.js';
+import { enterPyr, dungeonStep, restCursed, outside } from '../world/dungeon.js';
 import { rushPhase } from './rush.js';
 import { mayClimb, hold } from './climb.js';
 import { spawnAround, maybeSpawnShark, monAct, AI_RANGE, shown, resetRares } from './monsters.js';
@@ -217,9 +217,11 @@ function retaliate(t) {
   attack(m); endTurn();
 }
 
-/** Monsters MOVE every other tick (heroes outpace them) but attack every tick once next to their hero.
+/** Monsters MOVE every other tick (2.5D heroes outpace them) but attack every tick once next to their hero.
  *  Flitting things stay quick. */
 const offBeat = m => { m.tk = ((m.tk | 0) + 1) % 2; return m.ai !== 'flit' && m.tk === 1; };
+/** Awake and near a 3D hero they come every tick: 4 tiles a second, faster than a walk and slower than a sprint. */
+const hurries = (m, P) => seatOf(P).souls && m.awake && m.ai !== 'slow' && Math.max(Math.abs(m.x - P.x), Math.abs(m.y - P.y)) <= 10;
 const nextTo = (m, P) => Math.max(Math.abs(m.x - P.x), Math.abs(m.y - P.y)) <= 1;
 
 function monstersPhase(heroes) {
@@ -228,9 +230,10 @@ function monstersPhase(heroes) {
   for (const [key, mons] of layers) {
     for (const m of [...mons]) {
       if (!mons.includes(m) || m.former) continue;                   // Formers hunt on their own (game/formers.js)
+      if (m.leash && m.hp < m.max && !heroes.some(h => layerOf(h) === key && !outside(m, h.x, h.y))) m.hp = Math.min(m.max, m.hp + Math.ceil(m.max * .02));   // nobody in its hall: a boss mends
       const target = heroesOn(key, m.x, m.y, AI_RANGE)[0];
       if (!target) continue;
-      if (offBeat(m) && !nextTo(m, target) && !(m.wu > 0 || m.rc > 0)) continue;
+      if (offBeat(m) && !nextTo(m, target) && !hurries(m, target) && !(m.wu > 0 || m.rc > 0)) continue;
       withPlayer(target, () => {
         if (G.over) return;
         if (G.P.buffs && G.P.buffs.haste > 0 && G.turn % 2 && !(m.wu > 0)) return;   // a wind-up always lands when its glow says

@@ -254,8 +254,8 @@ function think(m) {
   stepBy(m, dx, dy);
 }
 
-/** Bleeding and burning are measured against ordinary monsters: a 3D boss, who has to last, feels them less. */
-const dot = (m, d) => (m.boss && seatOf(G.P).souls ? Math.max(1, Math.round(Math.min(d, 6) * SOULS.vsBoss)) : d);
+/** Bleeding, burning and poison are measured against ordinary monsters: a 3D boss, who has to last, feels them less. */
+export const dot = (m, d) => (m.boss && seatOf(G.P).souls ? Math.max(1, Math.round(Math.min(d, 6) * SOULS.vsBoss)) : d);
 
 /** One step, sliding along whatever is in the way. */
 function stepBy(m, dx, dy) {

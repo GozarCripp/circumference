@@ -54,6 +54,7 @@ export function initControl(canvas) {
   on('grip', e => { if (c.cl && e) { c.cl.hits = e.hits; c.cl.jolt = 1; } });
   document.addEventListener('mouseup', e => { if (e.button === 0) c.hold = false; });
   on('spell', () => { if (!c.act) c.act = { k: 'cast', t: 0, dur: 380 }; });
+  on('potion', e => { if (e && e.by === 'drink') c.act = { k: 'drink', t: 0, dur: 900 }; });          // head back, slow feet, no rolling until it is down
   on('work', () => { if (!c.act) c.act = { k: 'swing', t: 0, dur: 420, style: 'chop', done: true }; });
   document.addEventListener('mousemove', e => {
     if (document.pointerLockElement !== canvas && !(e.buttons && e.target === canvas)) return;

@@ -46,6 +46,8 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 - A boss needs at least 4 hits to kill a full-health hero, and its big attacks wind up for 1 second. Dying is game over.
 - The hall is stored on the boss (`leash`). Vents hurt only in 3D. No deep water in boss halls.
 
+- **Closing the loopholes (2026-12-26, the reviewer's suggested rules, accepted by the owner):** the hall door stays open, but a boss only takes damage from heroes inside its hall and heals 2% a tick while nobody is; its chest opens when it is dead; a nuke takes a quarter of a boss, named rare or Former; awake monsters move 4 tiles a second near a 3D hero (walk 3.5, sprint 5.6).
+
 ### Planet size (2026-12-26)
 - `WS` must be a multiple of 192 (chunks, dungeon sites, zones). 960 holds six biomes; 1152 holds 8 or 9; 1344 about 12. Changing it resets every map, so batch new biomes.
 
@@ -195,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **The 18 adversarial follow-ups fixed** (owner: "make a plan, ponytail audit the fix plan, then send it"; plan `docs/plans/followup-fixes.md`, new test `test/fights.mjs`). Saves: the newest tab owns the save. Fights in 3D: damage only comes from timed swings, big wind-ups need a roll or a stagger, elites and named rares shrug off ordinary blows, awake monsters come faster than a walk, one potion a second. Bosses: safe from outside their hall and mend when it is empty, chest shut while they live, nuke takes a quarter, poison reduced, no view switch inside a dungeon. Screen: Heal button, wide boss bar, red arc and sideways sound for attackers out of sight, "Reduce motion" honoured, touch buttons hidden behind panels. Low graphics sees 32 tiles instead of 44 (43% fewer triangles in hell) and a steady 30 fps no longer counts as slow. Room links keep the 3D view. Walkers stay out of lava.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **All 18 ponytail audit findings fixed** (owner's OK; not published yet). Rooms: a host whose device slept rejoins as a guest, collapsing dungeons no longer freeze a room, steps from guests are checked, Gate leaves others' surroundings alone, poison/folk/dungeon twists work around every hero, only fingerprints of rejoin keys are shared, only the host can replace a guest's world, the big snapshot goes to the next host every 5 s and to the rest once a minute. Saves: a death in a room keeps the solo life, a damaged save is kept as `<slot>.bad`, a full browser is reported, old room copies are cleared. Also: no loot in walls, cursed dungeons really refuse resting, no dungeon redraw while standing still, dead code and the page's double wrapper removed, tests run before every publish. New: `node test/room.mjs`, `node test/net.mjs`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Adversarial review** (owner's request, report only): 18 follow-ups in `docs/audits/2026-12-26-followups.md`, listed in `TODO.md`. Nothing fixed yet.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Ponytail ultra audit** (owner's request, report only): 18 findings in `docs/audits/2026-12-26-ponytail.md`, the top ones listed in `TODO.md`. Nothing fixed yet.

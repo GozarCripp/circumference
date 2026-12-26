@@ -51,7 +51,7 @@ const sent = new Map();                  // host: peer -> {layer, modsN}
 export const roomRole = () => role;
 export const roomPlayers = () => (players.sync(), players.players()).map(p => ({ id: p.seat && p.seat.id, name: p.seat && p.seat.name, me: players.isLocal(p),
   over: !!(p.seat && p.seat.over), collapsed: !!(p.seat && p.seat.collapsed) }));
-export const shareLink = () => location.origin + location.pathname + '?room=' + code;
+export const shareLink = () => location.origin + location.pathname + '?room=' + code + (new URLSearchParams(location.search).get('view') === '3d' ? '&view=3d' : '');
 export const netKind = () => (new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'rtc');
 
 export function newCode() {

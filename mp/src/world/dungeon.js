@@ -650,6 +650,8 @@ export function openChest() {
   const f = D.floors[D.i];
   if (!f) return;
   if (f.looted) { say('The chest is empty. You already robbed it. Twice, emotionally.'); return; }
+  const boss = G.mons.find(m => m.leash);
+  if (boss) { say(`The chest will not open. ${boss.name} has the key, in the sense that ${boss.name} is the key.`); return; }
   f.looted = 1;
   const t = typeOf(D), L = t.loot || { gold: [50, 99], gearBonus: 0 };
   const gold = L.gold[0] + R(L.gold[1] - L.gold[0] + 1) + Math.floor(D.d);

@@ -274,7 +274,7 @@ export function openMenu() {
       dblBtn,
       el('div', { class: 'pn-pair' }, [button('−', z(-1)), zoomLbl, button('+', z(1))]),
       ...(renderer.is3d() ? settings3d() : []),
-      button(renderer.is3d() ? 'Switch to the 2.5D view' : 'Try the 3D view (test)', () => { guard('view', () => { save.saveGame(); const u = new URL(location.href); if (renderer.is3d()) u.searchParams.delete('view'); else u.searchParams.set('view', '3d'); location.href = u.toString(); }); }),
+      ...(G.dg ? [] : [button(renderer.is3d() ? 'Switch to the 2.5D view' : 'Try the 3D view (test)', () => { guard('view', () => { save.saveGame(); const u = new URL(location.href); if (renderer.is3d()) u.searchParams.delete('view'); else u.searchParams.set('view', '3d'); location.href = u.toString(); }); })]),        // a boss has other numbers in the other view: no swapping in the middle of a fight
       button('How to play', openHowTo),
       classic,
       button('Play the older turn-based 3D game', () => { guard('3d', () => { save.saveGame(); location.href = '../'; }); }, 'ghost'),

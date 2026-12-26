@@ -18,7 +18,9 @@ const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 17;
 const CAP = 8192, PROP_CAP = 2048, GRASS_CAP = 5200;
 const ZG = 0.11, ZS = 0.24, WALL_H = 1.9;           // world units per height unit: ground, solid columns; wall height
 export const PX = 26;                                // art pixels per world unit
-export const VIEW_FAR = DRAW_R;
+/** How far the land reaches: shorter on low graphics. */
+export let VIEW_FAR = DRAW_R;
+export function setReach(r) { if (r !== VIEW_FAR) { VIEW_FAR = r; invalidate(true); } }
 const TREE_NEAR = 15, TREE_NEAR_MED = 6;                                // tiles: beyond this a tree loses its twigs
 export const WATER_LAYER = 1;                                          // drawn after everything else, so it can bend it
 
@@ -194,7 +196,7 @@ const BUDGET = 1.5;                                  // ms of rebuilding per fra
 let placeWas = '';
 function* build() {
   const P = G.P;
-  const R = G.dg ? 20 : DRAW_R, sideR = R + 1;
+  const R = G.dg ? 20 : VIEW_FAR, sideR = R + 1;
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) m.n = 0;
   tall.fill(0); lit = [];

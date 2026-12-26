@@ -24,7 +24,7 @@ import { belt, canThrowPoison, throwBlock, potCount } from '../game/potions.js';
 import { run, isRemote } from '../game/verbs.js';
 import { openGear } from './gear.js';
 import { iconURL, itemSpriteId, heroSprite, sprite } from '../art/assets.js';
-import { tileToClient } from '../render/renderer.js';
+import { tileToClient, is3d } from '../render/renderer.js';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // state
@@ -285,7 +285,7 @@ function build() {
     if (R.it) body.push(itemBlock(R.it));
 
     const near = inRange(m);
-    btns.push(button(near ? 'Attack' : 'Charge!', () => {
+    if (!is3d()) btns.push(button(near ? 'Attack' : 'Charge!', () => {
       if (inRange(m)) {
         run('attack', m);
         if (isRemote() || G.over || !G.mons.includes(m) || !monShown(m)) closePop(); else refresh();

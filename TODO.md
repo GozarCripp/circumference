@@ -25,30 +25,20 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] Tell the owner: old saves keep the hero but lose their map (the planet changes size)
 - [x] Test all of it, then before/after pictures for the owner
 - [x] Publish to `main`
-- [ ] After publishing: an adversarial agent writes a list of follow-ups, plus a ponytail ultra audit of the whole game (report only)
+- [x] After publishing: an adversarial agent writes a list of follow-ups, plus a ponytail ultra audit of the whole game (report only)
 
-## Audit fixes (found 2026-12-26, all 18 findings fixed on the branch, not published; full report `docs/audits/2026-12-26-ponytail.md`)
-- [x] 1. A collapsing dungeon freezes the room when the host leaves a friend inside
-- [x] 2. Dying as host in a room deletes your separate solo life (a host now keeps the older solo save)
-- [x] 3. One bad value in a save erases the whole hero: keep a copy before wiping
-- [x] 4. A host whose iPad sleeps splits the room into two worlds
-- [x] 5. Loot can land inside walls (24% of drops from strong monsters in dungeons)
-- [x] 6. Gate spell deletes monsters, gear and quest givers near other players
-- [x] 7. Host accepts any step a guest sends
-- [x] 8. Poison and dungeon twists only work around the host
-- [x] 9. Old room copies fill the storage, then saving stops silently
-- [x] 10. The publish step doesn't run the live game's tests; no test covers rooms
+## Owner's iPad notes, 2026-12-26 morning (Fable plans, Opus builds, in parallel)
+- [ ] N1. Dungeons: rooms joined by short halls of 2 to 3 squares. No mazes, no long winding corridors, nothing so tight
+- [ ] N2. Dungeon ceiling higher or invisible, so you can look down
+- [ ] N3. After the boss dies, something in its room takes you outside
+- [ ] N4. Armour on the hero looks like what it is (the diamond helm was green: it showed the quality colour, not the material); real dogs on the dog armour. Plan: `docs/plans/gear-looks.md`
+- [ ] N5. Dungeon entrances outside a little grander (small, "I like it just fine")
+- [x] N6. Touch buttons covered the Gear panel: hidden while a panel is open
 
-## Follow-ups from the adversarial review (2026-12-26, not started; full report `docs/audits/2026-12-26-followups.md`)
-- [ ] F1. An old tab overwrites newer progress
-- [ ] F2. The enemy card's Attack and Charge buttons skip stamina and timing in 3D
-- [ ] F3. An iPad in Low Power Mode drops to low graphics in 3 s and stays there
-- [ ] F6. No heal button on touch
-- [ ] F9. Thrown poison ignores the boss reduction
-- [ ] F13. The room link drops friends into the 2.5D view
-- [ ] F14-F16. Weak warning from behind; boss bar hidden under yours; "Reduce motion" does little in 3D
-- [ ] Owner decides: F4 boss killed from outside its hall; F5 2.5D as easy mode; F7 chest without the boss; F8 nuke potion deletes bosses; F10 ordinary fights need no roll; F11 bows are free wins; F12 healing while the world waits; F18 monsters safe in lava
-- [ ] F17. Low graphics is still heavy in hell (try it on the iPad)
+## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
+- [x] All 18 ponytail audit findings (`docs/audits/2026-12-26-ponytail.md`)
+- [x] All 18 adversarial follow-ups, F1 to F18 (`docs/audits/2026-12-26-followups.md`, plan `docs/plans/followup-fixes.md`)
+- [ ] Owner decides: a scythe still clears three ordinary monsters in about a second, because they die in two or three blows. Tougher monsters, or leave it?
 
 ## Dungeons: the owner's answers (2026-12-26)
 - **Build:** tight, low corridors are fine, but there are too many tiny rooms: fewer, bigger rooms.
