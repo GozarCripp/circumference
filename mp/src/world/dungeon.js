@@ -43,7 +43,7 @@ function guard(label, fn) {
   }
 }
 
-const ROUGH = ['jfloor', 'sfloor', 'cfloor', 'mfloor', 'pfloor'];   // non-slippery floor per biome (icy patches)
+const ROUGH = ['jfloor', 'sfloor', 'cfloor', 'mfloor', 'pfloor', 'hfloor'];   // non-slippery floor per biome (icy patches)
 const typeOf = D => (D && DTYPE[D.type]) || DTYPE.pyramid;
 const dirOf = D => (D && D.dir === -1 ? -1 : 1);
 const curFloor = () => (G.dg ? G.dg.floors[G.dg.i] : null);

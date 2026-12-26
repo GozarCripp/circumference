@@ -40,6 +40,7 @@ export const ZONE_ADJ = {
   castle: ['Old', 'Outer', 'Condemned', 'Hereditary', 'Foreclosed', 'Historic', 'Inner', 'Abandoned', 'Listed', 'Contested'],
   mountain: ['High', 'Bleak', 'Windward', 'Unclimbed', 'Tax-Exempt', 'Frozen', 'Upper', 'Leeward', 'Remote', 'Thin-Aired'],
   desert: ['Great', 'Empty', 'Sun-Bleached', 'Subdivided', 'Unaudited', 'Shifting', 'Outer', 'Lesser', 'Blistering', 'Rezoned'],
+  hell: ['Active', 'Smouldering', 'Deed-Restricted', 'Lower', 'Eternal', 'Fire-Adjacent', 'Grandfathered', 'Sulphurous', 'Master-Planned', 'Uncovered'],
 };
 export const ZONE_NOUN = {
   jungle: ['Deductible Jungle', 'Canopy of Mild Regret', 'Understory', 'Fern Belt', 'Vine Easement', 'Wellness Thicket', 'Monkey District', 'Mosquito Preserve', 'Green Annex', 'Tangle'],
@@ -47,6 +48,7 @@ export const ZONE_NOUN = {
   castle: ['Ruins of Lordship', 'Keep of Deferred Maintenance', 'Bailey', 'Halls of Precedent', 'Court of Small Claims', 'Ramparts', 'Gatehouse Estates', 'Battlements', 'Throne Annex', 'Crumbling Commons'],
   mountain: ['Pension Peaks', 'Summit of Diminishing Oxygen', 'Scree Fields', 'Glacier of Record', 'Hermitage', 'Goat Commons', 'Icefall', 'Pass of Last Resort', 'Cold Shoulder', 'Heights'],
   desert: ['Sands of Speculation', 'Dune Sea', 'Refund Wastes', 'Pyramid Scheme', 'Flats', 'Salt Pan of Regret', 'Mirage Estates', 'Caravan Route (Closed)', 'Barrens', 'Oasis (Under Offer)'],
+  hell: ['Magma Estates', 'Caldera Villas', 'Ember Ridge', 'Cinder Cul-de-Sac', 'Brimstone Greens', 'Slag Heights', 'Furnace Flats', 'Lake of Recurring Fees', 'Ashfall Commons', 'Burn Scar'],
 };
 export const ZONE_ENTER = zone => `You have entered ${zone}.`;
 export const FAR_LINE = 'You are now as far from home as it is possible to be. It looks a lot like everywhere else.'; // classic
