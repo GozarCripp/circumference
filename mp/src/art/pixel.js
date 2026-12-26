@@ -111,26 +111,6 @@ export function outline(c, col = PAL.outline) {
   return c;
 }
 
-/** Mirrored copy. */
-export function flipH(c) {
-  const o = canvas(c.width, c.height);
-  o.g.translate(c.width, 0); o.g.scale(-1, 1); o.g.drawImage(c, 0, 0);
-  return o.c;
-}
-/** Copy tinted toward `col` by `alpha` (opaque pixels only). Used for rare spawns, hit flashes, palette swaps. */
-export function tinted(c, col, alpha = 0.5) {
-  const o = canvas(c.width, c.height);
-  o.g.drawImage(c, 0, 0);
-  o.g.globalCompositeOperation = 'source-atop'; o.g.globalAlpha = alpha;
-  o.g.fillStyle = col; o.g.fillRect(0, 0, c.width, c.height);
-  return o.c;
-}
-/** Nearest-neighbour upscale by integer S. */
-export function scaleNearest(c, S) {
-  const o = canvas(c.width * S, c.height * S);
-  o.g.drawImage(c, 0, 0, c.width * S, c.height * S);
-  return o.c;
-}
 /** Soft pixel ground shadow (ellipse) centred at cx,cy. */
 export function shadow(g, cx, cy, rx, ry, col = PAL.shadow) {
   g.fillStyle = col;

@@ -23,6 +23,8 @@ let inited = false, unsubs = [];
 let in3d = false;                    // the 3D view swings a real weapon, so the drawn slash is skipped
 export const setFx3d = v => { in3d = v; };
 let list = [];                       // every live entry: particles 'p', texts 't', bolts 'b'
+/** The device asks for less motion: no shaking, kicks, zooms or full-screen flashes. Warnings on the enemies stay. */
+export const STILL = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const flashRecs = [];                // {e, t, dur}
 const flashMap = new WeakMap();      // entity -> rec
 const stackMap = new Map();          // "x,y" -> {n, t} floating-number stacking
@@ -547,13 +549,13 @@ export function drawFx(ctx, view, layer) {
       for (const p of list) if (p.k === 't') drawText(ctx, view, p);
       ctx.globalAlpha = 1;
       // soft white flash
-      if (screenFlash.a > 0) {
+      if (screenFlash.a > 0 && !STILL) {
         const k = 1 - screenFlash.t / screenFlash.dur;
         ctx.globalAlpha = Math.max(0, Math.min(0.25, screenFlash.a * k * k));
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, view.w, view.h);
       }
       // nuke wash: a near-white-out that cools through sun yellow to a fading orange
-      if (nukeFx.t >= 0) {
+      if (nukeFx.t >= 0 && !STILL) {
         const t = nukeFx.t, k = t / nukeFx.dur;
         if (t < 140) { ctx.globalAlpha = 0.85 * (1 - t / 400); ctx.fillStyle = '#ffffff'; }
         else { ctx.globalAlpha = Math.max(0, 0.5 * (1 - k) * (1 - k)); ctx.fillStyle = k < 0.35 ? UI.sun : UI.orange; }
@@ -599,12 +601,9 @@ export function fxActive() {
   return list.length > 0 || flashRecs.length > 0 || shk.dur > 0 || screenFlash.a > 0 || lvlText.t >= 0 || deathFx.t >= 0 || nukeFx.t >= 0 || burning;
 }
 
-/** Live entry count (debug / cap test). */
-export function fxCount() { return list.length; }
-
 /** Current screen-shake offset in device px. */
 export function shake() {
-  if (!(shk.dur > 0)) return { x: 0, y: 0 };
+  if (STILL || !(shk.dur > 0)) return { x: 0, y: 0 };
   const k = Math.max(0, 1 - shk.t / shk.dur), amp = shk.amp * k * k * lastS;
   const h = n => { const v = Math.sin(clock * 0.05 * n + n * 12.9898) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
   return { x: Math.round(h(1.3) * amp), y: Math.round(h(2.7) * amp * 0.6) };

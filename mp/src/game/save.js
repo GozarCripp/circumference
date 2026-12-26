@@ -21,10 +21,19 @@ const LOG_KEEP = 30;
 const IMMEDIATE = ['floor', 'zone', 'levelup', 'equip', 'quest', 'chest', 'claim'];   // events that save at once
 
 // Floor-map packing: one character per tile.
-const TILE_TO_CH = { pwall: '#', pfloor: '.', up: '<', down: '>', chest: 'C', void: ' ' };
 const CH_TO_TILE = { '#': 'pwall', '.': 'pfloor', '<': 'up', '>': 'down', 'C': 'chest', ' ': 'void' };
 
-let sinceTurns = 0, lastAt = 0, wired = false;
+let sinceTurns = 0, lastAt = 0, wired = false, failed = false, lost = false;
+
+// The slot belongs to the tab that opened it last. An older tab still open must not write its past over it.
+const TAB_KEY = SAVE_KEY + '.tab', TAB = Math.random().toString(36).slice(2);
+const claim = () => { lost = false; try { localStorage.setItem(TAB_KEY, TAB); } catch (e) { /* no storage */ } };
+function mine() {
+  let who = null; try { who = localStorage.getItem(TAB_KEY); } catch (e) { /* no storage */ }
+  if (!who || who === TAB) return true;
+  if (!lost) { lost = true; say('This game is open in a newer tab, so this one has stopped saving. Reload this page to carry on from there.', 'bad'); }
+  return false;
+}
 
 // ---- small helpers --------------------------------------------------------------------------------------------
 const storageOk = () => { try { return typeof localStorage !== 'undefined' && !!localStorage; } catch (e) { return false; } };
@@ -41,13 +50,6 @@ const need = (cond, what) => { if (!cond) throw new Error('save: ' + what); };
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const isArr = Array.isArray;
 
-function packMap(map) {
-  return map.map(row => {
-    let s = '';
-    for (let x = 0; x < row.length; x++) s += TILE_TO_CH[row[x]] || ' ';
-    return s;
-  });
-}
 function unpackMap(rows, s) {
   need(isArr(rows) && rows.length === s, 'floor rows');
   return rows.map(r => {
@@ -129,7 +131,7 @@ export function initSave() {
   });
   for (const ev of IMMEDIATE) on(ev, () => { saveGame(); });
   on('newgame', () => { saveGame(); });
-  on('death', () => { wipeSave(); });
+  on('death', () => { if (!G.room) wipeSave(); });                 // in a room the slot holds a separate solo life
   try {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveGame(); });
     if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { saveGame(); });
@@ -141,24 +143,29 @@ export function saveGame() {
   try {
     if (G.room) return false;                           // MULTIPLAYER: the room's world is not this device's solo life
     if (!G.P || G.over || !G.seen || !G.pyr || !storageOk()) return false;
+    if (!mine()) return false;
     if (G.dg && !G.P.ow) return false;                  // mid-swap: refuse rather than write half a life
     let json;
     try { json = JSON.stringify(snapshot(false)); localStorage.setItem(SAVE_KEY, json); }
     catch (e) {
       try { json = JSON.stringify(snapshot(true)); localStorage.setItem(SAVE_KEY, json); }
-      catch (e2) { return false; }
+      catch (e2) {
+        if (!failed) { failed = true; say('This life could not be saved: the browser has no room left for it.', 'bad'); }
+        return false;
+      }
     }
-    sinceTurns = 0; lastAt = Date.now();
+    failed = false; sinceTurns = 0; lastAt = Date.now();
     return true;
   } catch (e) { return false; }
 }
 
-/** Restore a saved life into G. Returns false if there is none, or it is corrupt (this game's own slot is then wiped;
+/** Restore a saved life into G. Returns false if there is none, or it is corrupt (this game's own slot is then moved to '<slot>.bad';
  *  the old shared slot is left as it is). Never throws. */
 export function loadGame() {
   let raw = null, old = false;
   try {
     if (!storageOk()) return false;
+    claim();
     raw = localStorage.getItem(SAVE_KEY);
     if (raw === null) { raw = localStorage.getItem(OLD_SAVE_KEY); old = true; }
   } catch (e) { return false; }
@@ -168,7 +175,7 @@ export function loadGame() {
     if (old) saveGame();
     return true;
   } catch (e) {
-    if (!old) wipeSave();
+    if (!old) { wipeSave(); try { localStorage.setItem(SAVE_KEY + '.bad', raw); } catch (_) { /* no room for a copy */ } }
     return false;
   }
 }
@@ -291,4 +298,4 @@ export function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } cat
 
 /** End the saved life (death is permanent; also used by "Give up" in the menu). Emptied rather than removed, or the old
  *  slot's hero would come back after every death. */
-export function wipeSave() { try { localStorage.setItem(SAVE_KEY, ''); } catch (e) { /* ignore */ } }
+export function wipeSave() { if (!mine()) return; try { localStorage.setItem(SAVE_KEY, ''); } catch (e) { /* ignore */ } }

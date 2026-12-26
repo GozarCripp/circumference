@@ -28,12 +28,12 @@ import { spawnCount, crowded } from '../game/formers.js';
 const WALLISH = /wall|void|pillar|rock|deep|lock|tree/;   // tile keys that are not floor (for the crowding cap)
 import { WS, BAG } from '../core/config.js';
 import { R, pick, WK, wx } from '../core/util.js';
-import { h2, dist0, calcVis, blocks, isDeep, isVis, free, monAt, terrKey, siteAtDoor, siteInfo, SITE, dgType } from './world.js';
+import { h2, dist0, calcVis, blocks, isDeep, isVis, free, monAt, terrKey, siteAtDoor, siteInfo, SITE } from './world.js';
 import { mkMon } from '../game/monsters.js';
 import { genGear, gearItem, scrollItem, potionItem, goldItem, pickup, pieces } from '../game/loot.js';
 import { randomSpell } from '../game/spells.js';
 import { hurt } from '../game/combat.js';
-import { living, seatOf, withPlayer } from '../game/players.js';
+import { living, players, seatOf, sync, withPlayer } from '../game/players.js';
 import { DTYPE, TWISTS } from '../data/dungeons.js';
 
 const warned = new Set();
@@ -650,6 +650,8 @@ export function openChest() {
   const f = D.floors[D.i];
   if (!f) return;
   if (f.looted) { say('The chest is empty. You already robbed it. Twice, emotionally.'); return; }
+  const boss = G.mons.find(m => m.leash);
+  if (boss) { say(`The chest will not open. ${boss.name} has the key, in the sense that ${boss.name} is the key.`); return; }
   f.looted = 1;
   const t = typeOf(D), L = t.loot || { gold: [50, 99], gearBonus: 0 };
   const gold = L.gold[0] + R(L.gold[1] - L.gold[0] + 1) + Math.floor(D.d);
@@ -700,47 +702,57 @@ function ventTick() {
   });
 }
 
-let lastHp = -1, lastTurn = -1, cursedSaid = -999, curD = null;
+let curD = null;
 
-function onTurn(e) {
-  const D = G.dg, P = G.P;
-  if (!D || G.over || !P) { lastTurn = -1; return; }
-  const t = typeOf(D), tw = t.twist;
-  if (tw === 'collapse') tickCollapse(D, t);
-  else if (tw === 'flooded') {
-    if (isDeep(P.x, P.y) && G.turn % 2 === 0) {
-      const heavy = (guard('pieces', pieces) || {}).heavy || 0;
-      hurt({ name: 'the water rates', col: '#3f76e4' }, 1 + (heavy >= 2 ? 1 : 0),
-        heavy >= 2 ? 'The water bills you, with a surcharge for the armour.' : 'The water takes its cut.', 'drown');
-    }
-  } else if (tw === 'swarm') {
-    if (G.turn % 6 === 0) swarmSpawn(D);
-  } else if (tw === 'cursed') {
-    if (e && e.resting && lastTurn === G.turn - 1 && lastHp >= 0 && lastHp < P.max && P.hp > 1) P.hp -= 1;   // undo the rest heal
-    if (e && e.resting && G.auto && G.auto.kind === 'rest') {
-      G.auto = null; emit('auto', { auto: null });
-      if (G.turn - cursedSaid > 15) { cursedSaid = G.turn; say('You try to rest. The curse declines your application.', 'bad'); }
-    }
-  }
-  lastHp = P.hp; lastTurn = G.turn;
+/** Twists act once a tick on each hero inside; a dungeon's countdown and a floor's newcomers once however many are there. */
+function onTurn() {
+  sync();
+  const done = new Set(), once = o => !done.has(o) && !!done.add(o);
+  for (const h of living()) withPlayer(h, () => {
+    const D = G.dg, P = G.P;
+    if (!D || G.over) return;
+    const t = typeOf(D), tw = t.twist;
+    if (tw === 'collapse') { if (once(D)) tickCollapse(D, t); }
+    else if (tw === 'flooded') {
+      if (isDeep(P.x, P.y) && G.turn % 2 === 0) {
+        const heavy = (guard('pieces', pieces) || {}).heavy || 0;
+        hurt({ name: 'the water rates', col: '#3f76e4' }, 1 + (heavy >= 2 ? 1 : 0),
+          heavy >= 2 ? 'The water bills you, with a surcharge for the armour.' : 'The water takes its cut.', 'drown');
+      }
+    } else if (tw === 'swarm' && G.turn % 6 === 0 && once(curFloor())) swarmSpawn(D);
+  });
+}
+
+/** Resting in a cursed dungeon mends nothing (game/turn.js asks): it is refused, and the hero told so. */
+export function restCursed() {
+  if (!G.dg || typeOf(G.dg).twist !== 'cursed') return false;
+  if (G.auto && G.auto.kind === 'rest') { G.auto = null; emit('auto', { auto: null }); }
+  const seat = seatOf(G.P);
+  if (!(G.turn - seat.cursedSaid <= 15)) { seat.cursedSaid = G.turn; say('You try to rest. The curse declines your application.', 'bad'); }
+  return true;
 }
 
 function tickCollapse(D, t) {
   if (D.cl) return;
   if (!(D.tw.left > 0)) D.tw.left = collapseBudget(D);
   D.tw.left--;
-  const left = D.tw.left, full = collapseBudget(D);
-  if (left === Math.floor(full / 2)) say('Dust sifts down from the ceiling. It is about half way through its notice period.', 'bad');
-  else if (left === 40) say('A beam groans. You estimate forty turns before the ceiling makes its decision final.', 'bad');
-  else if (left === 15) say('Pieces of ceiling are now arriving independently. Fifteen turns, at most.', 'bad');
-  else if (left === 5) say('Five turns. The building is clearing its desk.', 'bad');
+  const left = D.tw.left, full = collapseBudget(D), inside = living().filter(h => seatOf(h).dg === D);
+  const tell = (msg, cls) => { for (const h of inside) withPlayer(h, () => say(msg, cls)); };
+  if (left === Math.floor(full / 2)) tell('Dust sifts down from the ceiling. It is about half way through its notice period.', 'bad');
+  else if (left === 40) tell('A beam groans. You estimate forty turns before the ceiling makes its decision final.', 'bad');
+  else if (left === 15) tell('Pieces of ceiling are now arriving independently. Fifteen turns, at most.', 'bad');
+  else if (left === 5) tell('Five turns. The building is clearing its desk.', 'bad');
   if (left > 0) return;
-  hurt({ name: 'a falling ceiling', col: '#8c8c8c' }, Math.max(3, Math.ceil(G.P.max * .2)),
-    'The ceiling comes down. You are expelled through a gap with the efficiency of a redundancy.', 'crush');
-  if (G.over || G.dg !== D) return;      // insurance may already have moved the hero out
-  D.floors = []; D.i = 0; D.tw.left = full;
-  gotoFloor(-1);
-  say(`${t.name} settles into a new shape behind you. Whatever you mapped in there is no longer accurate.`, 'sys');
+  for (const h of inside) withPlayer(h, () => {
+    hurt({ name: 'a falling ceiling', col: '#8c8c8c' }, Math.max(3, Math.ceil(h.max * .2)),
+      'The ceiling comes down. You are expelled through a gap with the efficiency of a redundancy.', 'crush');
+    if (!G.over && G.dg === D) gotoFloor(-1);      // insurance may already have moved the hero out
+  });
+  D.tw.left = full;
+  sync();
+  if (players().some(h => seatOf(h).dg === D)) return;      // someone lies in there, dead or disconnected: their floor has to stay
+  D.floors = []; D.i = 0;
+  tell(`${t.name} settles into a new shape behind you. Whatever you mapped in there is no longer accurate.`, 'sys');
 }
 
 function swarmSpawn(D) {
@@ -776,10 +788,10 @@ let wired = false;
 export function initDungeons() {
   if (wired) return;
   wired = true;
-  on('turn', e => { guard('vents', ventTick); guard('turn', () => onTurn(e)); });
+  on('turn', () => { guard('vents', ventTick); guard('turn', onTurn); });
   on('floor', e => guard('floor', () => onFloor(e)));
-  on('loaded', () => { curD = G.dg || null; lastTurn = -1; });
-  on('newgame', () => { curD = null; lastTurn = -1; });
+  on('loaded', () => { curD = G.dg || null; });
+  on('newgame', () => { curD = null; });
 }
 initDungeons();
 

@@ -5,7 +5,7 @@ import { on } from '../core/bus.js';
 import { audioBus } from './sfx.js';
 import { terr, biome } from '../world/world.js';
 
-let ctx = null, beds = null, last = 0, nextCall = 0;
+let ctx = null, beds = null, last = 0, nextCall = 0, ear = 0;      // ear: which way the camera looks
 function start(bus) {
   ctx = bus.ctx;
   const buf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -19,9 +19,9 @@ function start(bus) {
   // lfo on danger's gain would leak when silent: gate it
   const gate = ctx.createGain(); gate.gain.value = 0; beds.danger.g.disconnect(); beds.danger.g.connect(gate).connect(bus.out); beds.danger.gate = gate; beds.danger.g.gain.value = .05;
 }
-function chirp(f0, f1, n, gap, vol, type = 'sine') {
+function chirp(f0, f1, n, gap, vol, type = 'sine', pan = Math.random() * 1.6 - .8) {
   const bus = audioBus(); if (!bus) return;
-  const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, out = p || bus.out; if (p) { p.pan.value = Math.random() * 1.6 - .8; p.connect(bus.out); }
+  const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, out = p || bus.out; if (p) { p.pan.value = pan; p.connect(bus.out); }
   for (let i = 0; i < n; i++) { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + .02 + i * gap; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + gap * .7); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0005, t + gap * .85); o.connect(g).connect(out); o.start(t); o.stop(t + gap); }
 }
 function whoosh(f, dur, vol) {
@@ -35,9 +35,13 @@ export function initAmbient() {
   on('stagger', () => { chirp(140, 45, 1, .4, .3, 'square'); chirp(900, 300, 1, .3, .08, 'sawtooth'); });
   on('hit', e => { if (e && (e.big || e.exec)) { chirp(e.exec ? 90 : 130, 30, 1, e.exec ? .5 : .28, .4); whoosh(e.exec ? 700 : 1100, .22, .5); } });
   on('dodge', e => whoosh(e && e.heavy ? 380 : 620, .32, .3));
-  on('windup', e => (e && e.big ? chirp(70, 210, 1, 1, .16, 'sawtooth') : chirp(180, 260, 1, .22, .07, 'sawtooth')));
+  on('windup', e => {
+    const m = e && e.mon, pan = m ? -Math.sin(Math.atan2(G.P.x - m.x, G.P.y - m.y) - ear) : 0;           // from the side it stands on
+    if (e && e.big) chirp(70, 210, 1, 1, .16, 'sawtooth', pan); else chirp(180, 260, 1, .22, .07, 'sawtooth', pan);
+  });
 }
-export function updateAmbient(now, night, danger) {
+export function updateAmbient(now, night, danger, yaw) {
+  ear = yaw;
   if (now - last < 500) return;
   last = now;
   const bus = audioBus(); if (!bus) return;

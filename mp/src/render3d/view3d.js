@@ -7,7 +7,7 @@ import { G } from '../core/state.js';
 import { on } from '../core/bus.js';
 import * as assets from '../art/assets.js';
 import { ambient } from '../render/lighting.js';
-import { drawFx, shake, flashOf, setFx3d } from '../render/fx.js';
+import { drawFx, shake, flashOf, setFx3d, STILL } from '../render/fx.js';
 import { itemShine } from '../render/ambience.js';
 import { shown } from '../game/monsters.js';
 import { con, theName } from '../game/combat.js';
@@ -17,7 +17,7 @@ import { panelOpen } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
-import { initWorld3d, updateWorld, invalidate, setGrass, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
+import { initWorld3d, updateWorld, invalidate, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
@@ -37,9 +37,9 @@ import * as control from './control.js';
 const { c } = control;
 const FOV = 66, BACK = phone ? 4.6 : 2.9, HEAD = phone ? 1.3 : 1.02, SHOULDER = .5;       // camera: distance behind, height, offset to the side
 const TIERS = {                                                // graphics settings
-  high: { px: 1.5, shadow: 2048, post: true, grass: 1, life: 1 },
-  medium: { px: 1, shadow: 1024, post: true, grass: .55, life: .8 },
-  low: { px: .75, shadow: 0, post: false, grass: .2, life: .5 },
+  high: { px: 1.5, shadow: 2048, post: true, grass: 1, life: 1, far: 44 },
+  medium: { px: 1, shadow: 1024, post: true, grass: .55, life: .8, far: 44 },
+  low: { px: .75, shadow: 0, post: false, grass: .2, life: .5, far: 32 },
 };
 let gl = null, scene = null, camera = null, cv3 = null, ov = null, octx = null, fxS = 3, dpr = 1;
 let sun = null, hemi = null, torch = null, dome = null, dust = null, me = null, reticle = null;
@@ -111,16 +111,16 @@ export function resize() {
   fxS = dpr * Math.max(2.4, Math.min(4.2, Math.min(w, h) / 190));
   camera.aspect = w / h; camera.updateProjectionMatrix();
   if (tier !== want || !stats.tier) {
-    tier = stats.tier = want; setGrass(q.grass); setLife(q.life);
+    tier = stats.tier = want; setGrass(q.grass); setReach(q.far); setLife(q.life);
     const was = gl.shadowMap.enabled; gl.shadowMap.enabled = sun.castShadow = q.shadow > 0;
     if (q.shadow && sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     if (was !== gl.shadowMap.enabled) scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
   }
 }
-/** Automatic graphics: a run of slow frames steps the tier down (never up again, so it cannot flap). */
+/** Automatic graphics: a run of slow frames (under 25 a second, so a steady 30 is left alone) steps the tier down (never up again, so it cannot flap). */
 function govern(dt) {
   if ((G.opts && TIERS[G.opts.gfx]) || dt > 400 || document.hidden) return;
-  slowFrames = dt > 27 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+  slowFrames = dt > 40 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
   if (slowFrames > 75 && tier !== 'low') { slowFrames = 0; autoTier = tier === 'high' ? 'medium' : 'low'; resize(); }
 }
 
@@ -462,10 +462,10 @@ function cam(dt) {
   for (let d = .2; d <= far; d += .12) { const f = d / far, x = pivot.x + bx * d + cy * side * f, y = pivot.y + by * d - sy * side * f; if ([0, G.dg ? .26 : 0].some(e => coverAt(x + cy * e * c.side, y - sy * e * c.side) > h + bz * d - .12)) { free = Math.max(.08, d - .25); break; } }
   if (c.cl && free < camD) camD = free;                        // never inside the rock, not even for a frame
   camD += (free - camD) * (free < camD ? 1 - Math.exp(-dt / 35) : 1 - Math.exp(-dt / 260));
-  const f = camD / far, s = shake() || {}, sx = (s.x || 0) * .004, kick = Math.max(0, 1 - (performance.now() - kickT) / 170) ** 2;
+  const f = camD / far, s = shake() || {}, sx = (s.x || 0) * .004, kick = STILL ? 0 : Math.max(0, 1 - (performance.now() - kickT) / 170) ** 2;
   camera.position.set(pivot.x + bx * camD + cy * (side * f + sx), Math.min(h + bz * camD, G.dg ? roofAt(pivot.x + bx * camD, pivot.y + by * camD) - .3 : 1e9) + (s.y || 0) * .004, pivot.y + by * camD - sy * (side * f + sx));
   camera.rotation.set(pitch + .02 * kick, yaw, .012 * kick * c.side);
-  const fov = FOV + (c.sprinting ? 6 : 0) - 3 * kick + (camera.aspect < 1 ? 12 : 0); if (Math.abs(fov - camera.fov) > .02) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt / 120)); camera.updateProjectionMatrix(); }
+  const fov = FOV + (c.sprinting && !STILL ? 6 : 0) - 3 * kick + (camera.aspect < 1 ? 12 : 0); if (Math.abs(fov - camera.fov) > .02) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt / 120)); camera.updateProjectionMatrix(); }
 }
 
 export function render(now) {
@@ -485,7 +485,7 @@ export function render(now) {
   if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
   overlay();
   updateHud3(c, now);
-  updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)));
+  updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)), c.yaw);
   stats.ms = performance.now() - t0; stats.frame += (raw - stats.frame) * .05;
   govern(raw);
 }
@@ -502,13 +502,32 @@ function proj(x, y, z) {
   if (PV.z > 1 || PV.z < -1) return null;
   return { x: (PV.x + 1) / 2 * ov.width, y: (1 - PV.y) / 2 * ov.height, ppu: ov.height / (2 * Math.tan(camera.fov * Math.PI / 360) * Math.max(.3, d)), d };
 }
-function bar(p, w, f, col) { const h = Math.max(4 * dpr, w * .09), x = Math.round(p.x - w / 2), y = Math.round(p.y - h), b = Math.max(1, Math.round(1.5 * dpr)); octx.fillStyle = '#1a1023'; octx.fillRect(x - b, y - b, w + 2 * b, h + 2 * b); octx.fillStyle = col; octx.fillRect(x, y, Math.max(1, Math.round(w * f)), h); }
+function bar(p, w, f, col, h = Math.max(4 * dpr, w * .09)) { const x = Math.round(p.x - w / 2), y = Math.round(p.y - h), b = Math.max(1, Math.round(1.5 * dpr)); octx.fillStyle = '#1a1023'; octx.fillRect(x - b, y - b, w + 2 * b, h + 2 * b); octx.fillStyle = col; octx.fillRect(x, y, Math.max(1, Math.round(w * f)), h); }
 function label(txt, x, y, px, col) { octx.font = `${Math.round(px)}px "Titan One", system-ui, sans-serif`; octx.textAlign = 'center'; octx.textBaseline = 'alphabetic'; octx.lineWidth = px * .28; octx.lineJoin = 'round'; octx.strokeStyle = '#2a0a3a'; octx.strokeText(txt, x, y); octx.fillStyle = col; octx.fillText(txt, x, y); }
+const HB = document.getElementsByClassName('hb-b');
+/** The fight's bar: wide, low and always in the same place, like the games this borrows from. */
+function bossBar(m) {
+  const slim = innerWidth < 600, menu = HB[0] && HB[0].getBoundingClientRect(), y = (menu && menu.top > innerHeight / 2 ? menu.top : innerHeight) * dpr - (slim ? 186 : 14) * dpr, w = Math.min(ov.width * (slim ? .8 : .42), 560 * dpr);      // upright phone: above the buttons
+  bar({ x: ov.width / 2, y }, w, Math.max(0, m.hp / m.max), '#ff5d6c', 9 * dpr);
+  label(m.name || theName(m, true), ov.width / 2, y - 16 * dpr, (slim ? 13 : 15) * dpr, '#ffe9a8');
+}
+/** Somebody out of sight is winding up: a red arc round the middle of the screen, on their side of it. */
+function behind(m, r) {
+  const a = react.get(m); if (!a || a.k !== 'wind') return;
+  const p = proj(r.x, r.y, standY(m.x, m.y) + .5); if (p && p.x > 0 && p.x < ov.width && p.y > 0 && p.y < ov.height) return;
+  const to = -Math.PI / 2 - (Math.atan2(c.x - r.x, c.y - r.y) - c.yaw), k = tell(performance.now() - a.t0, a.ticks);
+  octx.globalAlpha = .35 + .65 * k; octx.strokeStyle = k >= 1 ? '#ffd9a0' : '#ff3b30'; octx.lineWidth = (a.big ? 13 : 8) * dpr; octx.lineCap = 'round';
+  octx.beginPath(); octx.arc(ov.width / 2, ov.height / 2, Math.min(ov.width, ov.height) * .34, to - .28, to + .28); octx.stroke(); octx.globalAlpha = 1;
+}
 function overlay() {
   octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ov.width, ov.height);
   Object.assign(fxView, { S: fxS, w: ov.width, h: ov.height, dpr });
   drawFx(octx, fxView, 'world');
+  const boss = G.mons.filter(m => m.boss && shown(m) && near(m, 12) && (m.awake || m === c.lock)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+  if (boss) bossBar(boss);
   for (const m of G.mons) {
+    if (disp.has(m)) behind(m, disp.get(m));
+    if (m === boss) continue;
     const lock = m === c.lock; if (!near(m, 12) || !shown(m) || (m.hp >= m.max && !lock && !m.boss && !m.elite)) continue;
     const r = disp.get(m), s = assets.sprite(assets.monSpriteId(m)); if (!r) continue;
     const p = proj(r.x, r.y, standY(m.x, m.y) + s.ay / PX * size(m) + .12 - curve(r.x, r.y)); if (!p) continue;

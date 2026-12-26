@@ -16,7 +16,7 @@ import {
   initWorld, blocks, isDeep, terr, calcVis, isSeen, isVis, monAt, npcAt, campAt, free, findPath,
   zoneAt, setTerrain, dist0, escapes,
 } from '../world/world.js';
-import { enterPyr, dungeonStep } from '../world/dungeon.js';
+import { enterPyr, dungeonStep, restCursed, outside } from '../world/dungeon.js';
 import { rushPhase } from './rush.js';
 import { mayClimb, hold } from './climb.js';
 import { spawnAround, maybeSpawnShark, monAct, AI_RANGE, shown, resetRares } from './monsters.js';
@@ -24,7 +24,7 @@ import { attack, inRange, hurt, die, theName } from './combat.js';
 import { pickup, pieces } from './loot.js';
 import { tickSpells } from './spells.js';
 import { formersPhase } from './formers.js';
-import { seatOf, adopt, players, living, withPlayer, layerOf, heroesOn, local } from './players.js';
+import { seatOf, adopt, living, withPlayer, layerOf, heroesOn } from './players.js';
 
 // ---- module state (only ever touched from functions, never at import time) --------------------------------------
 // Per-hero tick state lives on P.seat (game/players.js): acted / rested this tick, queued step, held direction,
@@ -86,7 +86,7 @@ export function newGame() {
  *  otherwise moves if not blocked, then pickup(), then pyramid door / stairs / chest triggers.
  *  Returns true if a turn was spent (the caller then calls endTurn()). Does NOT call endTurn itself. */
 export function step(dx, dy) {
-  if (G.over) return false;
+  if (G.over || ![dx, dy].every(d => Number.isInteger(d) && Math.abs(d) <= 1)) return false;      // guests send these numbers
   const P = G.P, nx = P.x + dx, ny = P.y + dy;
   const m = monAt(nx, ny);
   if (m) { attack(m); return true; }
@@ -163,12 +163,6 @@ export function roll(dur, a) {
   return true;
 }
 
-/** True while the player may still act this tick. */
-export const canAct = () => !T().acted && !G.over;
-
-/** Drop a queued step (input.js calls this on key release so a held key does not overshoot). */
-export function clearQueue() { T().queued = null; }
-
 /** Direction key held down (input.js): repeat that step every tick until setHeld(null). */
 export function setHeld(dir) { const t = T(); t.held = dir ? [dir[0], dir[1]] : null; if (!dir) t.queued = null; }
 
@@ -223,9 +217,11 @@ function retaliate(t) {
   attack(m); endTurn();
 }
 
-/** Monsters MOVE every other tick (heroes outpace them) but attack every tick once next to their hero.
+/** Monsters MOVE every other tick (2.5D heroes outpace them) but attack every tick once next to their hero.
  *  Flitting things stay quick. */
 const offBeat = m => { m.tk = ((m.tk | 0) + 1) % 2; return m.ai !== 'flit' && m.tk === 1; };
+/** Awake and near a 3D hero they come every tick: 4 tiles a second, faster than a walk and slower than a sprint. */
+const hurries = (m, P) => seatOf(P).souls && m.awake && m.ai !== 'slow' && Math.max(Math.abs(m.x - P.x), Math.abs(m.y - P.y)) <= 10;
 const nextTo = (m, P) => Math.max(Math.abs(m.x - P.x), Math.abs(m.y - P.y)) <= 1;
 
 function monstersPhase(heroes) {
@@ -234,9 +230,10 @@ function monstersPhase(heroes) {
   for (const [key, mons] of layers) {
     for (const m of [...mons]) {
       if (!mons.includes(m) || m.former) continue;                   // Formers hunt on their own (game/formers.js)
+      if (m.leash && m.hp < m.max && !heroes.some(h => layerOf(h) === key && !outside(m, h.x, h.y))) m.hp = Math.min(m.max, m.hp + Math.ceil(m.max * .02));   // nobody in its hall: a boss mends
       const target = heroesOn(key, m.x, m.y, AI_RANGE)[0];
       if (!target) continue;
-      if (offBeat(m) && !nextTo(m, target) && !(m.wu > 0 || m.rc > 0)) continue;
+      if (offBeat(m) && !nextTo(m, target) && !hurries(m, target) && !(m.wu > 0 || m.rc > 0)) continue;
       withPlayer(target, () => {
         if (G.over) return;
         if (G.P.buffs && G.P.buffs.haste > 0 && G.turn % 2 && !(m.wu > 0)) return;   // a wind-up always lands when its glow says
@@ -260,7 +257,7 @@ function worldNews() {
 }
 
 /** Advance the world one turn (classic endTurn): turn++, far-side check, poison, regen (resting heals every turn),
- *  drowning + shark spawns in deep water, death check, spawnAround, calcVis, monPhase (twice if P.slowed; skipped on
+ *  drowning + shark spawns in deep water, death check, spawnAround, calcVis, monsters (twice if P.slowed; skipped on
  *  alternate turns while P.buffs.haste), buffs/MP tick, camp upkeep, day-phase lines, zone change, calcVis, emit('turn'). */
 function heroPhase(resting) {
   const P = G.P;
@@ -280,7 +277,7 @@ function heroPhase(resting) {
   // regeneration: resting every turn (double within 2 tiles of the camp), otherwise every 5th turn; space-age faster.
   // In 3D nothing mends while something awake is within 9 tiles: a mistake in a fight stays made
   if (P.hp < P.max && !(T().souls && G.mons.some(m => m.awake && cheb(m.x, m.y) <= 9))) {
-    if (resting) P.hp = Math.min(P.max, P.hp + (campNear(2) ? 2 : 1));
+    if (resting && !restCursed()) P.hp = Math.min(P.max, P.hp + (campNear(2) ? 2 : 1));
     else if (G.turn % 5 === 0 || (pc.space && G.turn % (6 - pc.space) === 0)) P.hp++;
   }
 

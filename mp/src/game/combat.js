@@ -4,7 +4,7 @@
 // Layering: game/ never imports render/, ui/, audio/ — everything visible goes out through the event bus.
 import { G, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
-import { SOULS, bossy, capOf, taken } from './souls.js';
+import { SOULS, bossy, capOf, moveOf, taken } from './souls.js';
 import { poiseMax, STAGGER, POISE_RESET, EXECUTE, FLINCH } from './moves.js';
 import { seatOf, layerOf, heroesOn, withPlayer } from './players.js';
 import { dropFormerLoot } from './formers.js';
@@ -13,6 +13,7 @@ import { CON } from '../core/config.js';
 import { R, pick } from '../core/util.js';
 import { HITS, DEATHS, CON_TEXT } from '../data/flavor.js';
 import { los, locName, zoneAt, free, isDeep } from '../world/world.js';
+import { outside } from '../world/dungeon.js';
 import { defense, pieces, dropLoot } from './loot.js';
 import { resolveInsurance } from './quests.js';
 
@@ -39,10 +40,19 @@ export function inRange(m) {
       : d <= 1;
 }
 
+/** A boss in its hall feels nothing that is done to it from outside. */
+function barred(m) {
+  if (!m.leash || !outside(m, G.P.x, G.P.y)) return false;
+  if (!(G.turn - m.barT < 12)) { m.barT = G.turn; say(`${theName(m, 1)} ignores you. The hall only counts what happens inside it.`); }
+  return true;
+}
+
 /** Player attacks m with the equipped weapon (cleave / multi / slow tags as classic). Does not end the turn. */
 export function attack(m) {
   try {
     if (!alive(m) || m.hp <= 0 || handsFull()) return;
+    if (seatOf(G.P).souls && !seatOf(G.P).mv) return;               // in 3D a blow only comes from a swing, which costs stamina and time
+    if (barred(m)) return;
     const P = G.P, w = P.wep, tags = tagsOf(w);
     if (P.buffs && P.buffs.feign) P.buffs.feign = 0;              // swinging a weapon ends feign death
     const targets = tags.includes('cleave') ? G.mons.filter(touching) : [];
@@ -74,7 +84,7 @@ function hitOne(m, w) {
   if (mv && !dead) batter(m, mv);
 }
 
-/** 3D combat: wear down a monster's balance. A solid hit spoils its wind-up, enough of them stagger it, a heavy one shoves it. */
+/** 3D combat: wear down a monster's balance. A solid hit spoils a quick wind-up, enough of them stagger it, a heavy one shoves it. */
 function batter(m, mv) {
   if (!(G.turn - m.poT <= POISE_RESET)) m.po = 0;
   m.poT = G.turn;
@@ -82,7 +92,7 @@ function batter(m, mv) {
   if (m.po >= poiseMax(m)) {
     m.po = 0; m.stun = STAGGER; m.stagAt = G.turn; m.stag = G.turn + STAGGER; m.wu = m.rc = 0;
     emit('stagger', { mon: m });
-  } else if (m.wu > 0 && !m.boss && mv.poise >= FLINCH) { m.wu = 0; m.rc = 1; }
+  } else if (m.wu > 0 && !bossy(m) && !m.elite && moveOf(m).wind < SOULS.big && mv.poise >= FLINCH) { m.wu = 0; m.rc = 1; }   // a big one has to be rolled, or staggered
   if (mv.push && !m.boss && m.ai !== 'swim') {
     const x = m.x + Math.sign(m.x - G.P.x), y = m.y + Math.sign(m.y - G.P.y);
     if ((x !== m.x || y !== m.y) && free(x, y) && !isDeep(x, y)) { m.x = x; m.y = y; }
@@ -93,7 +103,7 @@ function batter(m, mv) {
  *  The one funnel for all damage to monsters. Returns true if it died. */
 export function damageMon(m, d, opts = {}) {
   try {
-    if (!alive(m)) return false;
+    if (!alive(m) || barred(m)) return false;
     const kind = opts.kind || 'spell';
     d = Math.max(1, Math.round(isInt(d) ? d : 1));
     m.hp -= d;

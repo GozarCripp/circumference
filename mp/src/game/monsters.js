@@ -201,15 +201,6 @@ export function monAct(m) {
   try { think(m); } catch (e) { warnOnce('ai', e); }
 }
 
-/** Every awake monster within 24 tiles takes its turn (statuses, ranged, melee, movement by behaviour). */
-export function monPhase() {
-  for (const m of [...G.mons]) {
-    if (G.over) break;
-    if (!G.mons.includes(m) || Math.abs(m.x - G.P.x) > AI_RANGE || Math.abs(m.y - G.P.y) > AI_RANGE) continue;
-    try { think(m); } catch (e) { warnOnce('ai', e); }
-  }
-}
-
 function think(m) {
   const P = G.P, see = isVis(m.x, m.y);
   // damage over time (classic numbers); combat.damageMon logs nothing when silent, so say the line here
@@ -263,8 +254,8 @@ function think(m) {
   stepBy(m, dx, dy);
 }
 
-/** Bleeding and burning are measured against ordinary monsters: a 3D boss, who has to last, feels them less. */
-const dot = (m, d) => (m.boss && seatOf(G.P).souls ? Math.max(1, Math.round(Math.min(d, 6) * SOULS.vsBoss)) : d);
+/** Bleeding, burning and poison are measured against ordinary monsters: a 3D boss, who has to last, feels them less. */
+export const dot = (m, d) => (m.boss && seatOf(G.P).souls ? Math.max(1, Math.round(Math.min(d, 6) * SOULS.vsBoss)) : d);
 
 /** One step, sliding along whatever is in the way. */
 function stepBy(m, dx, dy) {

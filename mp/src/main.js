@@ -82,7 +82,6 @@ async function boot() {
   popup.initPopup();
   gear.initGear();
   panels.initPanels();
-  spells.initSpells();
   quests.initQuests();
   dungeon.initDungeons();
   potions.initPotions();

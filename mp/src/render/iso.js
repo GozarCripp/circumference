@@ -20,9 +20,6 @@ export function screenToTile(px, py, z = 0) {
 /** Painter's-algorithm key. Larger = nearer the viewer = drawn later. */
 export const depth = (x, y) => x + y;
 
-/** 8 neighbours in classic order. */
-export const DIRS8 = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
-
 /** Keyboard -> grid delta, SCREEN-RELATIVE: "up" moves the hero straight up the screen (a grid diagonal).
  *  Q/E/Z/C move along the grid axes (screen diagonals) — the way through 1-tile corridors and doors. '.'/space waits. */
 export const KEY_DIRS = {

@@ -3,9 +3,8 @@
 Short running memory, so no session has to re-read everything. Keep it under a page. Tick items in the same commit as the work, then clear ticked ones once they are in `GAME-PLAN.md` §8. Details of anything finished: `GAME-PLAN.md` §8 or `git log`.
 
 ## Now
-- **Live on `main`:** `9275f13` (round scenery, floating touch controls, huntable wildlife). Undo: `git revert -m 1 9275f13`.
+- **Live on `main`:** `2a7a7bd` (the "battle world" update, published 2026-12-26). Undo: `git revert -m 1 2a7a7bd`.
 - **Work branch:** `gozarbloode/zen-mccarthy-atmbir`. Agents work on local `wip/*` branches that get merged into it.
-- **Publishing the "battle world" update to `main`:** approved by the owner 2026-12-26, once every test passes.
 - Owner tests on an iPad in Safari, the morning of 2026-12-26 (their time).
 
 ## The "battle world" update (owner's request, 2026-12-25 evening)
@@ -26,7 +25,20 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] Tell the owner: old saves keep the hero but lose their map (the planet changes size)
 - [x] Test all of it, then before/after pictures for the owner
 - [x] Publish to `main`
-- [ ] After publishing: an adversarial agent writes a list of follow-ups, plus a ponytail ultra audit of the whole game (report only)
+- [x] After publishing: an adversarial agent writes a list of follow-ups, plus a ponytail ultra audit of the whole game (report only)
+
+## Owner's iPad notes, 2026-12-26 morning (Fable plans, Opus builds, in parallel)
+- [ ] N1. Dungeons: rooms joined by short halls of 2 to 3 squares. No mazes, no long winding corridors, nothing so tight
+- [ ] N2. Dungeon ceiling higher or invisible, so you can look down
+- [ ] N3. After the boss dies, something in its room takes you outside
+- [ ] N4. Armour on the hero looks like what it is (the diamond helm was green: it showed the quality colour, not the material); real dogs on the dog armour. Plan: `docs/plans/gear-looks.md`
+- [ ] N5. Dungeon entrances outside a little grander (small, "I like it just fine")
+- [x] N6. Touch buttons covered the Gear panel: hidden while a panel is open
+
+## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
+- [x] All 18 ponytail audit findings (`docs/audits/2026-12-26-ponytail.md`)
+- [x] All 18 adversarial follow-ups, F1 to F18 (`docs/audits/2026-12-26-followups.md`, plan `docs/plans/followup-fixes.md`)
+- [ ] Owner decides: a scythe still clears three ordinary monsters in about a second, because they die in two or three blows. Tougher monsters, or leave it?
 
 ## Dungeons: the owner's answers (2026-12-26)
 - **Build:** tight, low corridors are fine, but there are too many tiny rooms: fewer, bigger rooms.

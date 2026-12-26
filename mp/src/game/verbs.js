@@ -2,7 +2,7 @@
 // into the game modules directly, so that in a MULTIPLAYER room a client's action can be shipped to the host and run
 // there against that client's hero (net/net.js installs the remote sender; arguments are encoded by net/codec.js).
 // Solo and host: run() executes at once, in the current (local) hero's context, and returns the verb's result.
-import { G } from '../core/state.js';
+import { G, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
 import { WK } from '../core/util.js';
 import * as turn from './turn.js';
@@ -35,14 +35,18 @@ export const VERBS = {
   wait: () => turn.endTurn(true),
   /** Attack in reach, otherwise charge. */
   attack: m => {
-    if (!m || !G.mons.includes(m)) return false;
+    if (!m || !G.mons.includes(m) || seatOf(G.P).souls) return false;     // 3D fights with timed swings: strike
     if (inRange(m)) { attack(m); turn.endTurn(); return true; }
     turn.startAuto({ kind: 'go', mon: m, hunt: true });
     return false;
   },
   cast: (id, target) => { if (handsFull()) return false; const ok = castSpell(id, target); if (ok) turn.endTurn(); return ok; },
   forget: id => forgetSpell(id),
-  drink: pot => { const ok = drink(pot); if (ok && !G.over) turn.endTurn(); return ok; },
+  drink: pot => {
+    const t = seatOf(G.P);                                        // 3D: a swallow takes a second of the world's time, which stands still while a panel is open
+    if (t.souls && Math.abs(G.turn - (t.sipT ?? -9)) < 4) { say('One bottle at a time. You are still swallowing.'); return false; }
+    const ok = drink(pot); if (ok) { t.sipT = G.turn; if (!G.over) turn.endTurn(); } return ok;
+  },
   throw: m => { const ok = !!m && !handsFull() && throwPoison(m); if (ok) turn.endTurn(); return ok; },
   /** Pick up what is underfoot; a turn is spent only if something actually moved. */
   pickup: () => {

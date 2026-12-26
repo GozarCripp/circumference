@@ -20,4 +20,3 @@ export function stopClock() { if (handle) clearInterval(handle); handle = 0; }
 export const isPaused = () => paused;
 export function setPaused(p) { paused = !!p; return paused; }
 export const togglePause = () => setPaused(!paused);
-export const tickMs = () => ms;

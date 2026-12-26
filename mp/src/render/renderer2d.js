@@ -19,7 +19,7 @@ import { G, saveOpts } from '../core/state.js';
 import { TILE_W, HW, HH, ZU, WS, TIMING, PAL } from '../core/config.js';
 import { on, emit } from '../core/bus.js';
 import { tileCenter, screenToTile } from './iso.js';
-import { terr, isSeen, isVis, heightAt, elevAt, variantAt, groundKey, isDeep } from '../world/world.js';
+import { terr, isSeen, isVis, heightAt, variantAt, groundKey, isDeep } from '../world/world.js';
 import * as assets from '../art/assets.js';
 import { drawLighting } from './lighting.js';
 import { drawFx, shake, flashOf } from './fx.js';

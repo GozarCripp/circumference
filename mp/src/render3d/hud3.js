@@ -1,4 +1,7 @@
 // render3d/hud3.js — HUD the 3D view adds: stamina bar, use prompt, heading arrow on the minimap, touch stick and buttons.
+import { isKnown, potCount } from '../game/potions.js';
+import { panelOpen } from '../ui/dom.js';
+
 /** A phone or tablet: a finger is the main pointer, or the browser says so itself. */
 export const phone = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
 const CSS = `
@@ -21,7 +24,9 @@ html.view3d #hud .hd-map canvas{transform:none}
 html.phone3d #log{pointer-events:none;left:calc(10px + var(--safe-l,0px));right:auto;top:158px;bottom:auto!important;width:min(420px,46vw)}
 html.phone3d #log button,html.phone3d #log .open{pointer-events:auto}
 .s3-btn:active{filter:brightness(1.25)}
-#s3-pads.climb .s3-btn:not(.roll){opacity:.3}
+#s3-pads.climb .s3-btn:not(.roll):not(.heal){opacity:.3}
+.s3-btn.heal{background:#7dff8add;white-space:pre-line;line-height:1.05}
+.s3-btn.none{opacity:.45}
 /* sideways phone: thumbs own the two bottom corners, the menu sits between them, bars and map keep the top */
 @media (max-height:500px){
 html.phone3d #hotbar{left:50%;right:auto;width:300px;transform:translateX(-50%)}
@@ -39,7 +44,7 @@ html.phone3d #hud .hd-zone{max-width:100%}
 html.phone3d #log{top:126px;width:270px;font-size:11px;line-height:1.2}
 html.phone3d #log .hl-box:not(.open){max-height:84px;overflow:hidden}
 }`;
-const BTN = [['attack', 'Hit', 0, 0, 82], ['roll', 'Roll', -86, 14, 68], ['use', 'Use', -62, -64, 56], ['lock', 'Lock', 12, -82, 56]];          // centres, from Hit's
+const BTN = [['attack', 'Hit', 0, 0, 82], ['roll', 'Roll', -86, 14, 68], ['use', 'Use', -62, -64, 56], ['lock', 'Lock', 12, -82, 56], ['heal', 'Heal', -130, -50, 54]];          // centres, from Hit's
 let stam = null, fill = null, use = null, arrow = null, ctl = null, lastUse = 0;
 const el = (tag, id, cls) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; document.body.appendChild(e); return e; };
 
@@ -82,8 +87,8 @@ export function touchStick(how, x, y) {
 export function padsAt(x, y) {
   if (!pads) return;
   const box = q => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null; }, map = box('#hud .hd-map'), bar = box('#hotbar');
-  x = Math.min(innerWidth - 52, Math.max(innerWidth * .45 + 130, x));
-  const low = bar && bar.height && bar.right > x - 140 && bar.top > innerHeight * .5 ? bar.top : innerHeight, high = map && map.height && map.bottom < innerHeight * .4 ? map.bottom + 112 : 130;
+  x = Math.min(innerWidth - 52, Math.max(innerWidth * .45 + 158, x));
+  const low = bar && bar.height && bar.right > x - 158 && bar.top > innerHeight * .5 ? bar.top : innerHeight, high = map && map.height && map.bottom < innerHeight * .4 ? map.bottom + 112 : 130;
   y = Math.max(Math.min(high, low - 50), Math.min(low - 50, y));
   pads.style.transform = `translate(${x}px,${y}px)`;
 }
@@ -93,9 +98,12 @@ export function updateHud3(c, now) {
   if (!stam.placed) { const bars = document.querySelector('#hud .hd-bars'); if (bars) { bars.parentNode.after(stam); stam.placed = true; } }
   if (!arrow) { const map = document.querySelector('.hd-map'); if (map) { if (getComputedStyle(map).position === 'static') map.style.position = 'relative'; arrow = document.createElement('div'); arrow.className = 's3-arrow'; arrow.appendChild(document.createElement('i')); map.appendChild(arrow); } }
   if (arrow) arrow.style.transform = `rotate(${(-c.yaw * 180 / Math.PI).toFixed(1)}deg)`;
+  if (pads) pads.style.visibility = pad.style.visibility = panelOpen() ? 'hidden' : '';
   if (now - lastUse < 150) return;
   lastUse = now;
   if (pads && pads.classList.contains('climb') !== !!c.cl) { pads.classList.toggle('climb', !!c.cl); pads.querySelector('.roll').textContent = c.cl ? 'Let go' : 'Roll'; }
+  const heal = pads && pads.querySelector('.heal'), n = heal && (isKnown('heal') ? potCount('heal') : '?');
+  if (heal && heal.dataset.n !== String(n)) { heal.dataset.n = n; heal.textContent = `Heal\n${n}`; heal.classList.toggle('none', !n || n === '?'); }
   const p = phone ? ctl.prompt().replace(' · Roll lets go', '') : ctl.prompt(); if (use.dataset.p === p) return;
   use.dataset.p = p; use.textContent = '';
   if (p) { if (p.startsWith('Talk')) { const b = document.createElement('b'); b.textContent = phone ? 'Use' : 'F'; use.appendChild(b); } use.append(p); }

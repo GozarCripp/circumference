@@ -3,6 +3,7 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { U } from './mats.js';
 import { WATER_LAYER } from './world3d.js';
+import { STILL } from '../render/fx.js';
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), sc = new THREE.Scene();
 sc.add(quad); quad.frustumCulled = false;
 const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -29,7 +30,7 @@ void main(){ vec2 s = v + haze * vec2(.0017 * sin(v.y * 95. + time * 3.1 + sin(v
   #include <colorspace_fragment>
 }`, { b1: { value: null }, b2: { value: null }, shadow: { value: new THREE.Color() }, light: { value: new THREE.Color() }, hurt: { value: 0 }, haze: { value: 0 }, time: U.uTime, ray: { value: null }, rayCol: { value: new THREE.Color() }, px: { value: new THREE.Vector2() } });
 let main = null, back = null, rays = null, a = [], b = [], w = 0, h = 0;
-const EMBER = new THREE.Color(1.06, .9, .88), STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EMBER = new THREE.Color(1.06, .9, .88);
 const SUN = new THREE.Vector3(), LOOK = new THREE.Vector3();
 const rt = (x, y, depth) => new THREE.WebGLRenderTarget(Math.max(1, x | 0), Math.max(1, y | 0), { type: THREE.HalfFloatType, depthBuffer: depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 export function sizePost(gl) {

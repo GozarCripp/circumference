@@ -146,6 +146,7 @@ export function makeHero(scene) {
       mid.rotation.x = -Math.PI * 2 * Math.min(1, k * 1.06); T.midX = null;
       if (k >= .95) mid.rotation.x = 0;
     } else if (a && a.k === 'back') Object.assign(T, { chX: -.5, midY: .5 + .1 * Math.sin(Math.min(1, a.t / 260) * Math.PI), lLx: .9, lRx: -.5, aLx: .8, fast: 45 });
+    else if (a && a.k === 'drink') { const e = Math.min(1, 3 * Math.sin(Math.min(1, a.t / a.dur) * Math.PI)); Object.assign(T, { aLx: 1.5 * e, fLx: 1.9 * e, neX: -.35 * e, chX: -.12 * e }); }
     else if (a && a.k === 'cast') { const e = Math.sin(Math.min(1, a.t / a.dur) * Math.PI); Object.assign(T, { aLx: 1.6 * e, aRx: 1.7 * e, haX: -1.7, chX: -.2 * e, fast: 40 }); }
     else if (a && a.k === 'swing') {
       const k = a.t / a.dur, at = (a.at || a.dur * .42) / a.dur, up = k < at * .72, thru = Math.min(1, Math.max(0, (k - at * .72) / (at * .55)));

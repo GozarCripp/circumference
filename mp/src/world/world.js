@@ -459,7 +459,7 @@ export function heroAt(x, y) {
 }
 /** Can monster m stand there? Swimmers need deep water; everything else needs not-deep. m.crest lives on climbable rock
  *  only; m.fly may use rock as well as open ground. */
-export const mfree = (m, x, y) => ((m.crest || m.fly) && climbable(x, y) ? empty(x, y) : !m.crest && free(x, y) && (m.ai === 'swim') === isDeep(x, y));
+export const mfree = (m, x, y) => ((m.crest || m.fly) && climbable(x, y) ? empty(x, y) : !m.crest && free(x, y) && (m.b === 5 || m.fly || HOT[terrIdx(x, y)] === 0) && (m.ai === 'swim') === isDeep(x, y));
 
 // ---- sight ------------------------------------------------------------------------------------------------
 const seenIdx = (x, y) => G.dg ? (x >= 0 && y >= 0 && x < G.seenW && y * G.seenW + x < G.seen.length ? y * G.seenW + x : -1) : WI(x, y);

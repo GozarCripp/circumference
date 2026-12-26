@@ -15,16 +15,16 @@ import { terr, biome, zoneAt, isSeen, isVis, monAt, npcAt, findPath, blocks, isD
 import { siteNote, featureNote, dungeonName } from '../world/dungeon.js';
 import { AIDESC, enemyById } from '../data/bestiary.js';
 import { shown as monShown } from '../game/monsters.js';
-import { inRange, attack, con } from '../game/combat.js';
-import { startAuto, endTurn, workInfo, workHint, makeCamp } from '../game/turn.js';
-import { SPELLS, spellTargets, castBlock, castSpell } from '../game/spells.js';
+import { inRange, con } from '../game/combat.js';
+import { workInfo, workHint } from '../game/turn.js';
+import { SPELLS, spellTargets, castBlock } from '../game/spells.js';
 import { NPCS } from '../game/quests.js';
-import { gearDesc, defense, pickup, potName, potColor, isKnown, POTION_INFO } from '../game/loot.js';
-import { belt, drink, canThrowPoison, throwBlock, throwPoison, potCount } from '../game/potions.js';
+import { gearDesc, defense, potName, potColor, isKnown, POTION_INFO } from '../game/loot.js';
+import { belt, canThrowPoison, throwBlock, potCount } from '../game/potions.js';
 import { run, isRemote } from '../game/verbs.js';
 import { openGear } from './gear.js';
 import { iconURL, itemSpriteId, heroSprite, sprite } from '../art/assets.js';
-import { tileToClient } from '../render/renderer.js';
+import { tileToClient, is3d } from '../render/renderer.js';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // state
@@ -285,7 +285,7 @@ function build() {
     if (R.it) body.push(itemBlock(R.it));
 
     const near = inRange(m);
-    btns.push(button(near ? 'Attack' : 'Charge!', () => {
+    if (!is3d()) btns.push(button(near ? 'Attack' : 'Charge!', () => {
       if (inRange(m)) {
         run('attack', m);
         if (isRemote() || G.over || !G.mons.includes(m) || !monShown(m)) closePop(); else refresh();
