@@ -186,7 +186,7 @@ function buildTop() {
 
   ui.zoneName = el('b'); ui.zoneDistN = el('span'); ui.zoneDistL = el('span', { class: 'hd-wide' }, ' from home');
   ui.zoneDist = el('span', { class: 'hd-dim' }, [ui.zoneDistN, ui.zoneDistL]);
-  ui.skulls = el('span', { class: 'hd-sk', title: 'Danger' }, [0, 1, 2, 3, 4].map(() => el('i', {}, '☠')));
+  ui.skulls = el('span', { class: 'hd-sk', title: 'Danger' }, [0, 1, 2, 3, 4].map(() => el('i', {}, '☠\uFE0E')));
   ui.zone = el('span', { class: 'chip hd-zone' }, [ui.zoneName, ui.zoneDist, ui.skulls]);
   ui.dnG = el('span'); ui.dnT = el('span', { class: 'hd-dim' });
   ui.dn = el('span', { class: 'chip', title: 'Time of day' }, [ui.dnG, ui.dnT]);
@@ -446,7 +446,7 @@ function showBanner(zone) {
   const n = Math.max(1, Math.min(5, Math.round(num(zone.danger)) || 1));
   ui.bnSub.replaceChildren(
     document.createTextNode(G.dg ? (world.dgType() && world.dgType().id !== 'pyramid' ? world.dgType().name : 'Pyramid') : `${dist} from home`), document.createTextNode('  ·  danger  '),
-    el('span', { class: 'hd-sk' }, [0, 1, 2, 3, 4].map(i => el('i', { class: i < n ? 'on' : '' }, '☠'))));
+    el('span', { class: 'hd-sk' }, [0, 1, 2, 3, 4].map(i => el('i', { class: i < n ? 'on' : '' }, '☠\uFE0E'))));
   ui.bnBox.classList.remove('in'); void ui.bnBox.offsetWidth;          // restart the transition on rapid zone changes
   ui.bnBox.classList.add('in');
   bannerFade = setTimeout(() => ui.bnBox.classList.remove('in'), BANNER_MS - 650);

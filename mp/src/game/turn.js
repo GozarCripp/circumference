@@ -5,6 +5,7 @@
 // endTurn() now only marks "acted this tick"; an input that arrives after acting is queued for the next tick.
 // Never imports render/, ui/ or audio/; anything visible goes out on the bus.
 import { moveFor, minGap, validCode } from './moves.js';
+import { SOULS } from './souls.js';
 import { G, resetState, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
 import { TIMING, WS, dayInfo } from '../core/config.js';
@@ -124,10 +125,8 @@ export function act(dx, dy) {
 
 // ---- free movement (the 3D view) --------------------------------------------------------------------------------------
 // In 3D a hero glides; the view reports each tile it crosses into. Attacks and rolls run on their own timers, not on the
-// tick. A hero who plays this way has seat.souls set: monsters then telegraph their blows (game/monsters.js) and both
-// sides hit slower but harder (SOULS). Limits are enforced here because in a room these calls come from other devices.
-/** iframes: Elden Ring's medium roll, 13 frames at 30 fps. blow / strike: damage scale for the slower exchange. */
-export const SOULS = { iframes: 433, windup: 2, recover: 2, blow: 2.6, strike: 1.8, rollGap: 450 };
+// tick. A hero who plays this way has seat.souls set: monsters then telegraph their blows (game/monsters.js) and the
+// numbers come from game/souls.js. Limits are enforced here because in a room these calls come from other devices.
 const ms = () => performance.now();
 const pose = (t, a, k, mv) => { const p = t.pose || (t.pose = { a: 0, r: 0, s: 0 }); if (Number.isFinite(a)) p.a = a; if (k) p[k]++; if (mv !== undefined) p.m = mv; };
 
@@ -234,10 +233,10 @@ function monstersPhase(heroes) {
       if (!mons.includes(m) || m.former) continue;                   // Formers hunt on their own (game/formers.js)
       const target = heroesOn(key, m.x, m.y, AI_RANGE)[0];
       if (!target) continue;
-      if (offBeat(m) && !nextTo(m, target)) continue;
+      if (offBeat(m) && !nextTo(m, target) && !(m.wu > 0 || m.rc > 0)) continue;
       withPlayer(target, () => {
         if (G.over) return;
-        if (G.P.buffs && G.P.buffs.haste > 0 && G.turn % 2) return;
+        if (G.P.buffs && G.P.buffs.haste > 0 && G.turn % 2 && !(m.wu > 0)) return;   // a wind-up always lands when its glow says
         monAct(m);
         if (T().twice && !G.over) monAct(m);
       });
@@ -275,8 +274,9 @@ function heroPhase(resting) {
     if (G.over) return;
   }
 
-  // regeneration: resting every turn (double within 2 tiles of the camp), otherwise every 5th turn; space-age faster
-  if (P.hp < P.max) {
+  // regeneration: resting every turn (double within 2 tiles of the camp), otherwise every 5th turn; space-age faster.
+  // In 3D nothing mends while something awake is within 9 tiles: a mistake in a fight stays made
+  if (P.hp < P.max && !(T().souls && G.mons.some(m => m.awake && cheb(m.x, m.y) <= 9))) {
     if (resting) P.hp = Math.min(P.max, P.hp + (campNear(2) ? 2 : 1));
     else if (G.turn % 5 === 0 || (pc.space && G.turn % (6 - pc.space) === 0)) P.hp++;
   }

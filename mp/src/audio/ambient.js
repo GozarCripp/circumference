@@ -34,7 +34,7 @@ export function initAmbient() {
   on('stagger', () => { chirp(140, 45, 1, .4, .3, 'square'); chirp(900, 300, 1, .3, .08, 'sawtooth'); });
   on('hit', e => { if (e && (e.big || e.exec)) { chirp(e.exec ? 90 : 130, 30, 1, e.exec ? .5 : .28, .4); whoosh(e.exec ? 700 : 1100, .22, .5); } });
   on('dodge', e => whoosh(e && e.heavy ? 380 : 620, .32, .3));
-  on('windup', () => chirp(180, 260, 1, .22, .07, 'sawtooth'));
+  on('windup', e => (e && e.big ? chirp(70, 210, 1, 1, .16, 'sawtooth') : chirp(180, 260, 1, .22, .07, 'sawtooth')));
 }
 export function updateAmbient(now, night, danger) {
   if (now - last < 500) return;

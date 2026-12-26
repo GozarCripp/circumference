@@ -153,6 +153,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 - **3D view, not yet tried on:** a real graphics card, a real phone, a real gamepad or a real internet room. Combat balance is a first guess.
 - **3D wildlife is per screen**, like the 2.5D critters: two players see different animals, and a kill shows only on your own screen. No loot from it yet.
 - **3D monsters are still pictures with the black outline drawn in**, until the owner's drawings replace them.
+- **Balance leftovers:** a low-level boss's jab and heavy both hit the 30% cap, so they hurt the same; Firebolt isn't reduced against bosses; poison can finish a hero after three hits; on a laggy connection there is about 200 ms to react to the flash.
 - **3D ideas next:** monsters from the owner's drawings, bladed grass, jiggle physics or Jolt, parry, poise for the hero.
 - **Handover rolls back** up to 5 s, because the new host restores the last snapshot.
 - **Room memory** restores the first returning player's own copy, not the newest copy among all returners.
@@ -186,6 +187,10 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **3D combat balance: a souls-like rhythm** (owner: "balls easy, then two shotted"). Monsters fight in readable patterns; every big attack winds up for 1 second and flashes 350 ms before it lands: roll on the flash, then punish the opening. All numbers in `game/souls.js`, checked by `node test/souls.mjs`.
+  - A boss blow never takes more than 30% of max health (at least 4 hits to kill, 2.5D too). Mobs die to 2 to 4 blows and kill in about 4 mistakes; at most 2 wind up on you at once; ranged ones aim first.
+  - No healing in a 3D fight, rolls cost more stamina, top dungeon floors are always +60 difficulty. Everyone near sees a wind-up in co-op.
+  - Simulated boss fights: standing still always loses, rolling on the flash always wins (58 to 86 s). Not yet felt on a real iPad.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Bigger planet, hell ground, ridges, new save slot.** 768 to 960 tiles across (1.56 times the area). Sixth biome, the Hellscape: ash, cooled crust, lava rivers and lakes, burnt rock; about a sixth of the planet (8 to 29% by seed), never within 140 tiles of home. Tall rock ridges between biome groups, cut by passes. Test: `node test/world.mjs`.
   - `mp/` has its own save slot (`circumference.mp.save.v2`). An old save brings its hero home with level, gear, gold, bestiary and finished quests; the old map, camp, dungeons and active quests are gone. The old slot is only read, never written.
   - Rooms kept from the old planet lose their Formers and their loot. Rooms refuse a player on a different version. A full room no longer erases your solo life.
