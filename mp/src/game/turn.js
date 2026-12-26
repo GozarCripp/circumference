@@ -5,6 +5,7 @@
 // endTurn() now only marks "acted this tick"; an input that arrives after acting is queued for the next tick.
 // Never imports render/, ui/ or audio/; anything visible goes out on the bus.
 import { moveFor, minGap, validCode } from './moves.js';
+import { poseOf, deed } from './pose.js';
 import { SOULS } from './souls.js';
 import { G, resetState, say } from '../core/state.js';
 import { emit } from '../core/bus.js';
@@ -19,6 +20,7 @@ import {
 import { enterPyr, dungeonStep, restCursed, outside } from '../world/dungeon.js';
 import { rushPhase } from './rush.js';
 import { mayClimb, hold } from './climb.js';
+import { fishTick } from './fish.js';
 import { spawnAround, maybeSpawnShark, monAct, AI_RANGE, shown, resetRares } from './monsters.js';
 import { attack, inRange, hurt, die, theName } from './combat.js';
 import { pickup, pieces } from './loot.js';
@@ -131,7 +133,7 @@ export function act(dx, dy) {
 // tick. A hero who plays this way has seat.souls set: monsters then telegraph their blows (game/monsters.js) and the
 // numbers come from game/souls.js. Limits are enforced here because in a room these calls come from other devices.
 const ms = () => performance.now();
-const pose = (t, a, k, mv) => { const p = t.pose || (t.pose = { a: 0, r: 0, s: 0 }); if (Number.isFinite(a)) p.a = a; if (k) p[k]++; if (mv !== undefined) p.m = mv; };
+const pose = (t, a, k, mv) => { const p = poseOf(t); if (Number.isFinite(a)) p.a = a; if (k) p[k]++; if (mv !== undefined) p.m = mv; };
 
 /** The hero crossed into neighbouring tile (x,y), facing angle a. Refused if occupied, too far or too fast. */
 export function walk(x, y, a) {
@@ -154,11 +156,14 @@ export function strike(m, a, code = 0) {
   try { attack(m); } finally { t.mv = null; }
   return true;
 }
-/** Dodge roll: nothing physical lands for dur ms (a little longer for heroes on another device, to cover the trip). */
-export function roll(dur, a) {
+/** Blow `code` is being held back at the top of its swing. Only for the others to see: the strike that follows settles it. */
+export function charge(a, code) { if (G.over || hold() || !validCode(code) || code > 9) return; pose(T(), a); deed(T(), 'charge', code); }
+/** Dodge roll: nothing physical lands for dur ms (a little longer for heroes on another device, to cover the trip). back: a
+ *  backstep, for the others to see. */
+export function roll(dur, a, back) {
   const t = T(), now = ms();
   if (G.over || hold() || now - (t.rollT || -1e9) < SOULS.rollGap) return false;
-  t.rollT = now; pose(t, a, 'r'); stopAuto();
+  t.rollT = now; pose(t, back ? a + Math.PI : a, 'r'); if (back) deed(t, 'back'); stopAuto();
   t.iUntil = now + Math.min(SOULS.iframes, Math.max(0, +dur || 0)) + (t.local ? 0 : 100);
   return true;
 }
@@ -339,7 +344,7 @@ const visibleThreats = () => new Set(G.mons.filter(m => isVis(m.x, m.y) && shown
 
 /** Begin a multi-turn action that runs one step per tick until done or interrupted (new enemy in view, damage taken,
  *  any player input). a = {kind:'go', x, y} | {kind:'go', mon} (charge and attack) | {kind:'work', x, y} |
- *  {kind:'rest'} | {kind:'npc', npc} (walk next to an NPC, then emit 'hail'). Sets G.auto. */
+ *  {kind:'rest'} | {kind:'fish', x, y, t} (game/fish.js) | {kind:'npc', npc} (walk next to an NPC, then emit 'hail'). Sets G.auto. */
 export function startAuto(a) {
   if (!a || G.over) return;
   T().queued = null;
@@ -374,6 +379,8 @@ function tick() {
   if (a.kind === 'rest') {
     if (P.hp >= P.max) { say(CAMP.rested); return stop(); }
     endTurn(true);
+  } else if (a.kind === 'fish') {
+    if (!fishTick(a)) return stop();
   } else {
     let tx = a.x, ty = a.y;
     if (a.kind === 'npc') {

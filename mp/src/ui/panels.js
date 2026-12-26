@@ -3,7 +3,7 @@
 import { G, saveOpts } from '../core/state.js';
 import { on, emit } from '../core/bus.js';
 import { BIOMES, BESTIARY_TOTAL } from '../core/config.js';
-import { esc, el, css, tap, showPanel, hidePanel, panelOpen as domPanelOpen } from './dom.js';
+import { esc, el, css, tap, showPanel, hidePanel, veil, panelOpen as domPanelOpen } from './dom.js';
 import { BEAST, SHARKS, CREST, RARES, AIDESC } from '../data/bestiary.js';
 import { UNINSURED, EPITAPHS } from '../data/flavor.js';
 import { iconURL } from '../art/assets.js';
@@ -81,6 +81,9 @@ function injectCss() {
 #panel .pn-death .verdict { color: var(--sun); }
 #panel .pn-death .epi { color: var(--dim); font-style: italic; }
 #panel .pn-death .btn { min-height: 54px; font-size: 19px; margin-top: 6px; }
+#panel .pn-death { transition: opacity .6s; }
+#panel .pn-death:not(.told) { opacity: 0; }
+#panel .pn-death:not(.ask) .btn { visibility: hidden; }
 `);
 }
 
@@ -119,6 +122,8 @@ const ok = () => !!(G && G.P);
 export function initPanels() {
   if (inited) return; inited = true;
   injectCss();
+  on('floor', () => { if (!document.documentElement.classList.contains('view3d')) guard('veil', () => veil()); });          // 3D: render3d/view3d.js times it to the walk through the door
+  on('spell', d => guard('veil', () => { if (d && d.id === 'gate') veil(); }));
   on('death', d => guard('death', () => showDeath(d && d.by, d && d.claim)));
   on('hail', d => guard('hail', () => openDialog(d && d.npc)));
   // MULTIPLAYER client: the host answers a dialog choice with the next page
@@ -342,7 +347,7 @@ function openHowTo() {
     el('div', { class: 'pn-how', html: `<ul>
       <li><b>Tap</b> anything to inspect it. A card appears with what you can do.</li>
       <li><b>Double-tap</b> to confirm: plain ground auto-walks, and anything else runs its main action (Attack, Hail, Chop, Pick up). In the Menu, "Double-tap" chooses whether risky ones (bosses, much tougher enemies, deep water, low health) still ask first.</li>
-      ${renderer.is3d() ? `<li><b>3D:</b> click to take control. <b>WASD</b> move (the camera swings round behind you), <b>mouse</b> or <b>left / right arrows</b> turn, <b>left click</b> attack (keep clicking for a combo, <b>hold</b> to charge a heavy blow), <b>Space</b> dodge roll, <b>Shift</b> sprint, <b>right click</b> or <b>Tab</b> next enemy, or let go (with nobody near, it puts the camera behind you), <b>F</b> talk / inspect, <b>Q</b> drink a healing potion, <b>C</b> swap shoulder, <b>Esc</b> frees the mouse. Gamepads work too.</li><li><b>Touch:</b> put your left thumb anywhere on the left to move (push past the ring to sprint). Drag on the right to look. Hold a spot to inspect it.</li><li>In a fight you <b>face the biggest threat by yourself</b>: just attack and roll. On a computer, <b>right click</b> switches enemy; by touch, push the stick towards another one as you hit. Looking round is always yours, and sprinting away shakes ordinary monsters off. Menu: Auto-target.</li><li>Monsters <b>glow before they hit</b>. Roll through the blow, or step out of reach.</li><li>Heavy hits break a monster's balance. When it <b>glows gold</b>, hit it again to <b>execute</b> it.</li>` : ''}
+      ${renderer.is3d() ? `<li><b>3D:</b> click to take control. <b>WASD</b> move (the camera swings round behind you), <b>mouse</b> or <b>left / right arrows</b> turn, <b>left click</b> attack (keep clicking for a combo, <b>hold</b> to charge a heavy blow), <b>Space</b> dodge roll, <b>Shift</b> sprint, <b>right click</b> or <b>Tab</b> next enemy, or let go (with nobody near, it puts the camera behind you), <b>F</b> talk / inspect, or fish when you face water (again when the float dips), <b>Q</b> drink a healing potion, <b>C</b> swap shoulder, <b>Esc</b> frees the mouse. Gamepads work too.</li><li><b>Touch:</b> put your left thumb anywhere on the left to move (push past the ring to sprint). Drag on the right to look. Hold a spot to inspect it. <b>Use</b> beside water casts a line; press it again when the float dips.</li><li>In a fight you <b>face the biggest threat by yourself</b>: just attack and roll. On a computer, <b>right click</b> switches enemy; by touch, push the stick towards another one as you hit. Looking round is always yours, and sprinting away shakes ordinary monsters off. Menu: Auto-target.</li><li>Monsters <b>glow before they hit</b>. Roll through the blow, or step out of reach.</li><li>Heavy hits break a monster's balance. When it <b>glows gold</b>, hit it again to <b>execute</b> it.</li>` : ''}
       <li><b>Keys:</b> WASD or arrows to move, Q E Z C for diagonals.</li>
       <li><b>1-4</b> cast your memorised spells. <b>G</b> gear, <b>J</b> journal, <b>B</b> bestiary, <b>R</b> rest, <b>K</b> make camp, <b>M</b> menu.</li>
       <li>The world is <b>live</b>. Things move whether or not you do.</li>
@@ -421,7 +426,9 @@ export function showDeath(by, claim) {
     const P = G.P;
     const steps = guard('dist', () => world.dist0()) ?? 0;
     const verdict = claim && claim.text ? claim.text : UNINSURED;
+    let shown = Infinity, last = -1e9, sure = false;             // a thumb still hammering Hit must not press "again"
     const born = button('Be born again', () => {
+      if (!sure) return;
       locked = false; hidePanel();
       guard('reborn', () => { if (G.room) emit('respawn', {}); else { save.wipeSave(); turn.newGame(); } });
     }, 'primary');
@@ -435,5 +442,12 @@ export function showDeath(by, claim) {
     ]);
     showPanel(node);
     locked = true;
+    // the fall is watched first, then the words (a tap now skips the wait), then the button
+    const p = node.parentNode; p.classList.add('dying');
+    const tell = () => { p.classList.remove('dying'); node.classList.add('told'); };
+    const ask = () => { if (shown < Infinity || !node.isConnected) return; tell(); node.classList.add('ask'); shown = performance.now(); };
+    node.addEventListener('pointerdown', () => { const t = performance.now(); sure = t >= shown + 600 && t - last > 350; last = t; }, true);
+    setTimeout(() => { if (!node.isConnected) return; tell(); p.onpointerup = ask; }, 2000);
+    setTimeout(ask, 3200);
   });
 }

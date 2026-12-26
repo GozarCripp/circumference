@@ -5,17 +5,18 @@ import { WS } from '../core/config.js';
 
 export const CURVE = Math.PI / WS;                     // ground at distance d sinks d²/2R below the hero's horizon
 export const U = {
-  uHero: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCurve: { value: CURVE }, uWind: { value: 1 }, uMist: { value: 0 },
+  uHero: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCurve: { value: CURVE }, uWind: { value: 1 }, uMist: { value: 0 }, uGust: { value: 0 }, uWet: { value: 0 },          // uGust, uWet: weather3d.js
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSee: { value: 0 }, uOver: { value: 0 },
-  uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uPool: { value: 0 },                        // land.js: material layers, which tile has which
+  uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uPool: { value: 0 }, uLit: { value: null }, uIn: { value: 1 },                        // land.js: material layers, which tile has which
   uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Matrix4() }, uRefr: { value: 0 },   // post.js: the scene without its water
 };
-const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind; varying vec3 vW;\n';
+const FADEV = 'attribute float aFade; varying float vFade;\n';
+const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind, uGust; varying vec3 vW;\n';
 /** The sky and sun as seen in a mirror. */
 export const ENV = `uniform vec3 uSun, uSunCol, uSky, uZen;
 vec3 env(vec3 r){ return mix(uSky, uZen, smoothstep(0., .7, r.y)) + uSunCol * (pow(max(dot(r, uSun), 0.), 90.) * 3. + pow(max(dot(r, uSun), 0.), 9.) * .18); }
 `;
-const FRAG = ENV + `uniform float uTime, uMist, uSee, uOver, uPool; uniform vec2 uHero; varying vec3 vW;
+const FRAG = ENV + `uniform sampler2D uLit; uniform float uTime, uMist, uSee, uOver, uPool, uIn; uniform vec2 uHero; varying vec3 vW;
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 289.);
   #define H2(q) fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5)
   return mix(mix(H2(i), H2(i + vec2(1., 0.)), f.x), mix(H2(i + vec2(0., 1.)), H2(i + vec2(1., 1.)), f.x), f.y); }
@@ -26,9 +27,11 @@ const SWAY = `
   { vec3 ip = instanceMatrix[3].xyz; float h = max(0., transformed.y);
     float gust = .6 + .4 * sin(uTime * .5 + ip.x * .13 + ip.z * .09);
     transformed.x += sin(uTime * 1.9 + ip.x * .7 + ip.z * .5) * SWAYK * h * h * gust * uWind;
+    if (uGust > 0.) transformed.xz += normalize(vec2(instanceMatrix[0][0], instanceMatrix[2][0])) * SWAYK * h * h * uGust * (.35 + .5 * gust + .16 * sin(uTime * 5.3 + ip.x * 2.1 + ip.z * 1.3));      // a gale lays everything over one way, however each plant was turned
 #ifdef PUSH
     vec2 away = ip.xz - uHero; float near = 1. - smoothstep(.15, .75, length(away));
     transformed.y *= 1. - .6 * near;                    // grass lies down under the hero's feet
+    transformed *= smoothstep(17.3, 13.5, length(away));                    // and is only sprouting at the edge of what is planted (world3d.js), so no edge shows
 #endif
   }
 #endif`;
@@ -73,7 +76,7 @@ const WATERF = `
 // land: layers blended by height, then weather
 const LANDV = 'varying vec3 vNw;\n';
 const MAPS = 'precision highp sampler2DArray; uniform sampler2DArray uTex; uniform highp sampler2D uMap;\n';
-const LANDF = MAPS + `uniform float LAYER, MOSSK, uFine; varying vec3 vNw;
+const LANDF = MAPS + `uniform float LAYER, MOSSK, uFine, uWet; varying vec3 vNw;
 float warmth(vec2 p){ float h = 0.; vec2 b = floor(p), f = p - b; for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), q = mix(1. - f, f, o); h += q.x * q.y * texelFetch(uMap, ivec2(mod(b + o, 128.)), 0).b; } return h; }     // how near the lava is
 vec3 bump(vec3 n, vec3 pos, float h){ vec3 a = dFdx(pos), b = dFdy(pos), r1 = cross(b, n), r2 = cross(n, a); float d = dot(a, r1); vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(d) * n - g); }
 `;
@@ -97,7 +100,7 @@ if (uFine < .5) {                                                               
       s[i] = texture(uTex, vec3(vW.xz * .5, l)); w[i] = m.g; vec2 q = mix(1. - f, f, o); k[i] = q.x * q.y; heat += k[i] * m.b; k[i] = k[i] > .001 ? k[i] + s[i].a * .38 : 0.; top = max(top, k[i]); }
     vec4 c = vec4(0.); float sum = 0.; for (int i = 0; i < 4; i++) { float q = max(0., k[i] - top + .16); c += s[i] * q; wet += w[i] * q; sum += q; }
     c /= sum; wet /= sum; lh = c.a; diffuseColor.rgb *= c.rgb * (.86 + .28 * grain);
-    wet *= smoothstep(.56, .7, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
+    wet = max(wet, uWet * .8) * smoothstep(.56 - .1 * uWet, .7, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
     if (vW.y < -.13) diffuseColor.rgb *= 1. + 1.5 * caustic(vW.xz) * uSunCol;                                 // light nets on a river bed
   } else { vec4 c = texture(uTex, vec3((abs(nw.x) > .5 ? vW.zy : vW.xy) * .5, LAYER)); lh = c.a; diffuseColor.rgb *= c.rgb * .92; }          // a step's side is the same ground as its top
   heat *= heat * (.08 + .5 * smoothstep(.3, .03, lh));                                                       // the cracks nearest the lava glow
@@ -118,7 +121,8 @@ if (uFine < .5) {                                                               
   wet = nw.y > .5 ? 0. : .13 * smoothstep(.5, .8, run) * (1. - moss);
   diffuseColor.rgb *= col;
 #endif
-}`;
+}
+diffuseColor.rgb *= 1. - .36 * uWet;                                                                           // rain-soaked ground is darker`;
 // torchlight painted on the floor map (dungeon3d.js), smooth from tile to tile
 const POOL = `
 if (uPool > .5) { float w = 0.; vec2 b = floor(vW.xz), f = vW.xz - b; for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), q = mix(1. - f, f, o); w += q.x * q.y * texelFetch(uMap, ivec2(mod(b + o, 128.)), 0).a; }
@@ -155,6 +159,9 @@ const LAVAF = `
 // see-through: anything nearer the camera than the hero dissolves in a checker of holes (screen-door dithering)
 const SEE = `
 { vec2 g = mod(floor(gl_FragCoord.xy), 4.); float hole = fract((g.x * 5. + g.y * 7. + mod(g.x * g.y, 3.) * 3.) / 16.);
+#ifdef FADE
+  if (vFade != 0. && (vFade > 0.) == (hole >= uIn)) discard;             // coming or going (world3d.js): the two halves of a swap fill each other's holes
+#endif
   // only what stands between the camera and the hero dissolves, or what the camera is about to poke through
   vec2 A = cameraPosition.xz, B = uHero - A; float to = dot(vW.xz - A, B) / max(dot(B, B), .01), t = clamp(to, 0., 1.), side = length(vW.xz - A - B * t), d = length(vW - cameraPosition);
   float wide = 0.;
@@ -177,6 +184,7 @@ const FOG = `
   fogFactor *= .6;                                    // it shines through the haze
 #endif
   fogFactor = max(fogFactor, uMist * smoothstep(3., 16., vFogDepth) * (1. - smoothstep(.1, 2.4, vW.y)));   // mist hugs the ground
+  if (uPool > .5) fogFactor = mix(1., fogFactor, texture2D(uLit, (vW.xz + .5) / 128.).r);                      // dungeon floor just seen comes up out of the dark (world3d.js)
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
 #endif`;
 
@@ -186,13 +194,17 @@ const FLAME = `
 if (color.r > 1.8) { float ph = vW.x * 3. + vW.z * 5.; gl_Position = projectionMatrix * viewMatrix * vec4(wp.xyz + vec3(sin(uTime * 9. + vW.y * 7. + ph), .8 * sin(uTime * 13. + ph), cos(uTime * 8. + vW.y * 6. + ph)) * .028, 1.); }
 #endif`;
 
-/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, wall: bool (it opens wide with the dungeon wall it sits on), land: 1 ground / 2 wall / 3 natural rock, lava: its layer} */
+/** The shadow of something that comes or goes (opts.fade) spreads from its foot, or draws in to it. */
+export const fadeShadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+fadeShadow.onBeforeCompile = s => { s.uniforms.uIn = U.uIn; s.vertexShader = 'uniform float uIn; attribute float aFade;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed *= aFade > 0. ? uIn : aFade < 0. ? 1. - uIn : 1.;'); };
+
+/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, wall: bool (it opens wide with the dungeon wall it sits on), land: 1 ground / 2 wall / 3 natural rock, lava: its layer, fade: bool (copies marked in aFade dissolve in or out with uIn; needs see)} */
 export function patch(mat, opts = {}) {
-  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.wall || opts.land > 1 ? { WALL: 1 } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}) };
+  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.wall || opts.land > 1 ? { WALL: 1 } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}), ...(opts.fade ? { FADE: 1 } : {}) };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, opts.land ? { LAYER: { value: opts.layer }, MOSSK: { value: opts.moss } } : {});
-    s.vertexShader = VERT + (opts.land ? LANDV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT + (opts.land ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2]))); }' : '') + (opts.grain ? FLAME : ''));
-    s.fragmentShader = FRAG + (opts.land ? LANDF : opts.lava ? MAPS : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
+    s.vertexShader = VERT + (opts.land ? LANDV : '') + (opts.fade ? FADEV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.fade ? '\nvFade = aFade;' : '') + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT + (opts.land ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2]))); }' : '') + (opts.grain ? FLAME : ''));
+    s.fragmentShader = FRAG + (opts.fade ? 'varying float vFade;\n' : '') + (opts.land ? LANDF : opts.lava ? MAPS : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
       .replace('#include <map_fragment>', (opts.see ? SEE : '#include <map_fragment>') + (opts.grain ? GRAIN : '') + (opts.land ? LANDC + POOL : '')).replace('#include <normal_fragment_maps>', opts.land ? LANDN : '#include <normal_fragment_maps>')
       .replace('#include <opaque_fragment>', (opts.water ? WATERF : opts.land ? LANDO : opts.lava ? LAVAF : '') + '\n#include <opaque_fragment>').replace('#include <emissivemap_fragment>', opts.grain ? 'if (vColor.r > 1.4) totalEmissiveRadiance += vColor.rgb;' : '#include <emissivemap_fragment>').replace('#include <fog_fragment>', FOG);
   };

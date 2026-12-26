@@ -4,6 +4,7 @@
 // - colour is heat: deep red where it cools, orange, then yellow-white in the core;
 // - coal smoulders. A pocket of gas or a drip of grease makes it flare: up within a tenth of a second, then it dies away slowly.
 import * as THREE from '../../../vendor/three.module.min.js';
+import { ease } from './monmotion.js';
 import { VENT } from '../world/dungeon.js';
 import { U, hashc } from './mats.js';
 
@@ -11,7 +12,6 @@ const CAP = 256, EMBERS = 9, PUFFS = 4;
 /** width of the fire bed, height of a full flame, sparks, smoke. */
 const KIND = { torch: [.17, .72, .35, .1], brazier: [.4, 1.15, .7, .3], campfire: [.42, 1.15, .8, .45], vent: [.78, 2.7, 1, 1] };
 
-const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 const wander = (seed, t) => { const i = Math.floor(t), k = ease(0, 1, t - i); return hashc(seed, i, 71) * (1 - k) + hashc(seed, i + 1, 71) * k; };
 /** A pocket of gas or grease: 0 mostly, now and then a quick rise to at most 1 and a slow fall. t in seconds. */
 export function pocket(seed, t) {

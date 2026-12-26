@@ -46,9 +46,31 @@ export function tap(node, fn) {
 
 // ---- the shared modal host (#panel). Gear, Bestiary, Journal, Menu, NPC dialog and the death screen all live here. ----
 /** Show a modal: content is a DOM node (usually el('div', {class:'panel'}, …)). Replaces whatever was open. */
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+let gone = 0;
 export function showPanel(node) {
   const p = $('panel'); if (!p) return;
+  const fresh = !panelOpen(); clearTimeout(gone); p.onpointerup = null; p.classList.remove('out', 'dying');
+  if (fresh) { p.classList.add('in'); node.classList.add('pn-in'); }                  // a re-render of an open panel must not slide again
   p.replaceChildren(node); p.style.display = 'flex';
 }
-export function hidePanel() { const p = $('panel'); if (p) { p.style.display = 'none'; p.replaceChildren(); } }
-export const panelOpen = () => { const p = $('panel'); return !!p && p.style.display === 'flex'; };
+/** Closed at once as far as the game knows (panelOpen, taps pass through); only the picture lingers to fade. */
+export function hidePanel() {
+  const p = $('panel'); if (!p || !panelOpen()) return;
+  const done = () => { p.style.display = 'none'; p.className = ''; p.replaceChildren(); };
+  p.onpointerup = null; if (calm()) return done();
+  p.classList.add('out'); gone = setTimeout(done, 150);
+}
+export const panelOpen = () => { const p = $('panel'); return !!p && p.style.display === 'flex' && !p.classList.contains('out'); };
+
+let dark = null;
+/** A new place comes up out of the dark instead of cutting. It only ever ends clear, and never starts fully black.
+ *  shut: the dark closes in ms instead, until the next call lifts it (or by itself, if none comes). */
+export function veil(ms = 350, shut = false) {
+  if (calm()) return;
+  let v = $('veil');
+  if (!v) { v = el('div', { id: 'veil', style: { position: 'fixed', inset: '0', background: '#08040f', opacity: '0', pointerEvents: 'none', zIndex: '2' } }); document.body.append(v); }
+  const go = (frames, duration) => { if (dark) dark.cancel(); dark = v.animate?.(frames, { duration, easing: 'ease-out' }); };
+  if (shut) { go([{ opacity: 0 }, { opacity: .92, offset: ms / 1200 }, { opacity: .92, offset: .8 }, { opacity: 0 }], 1200); return; }
+  requestAnimationFrame(() => go([{ opacity: .92 }, { opacity: 0 }], ms));          // next frame: the one that first draws the new place
+}

@@ -48,6 +48,8 @@ const at = (p, a, x, y, no = 0) => (p && x >= 0 && y >= 0 && x < p.s && y < p.s 
 export const wallTop = (x, y, forCamera) => { const p = plan(); return p && forCamera && at(p, p.column, x, y) ? 0 : at(p, p && p.top, x, y, LOW); };
 /** Whether (x, y) is rock right through: no column or stairs stand in it. */
 export const massive = (x, y) => { const p = plan(); return !!p && p.solid(x, y) && !at(p, p.column, x, y) && !p.alcove.has(y * p.s + x); };
+/** Which way the stairs at (x, y) of a floor run into the wall: [dx, dy, up], or null. map: a floor that has been drawn. */
+export function stairSide(map, x, y) { const p = plans.get(map); for (const s of p ? SIDES : []) { const a = p.alcove.get((y + s[1]) * p.s + x + s[0]); if (a && a[0] === s) return [...s, a[1]]; } return null; }
 /** Height of the floor at (x, y): sunk in passages, raised on the dais. */
 export const floorAt = (x, y) => { const p = plan(); return at(p, p && p.lift, x, y); };
 
@@ -155,8 +157,7 @@ export function floor(d, x, y, tone) {
   if (d.key === 'torch') torch(p, x, y);
   if (d.key === 'portal') {                                    // the way out: a free-standing arch full of daylight
     const z = at(p, p.lift, x, y), on = SIDES.filter(([a, b]) => p.solid(x + a, y + b)), px = x - .4 * on.reduce((s, q) => s + q[0], 0), py = y - .4 * on.reduce((s, q) => s + q[1], 0), turn = on.length === 1 ? -on[0][0] * Math.PI / 4 : 0;      // clear of the wall behind it, and never edge-on to the hall
-    W.put(stone('door', portal(style), key), x, y, px, z, py, 1.25, 1.25, 1, turn, col(1.2));
-    W.put(W.shape('seam', bar, glow), x, y, px, z + 1.2, py, .98, 2.4, .05, turn, C.setRGB(...DAY));
+    stone('door', portal(style), key); W.shape('seam', bar, glow); W.part('way', x, y, px, z, py, turn, () => true, { arch: 'door' + key, tone: tone * 1.2 });
   }
   if (d.key === 'vent') {
     W.put(W.model('vent', 0), x, y, x, 0, y, 1, 1, 1, 0, C.setScalar(1));

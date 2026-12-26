@@ -6,7 +6,7 @@ import { on } from '../core/bus.js';
 import { BAG } from '../core/config.js';
 import { SLOTS, MATERIALS, defense, pieces, gearDesc } from '../game/loot.js';
 import * as assets from '../art/assets.js';
-import { el, css, tap, showPanel, hidePanel } from './dom.js';
+import { el, css, tap, showPanel, hidePanel, panelOpen } from './dom.js';
 import { belt } from '../game/potions.js';
 import * as verbs from '../game/verbs.js';
 
@@ -189,7 +189,7 @@ function build() {
 /** Bus refresh: only re-render while our panel is the one showing; otherwise forget that it is open. */
 function refresh() {
   if (!open) return;
-  if (!root || !root.isConnected) { open = false; root = null; return; }
+  if (!root || !root.isConnected || !panelOpen()) { open = false; root = null; return; }
   openGear();
 }
 

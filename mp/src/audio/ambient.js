@@ -16,6 +16,7 @@ function start(bus) {
   lfo(.11, 190, beds.wind.b.frequency); lfo(.17, 160, beds.water.b.frequency); lfo(.4, .5, beds.cave.o.frequency); lfo(2.1, .03, beds.danger.g.gain);
   const am = ctx.createGain(); am.gain.value = .5; beds.bugs.g.disconnect(); beds.bugs.g.connect(am).connect(bus.out); lfo(17, .5, am.gain);     // crickets: noise chopped 17 times a second
   beds.lava = noise('lowpass', 95, .8); lfo(.23, 35, beds.lava.b.frequency);                                                      // a low rumble under the rivers
+  beds.rain = noise('bandpass', 2600, .3);
   // lfo on danger's gain would leak when silent: gate it
   const gate = ctx.createGain(); gate.gain.value = 0; beds.danger.g.disconnect(); beds.danger.g.connect(gate).connect(bus.out); beds.danger.gate = gate; beds.danger.g.gain.value = .05;
 }
@@ -29,6 +30,8 @@ function whoosh(f, dur, vol) {
   const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime, n = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   s.buffer = n; b.type = 'bandpass'; b.Q.value = 1.2; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f * .35, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(b).connect(g).connect(bus.out); s.start();
 }
+/** Thunder. far: 0 overhead, a crack and then a long roll; 1 far off, only a low mutter. */
+export function thunder(far) { if (far < .45) whoosh(1500, .35, .45 * (1 - 1.6 * far)); whoosh(230 - 90 * far, 3.4, 1 - .55 * far); }
 export function initAmbient() {
   on('swing', e => whoosh(e && e.full ? 520 : e && e.heavy ? 900 : 1900, Math.min(.5, ((e && e.ms) || 470) / 2200), e && e.heavy ? .34 : .22));
   on('charged', () => chirp(660, 1320, 1, .16, .1, 'triangle'));
@@ -40,7 +43,8 @@ export function initAmbient() {
     if (e && e.big) chirp(70, 210, 1, 1, .16, 'sawtooth', pan); else chirp(180, 260, 1, .22, .07, 'sawtooth', pan);
   });
 }
-export function updateAmbient(now, night, danger, yaw) {
+/** sky: weather3d.js's W: how loud rain and wind are, 0..1. */
+export function updateAmbient(now, night, danger, yaw, sky) {
   ear = yaw;
   if (now - last < 500) return;
   last = now;
@@ -48,9 +52,9 @@ export function updateAmbient(now, night, danger, yaw) {
   if (!beds) start(bus);
   const P = G.P, b = biome(P.x, P.y), dg = !!G.dg, t = ctx.currentTime, to = (g, v) => g.gain.setTargetAtTime(v, t, 1.2);
   let wet = 0, hot = 0; for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const d = terr(P.x + x, P.y + y); if (d.hot) hot++; else if (d.kind === 'liquid') wet++; }
-  to(beds.wind.g, dg ? .02 : [.05, .04, .07, .16, .12, .1][b]); to(beds.water.g, Math.min(.16, wet * .008)); to(beds.lava.g, b === 5 ? .14 + Math.min(.4, hot * .02) : 0);
-  to(beds.bugs.g, dg ? 0 : [.05, .07, .03, 0, .02, 0][b] * (.25 + .75 * night)); to(beds.cave.g, dg ? .12 : 0); to(beds.danger.gate, danger ? 1 : 0);
-  if (now < nextCall) return;
+  to(beds.wind.g, dg ? .02 : [.05, .04, .07, .16, .12, .1][b] + .4 * sky.howl); to(beds.rain.g, .3 * sky.hiss); to(beds.water.g, Math.min(.16, wet * .008)); to(beds.lava.g, b === 5 ? .14 + Math.min(.4, hot * .02) : 0);
+  to(beds.bugs.g, dg ? 0 : [.05, .07, .03, 0, .02, 0][b] * (.25 + .75 * night) * (1 - Math.min(1, sky.hiss * 2))); to(beds.cave.g, dg ? .12 : 0); to(beds.danger.gate, danger ? 1 : 0);
+  if (now < nextCall || sky.hiss > .2 || sky.howl > .25) return;                                   // nothing sings in a storm
   nextCall = now + 1800 + Math.random() * 5200;
   if (dg) chirp(1500 + Math.random() * 600, 700, 1, .16, .05);                                   // a drip
   else if (b === 5) { nextCall = now + 250 + Math.random() * (hot ? 900 : 3200); if (Math.random() < .85) whoosh(1800 + Math.random() * 2600, .05 + Math.random() * .05, .05 + Math.random() * .1); else chirp(95 + Math.random() * 40, 48, 1, .35, .09); }   // crackle, and now and then a bubble bursting

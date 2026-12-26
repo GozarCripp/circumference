@@ -188,7 +188,8 @@ function freeSpot(x, y) {
   }
   return null;
 }
-function place(x, y, item) {
+/** Lay item on the ground at (x, y) or the nearest free tile. False: no room. */
+export function place(x, y, item) {
   const s = freeSpot(x, y);
   if (!s) return false;
   G.items.set(WK(s.x, s.y), item);

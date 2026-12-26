@@ -1,7 +1,7 @@
 // render3d/trees3d.js — fractal trees. One rule, applied to itself: a branch bends, thins, then splits into smaller
 // branches. The crown is a pile of rounded puffs at the tips. `far` grows the same tree from the same seed with the twigs left out.
 import * as THREE from '../../../vendor/three.module.min.js';
-import { patch, hashc } from './mats.js';
+import { patch, hashc, fadeShadow } from './mats.js';
 
 export const TREE_KINDS = 5, DEAD_KINDS = 3;          // tree kind 4 is the rare blossom
 const LEAF = [['#2f7a34', '#7fd048'], ['#256b3e', '#5fc45a'], ['#3f7f2a', '#a6d84a'], ['#1f6a4a', '#58c886'], ['#b03a72', '#ffb0d4']];
@@ -9,7 +9,7 @@ const LEAF = [['#2f7a34', '#7fd048'], ['#256b3e', '#5fc45a'], ['#3f7f2a', '#a6d8
 let mat = null;
 function material() {
   if (mat) return mat;
-  mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { see: true, sway: .011, grain: true });
+  mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { see: true, sway: .011, grain: true, fade: true });
   mat.shadowSide = THREE.DoubleSide;
   return mat;
 }
@@ -63,4 +63,4 @@ export function growTree(kind, dead, far) {
   g.setIndex(idx);
   return g;
 }
-export const treeMesh = (kind, dead, far, cap) => { const m = new THREE.InstancedMesh(growTree(kind, dead, far), material(), cap); m.castShadow = !far; return m; };
+export const treeMesh = (kind, dead, far, cap) => { const m = new THREE.InstancedMesh(growTree(kind, dead, far), material(), cap); m.castShadow = !far; m.customDepthMaterial = fadeShadow; return m; };

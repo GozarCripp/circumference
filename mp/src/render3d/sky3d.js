@@ -118,15 +118,17 @@ export function updateSky(a, eye, out) {
   const arc = (v, k) => { const th = k * Math.PI; return v.set(Math.cos(th), Math.sin(th), .35 * Math.sin(th)); };   // x east->west, up, south lean
   arc(sunDir, (t - .25) / .53); arc(moonDir, ((t + .5) % 1 - .25) / .53);                   // 0 at sunrise, 1 at sunset; the moon is half a day out of step
   dome.position.copy(eye); place(sun, eye, ...sunDir); sun.visible = sunDir.y > -.15; place(moon, eye, ...moonDir); moon.visible = moonDir.y > -.15; place(star, eye, 0, .42, -1);    // due north, fixed
-  star.material.opacity = Math.max(.18, 1 - (L - .42) / .45); moon.material.opacity = Math.max(.35, 1 - (L - .42) / .7);
+  sun.material.opacity = 1; star.material.opacity = Math.max(.18, 1 - (L - .42) / .45); moon.material.opacity = Math.max(.35, 1 - (L - .42) / .7);
 }
-/** The colours of the hour. hor: the fog's colour; night, hell: 0..1. */
-export function paintSky(a, hor, night, hell) {
+/** The colours of the hour. hor: the fog's colour; night, hell: 0..1; bad: the weather, weather3d.js's W. */
+export function paintSky(a, hor, night, hell, bad) {
   const u = dome.material.uniforms;
   ['paper', 'glow', 'ink1', 'ink2', 'ink3'].forEach((n, j) => u[n].value.copy(hour[j]).lerp(COL.copy(HELL[j]).multiplyScalar(1 - .6 * night), hell));
   u.hor.value.copy(hor); u.night.value = night * (1 - .85 * hell); u.dark.value = .12 * night + .3 * hell; u.sunD.value = sunDir.y > -.1 ? sunDir : moonDir;
+  ['paper', 'glow', 'ink1', 'ink2', 'ink3'].forEach((n, j) => u[n].value.lerp(COL.copy(bad.sky).multiplyScalar(1.1 - .16 * j), Math.min(1, 1.1 * bad.dim)));                  // bad weather greys the pencils, and hides sun, moon and stars
+  u.night.value *= 1 - bad.dim; for (const s of [sun, moon, star]) s.material.opacity *= 1 - Math.min(1, bad.dim * 1.6);
   // clouds drift west on the wind and take the light's tint: white by day, peach at dawn and dusk, dim indigo at night, smoke over hell
   const sec = performance.now() / 1000, L = a.light ?? 1;
-  COL.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255).multiplyScalar(.35 + .65 * L).lerp(COL2.set(0x2a1214), .97 * hell);
+  COL.setRGB(a.tint[0] / 255, a.tint[1] / 255, a.tint[2] / 255).multiplyScalar(.35 + .65 * L).lerp(COL2.set(0x2a1214), .97 * hell).lerp(COL2.copy(bad.sky).multiplyScalar(.62), .85 * bad.dim);
   for (const q of clouds) { const az = q.az + sec * q.drift; place(q.s, dome.position, -Math.cos(az), q.el, Math.sin(az)); q.s.material.color.copy(COL); }
 }

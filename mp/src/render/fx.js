@@ -12,6 +12,8 @@ import { G } from '../core/state.js';
 import { PAL, UI } from '../core/config.js';
 import { heightAt, terr, isVis } from '../world/world.js';
 import { TERRAIN } from '../data/terrain.js';
+import * as assets from '../art/assets.js';
+import { panelOpen } from '../ui/dom.js';
 
 const MAX_FX = 340;
 const MAX_TEXTS = 7;
@@ -20,7 +22,8 @@ const FONT = '"Titan One", system-ui, -apple-system, "Segoe UI", sans-serif';
 
 // ---- state ------------------------------------------------------------------------------------------------
 let inited = false, unsubs = [];
-let in3d = false;                    // the 3D view swings a real weapon, so the drawn slash is skipped
+let glint = false;                   // new gear was put on; it shines once the panel is out of the way
+let in3d = null;                     // the 3D view's particles (render3d/sparks3d.js `spells`): bursts are made in the world there, only the words are drawn here
 export const setFx3d = v => { in3d = v; };
 let list = [];                       // every live entry: particles 'p', texts 't', bolts 'b'
 /** The device asks for less motion: no shaking, kicks, zooms or full-screen flashes. Warnings on the enemies stay. */
@@ -68,6 +71,7 @@ function add(p) {
   if (p.L === undefined) p.L = 'w';
   if (p.k === undefined) p.k = 'p';
   if (p.sz === undefined) p.sz = 1.5;
+  if (in3d && p.k !== 't') { in3d.mote(p); return p; }
   p.seed = Math.random() * 6.28;
   if (list.length >= MAX_FX) {
     let i = list.findIndex(q => q.k !== 't');
@@ -150,6 +154,7 @@ function onHit(e) {
     text(t, crit ? e.dmg + '!' : e.dmg, { lift: m && m.boss ? 82 : 52, side: 6, col: crit ? '#ffd23f' : (HIT_COL[e.kind] || '#fff'), size: crit ? 10 : 7, crit, life: crit ? 1000 : 900 });
   }
   flash(m, 150);
+  if (in3d && m && (e.kind === 'melee' || e.kind === 'ranged')) in3d.struck(m, e.big || e.exec);
   const h = hero();
   if (!in3d && h && (h.x !== t.x || h.y !== t.y)) {                                  // a slash: a crescent of hot pixels across the target
     const a0 = Math.atan2(-((t.x + t.y) - (h.x + h.y)) * .5, (t.x - t.y) - (h.x - h.y)), n = e.crit ? 20 : 13, r = e.crit ? 21 : 16, dir = Math.random() < .5 ? 1 : -1;
@@ -183,6 +188,7 @@ function onHeal(e) {
   e = e || {};
   const t = { x: h.x, y: h.y };
   if (fin(e.amount) && e.amount > 0) text(t, '+' + e.amount, { col: UI.good, size: 8, lift: 54, side: 10 });
+  if (in3d) { if (e.kind !== 'level') in3d.heal(); return; }
   for (let i = 0; i < 10; i++) add({ tx: t.x, ty: t.y, ox: rnd(-8, 8), lift: rnd(2, 12), vl: rnd(14, 34), life: rnd(500, 850), col: pick([UI.good, '#d6ffd9', '#fff']), sz: 1.5, L: 'o', tw: true });
 }
 
@@ -213,8 +219,11 @@ function onRush(e) {
 function onLevel(e) {
   const h = hero(); if (!h) return;
   const t = { x: h.x, y: h.y };
-  ring(t, { n: 24, cols: [UI.sun, '#ff7ac8', '#fff', UI.sun], vr: 70, r0: 4, w: 1.2, lift: 12, vl: 12, life: 800, sz: 2, L: 'o', tw: true });
-  burst(t, { n: 10, cols: [UI.sun, '#ff7ac8'], lift: 10, spd: 35, up: 30, g: 40, life: 800, sz: 1.5, L: 'o', tw: true });
+  if (in3d) in3d.level();
+  else {
+    ring(t, { n: 24, cols: [UI.sun, '#ff7ac8', '#fff', UI.sun], vr: 70, r0: 4, w: 1.2, lift: 12, vl: 12, life: 800, sz: 2, L: 'o', tw: true });
+    burst(t, { n: 10, cols: [UI.sun, '#ff7ac8'], lift: 10, spd: 35, up: 30, g: 40, life: 800, sz: 1.5, L: 'o', tw: true });
+  }
   banner('LEVEL ' + (e && fin(e.lvl) ? e.lvl : (h.lvl || 1)));
   screenFlash.t = 0; screenFlash.dur = 420; screenFlash.a = 0.22;
 }
@@ -225,6 +234,14 @@ function onPickup(e) {
   const gold = it.kind === 'gold', c = gold ? PAL.gold : colOf(it.col, '#fff');
   const cols = gold ? [PAL.gold, UI.sun, '#fff'] : [c, '#fff', shade(c, 0.4)];
   for (let i = 0; i < (gold ? 8 : 6); i++) add({ tx: t.x, ty: t.y, ox: rnd(-7, 7), lift: rnd(4, 18), vl: rnd(8, 26), life: rnd(380, 650), col: pick(cols), sz: gold ? 1.5 : 1, L: 'o', tw: true });
+  if (e && e.item && !STILL) add({ k: 'i', L: 'o', tx: h.x, ty: h.y, side: Math.random() < .5 ? -15 : 15, lift: 2, life: 380, spr: assets.sprite(assets.itemSpriteId(it)) });
+}
+
+/** A star over the chest and a few sparks running up the body. */
+function shine(h) {
+  const t = { x: h.x, y: h.y };
+  for (const [w, ht] of [[11, 1], [1, 11]]) add({ tx: t.x, ty: t.y, ox: 5, lift: 24, life: 420, w, h: ht, col: '#fff', L: 'o', hot: true, tw: true });
+  for (let i = 0; i < 9; i++) add({ tx: t.x, ty: t.y, ox: rnd(-7, 7), lift: 4 + i * 3, vl: rnd(10, 22), life: 260 + i * 55, col: pick(['#fff', UI.sun, '#8fd3ff']), sz: 1.5, L: 'o', tw: true });
 }
 
 function onDrop(e) {
@@ -257,6 +274,7 @@ function onWork(e) {
   const t = tileOf(e); if (!t) return;
   let c = PAL.stone, key = '';
   try { const d = terr(t.x, t.y); if (d) { c = d.color || c; key = d.key; } } catch (er) { /* ignore */ }
+  if (in3d) in3d.work(t, STONE.has(key) || key === 'pillar');
   const n = Math.random() < 0.5 ? 1 : 2, leaf = key === 'tree' || key === 'dtree';
   const cols = leaf ? (key === 'tree' ? ['#2E6B1E', '#5FA83A', PAL.bark] : [PAL.deadwood, PAL.bark]) : [c, shade(c, 0.25), shade(c, -0.25)];
   for (let i = 0; i < n; i++) add({ tx: t.x, ty: t.y, ox: rnd(-5, 5), lift: rnd(10, 22), vx: rnd(-26, 26), vl: rnd(10, 34), g: leaf ? 60 : 160, drag: leaf ? 1 : 0.3, life: rnd(400, 700), col: pick(cols), sz: leaf ? 2 : 1.5, floor: true });
@@ -268,6 +286,7 @@ function onSpell(e) {
   e = e || {};
   const from = tileOf(e.from), to = tileOf(e.to), id = String(e.id || '');
   if (!from || !to) return;
+  if (in3d && (id === 'heal' || in3d[id])) { if (id !== 'heal') in3d[id](id === 'root' || id === 'mez' ? to : from, to); return; }      // healing shows on 'heal'
   if (id === 'bolt') {
     const dist = Math.hypot(to.x - from.x, to.y - from.y);
     add({ k: 'b', L: 'o', fx: from.x, fy: from.y, tx: from.x, ty: from.y, ex: to.x, ey: to.y, life: dist < 0.5 ? 120 : 220, lift: 12, trail: 0, col: '#ff8a1c', pal: FIRE_PAL });
@@ -305,6 +324,7 @@ function onPotion(e) {
   const h = hero(); if (!h) return;
   if (e.by === 'throw') {
     const from = tileOf(e.from, h), to = tileOf(e.to); if (!from || !to) return;
+    if (in3d) return in3d.venom(from, to);
     const dist = Math.hypot(to.x - from.x, to.y - from.y);
     add({ k: 'b', L: 'o', fx: from.x, fy: from.y, tx: from.x, ty: from.y, ex: to.x, ey: to.y, life: dist < 0.5 ? 140 : 260, lift: 12, trail: 0, col: '#99ff55', pal: POISON_PAL, arc: 14 });
     return;
@@ -323,6 +343,8 @@ function onNuke(e) {
   const r = fin(e.r) ? e.r : 10, R = r * 32;     // a Chebyshev square of radius r is an iso diamond 32r art px wide each side
   nukeFx.t = 0; nukeFx.dur = 1500;
   shakeAdd(4, 900);
+  text(t, 'BOOM', { col: UI.sun, size: 14, lift: 90, life: 1400, rise: 20, crit: true });
+  if (in3d) return in3d.nuke(t, r);
   // shockwave rings (iso-flattened ellipses that reach the blast's corners)
   ring(t, { n: 30, cols: ['#ffffff', '#fff3b0', UI.sun], vr: R / 0.55, r0: 6, w: 0, lift: 2, life: 560, sz: 2.5, L: 'o' });
   ring(t, { n: 24, cols: [UI.orange, '#ff3a1a', UI.sun], vr: R / 0.85, r0: 4, w: 0, lift: 1, life: 860, sz: 2.5, L: 'o' });
@@ -332,7 +354,6 @@ function onNuke(e) {
   // the mushroom: a rising stem, then a cap that spreads
   for (let i = 0; i < 20; i++) add({ tx: t.x, ty: t.y, ox: rnd(-4, 4), lift: rnd(4, 20), vl: rnd(50, 110), vx: rnd(-6, 6), g: -10, drag: 1.4, life: rnd(1100, 1700), col: pick([UI.orange, '#ff3a1a', '#ffb347', '#7a2a10', '#4a3a30']), sz: rnd(2, 3.5), L: 'o' });
   for (let i = 0; i < 16; i++) { const a = rnd(Math.PI * 2); add({ tx: t.x, ty: t.y, ox: Math.cos(a) * 4, lift: 70 + rnd(-6, 6), vx: Math.cos(a) * rnd(30, 60), vl: Math.sin(a) * rnd(5, 15) + 8, g: 4, drag: 1.1, life: rnd(1200, 1800), col: pick(['#9b93ad', '#d9d3e6', '#ffb347', '#7f7894']), sz: rnd(2.5, 4), L: 'o' }); }
-  text(t, 'BOOM', { col: UI.sun, size: 14, lift: 90, life: 1400, rise: 20, crit: true });
 }
 
 /** 'teleport': you dissolve upward at the old spot and condense downward at the new one. */
@@ -340,8 +361,9 @@ function onTeleport(e) {
   e = e || {};
   const from = e.from && fin(e.from.x) ? e.from : null, to = e.to && fin(e.to.x) ? e.to : null;
   const cols = ['#8fd3ff', '#ffffff', '#b79bff', '#ff7ac8'];
-  if (from) for (let i = 0; i < 18; i++) add({ tx: from.x, ty: from.y, ox: rnd(-6, 6), lift: rnd(0, 20), vl: rnd(40, 90), life: rnd(500, 900), col: pick(cols), sz: 1.5, L: 'o', tw: true });
-  if (to) {
+  if (in3d) in3d.tele(from, to);
+  else if (from) for (let i = 0; i < 18; i++) add({ tx: from.x, ty: from.y, ox: rnd(-6, 6), lift: rnd(0, 20), vl: rnd(40, 90), life: rnd(500, 900), col: pick(cols), sz: 1.5, L: 'o', tw: true });
+  if (to && !in3d) {
     for (let i = 0; i < 20; i++) add({ tx: to.x, ty: to.y, ox: rnd(-8, 8), lift: rnd(40, 70), vl: rnd(-70, -30), g: -10, life: rnd(450, 800), col: pick(cols), sz: 1.5, L: 'o', tw: true });
     ring(to, { n: 18, cols, vr: 60, r0: 2, w: 0, lift: 1, life: 600, sz: 1.5, L: 'o' });
   }
@@ -352,6 +374,8 @@ function onStatus(e) {
   e = e || {};
   const m = e.mon, h = hero(), who = m || h; if (!who) return;
   const t = tileOf(m || null, h); if (!t) return;
+  if (in3d && /^(burn|stun|poison)$/.test(e.kind)) return in3d[e.kind](t, m);
+  if (in3d && /^(root|mez)$/.test(e.kind)) return;      // the spell shows itself
   switch (e.kind) {
     case 'burn': for (let i = 0; i < 7; i++) add({ tx: t.x, ty: t.y, ox: rnd(-6, 6), lift: rnd(4, 14), vl: rnd(14, 36), life: rnd(400, 700), col: pick([UI.orange, '#ff3a1a', UI.sun]), sz: 1.5, L: 'o' }); break;
     case 'bleed': for (let i = 0; i < 6; i++) add({ tx: t.x, ty: t.y, ox: rnd(-6, 6), lift: rnd(10, 20), vx: rnd(-10, 10), vl: rnd(0, 20), g: 140, life: rnd(350, 550), col: pick(['#d0312d', '#a02020', '#ff5d6c']), sz: 1.5, L: 'o', floor: true }); break;
@@ -394,7 +418,7 @@ function onMoved(e) {
 
 function resetAll() {
   list = []; flashRecs.length = 0; stackMap.clear();
-  shk.t = shk.dur = 0; screenFlash.a = 0; screenFlash.t = 0; lvlText.t = -1; deathFx.t = -1; nukeFx.t = -1;
+  glint = false; shk.t = shk.dur = 0; screenFlash.a = 0; screenFlash.t = 0; lvlText.t = -1; deathFx.t = -1; nukeFx.t = -1;
 }
 
 // ---- public API ---------------------------------------------------------------------------------------------
@@ -406,7 +430,7 @@ export function initFx() {
   sub('hit', onHit); sub('hurt', onHurt); sub('miss', onMiss); sub('heal', onHeal); sub('kill', onKill);
   sub('levelup', onLevel); sub('pickup', onPickup); sub('drop', onDrop); sub('terrain', onTerrain);
   sub('work', onWork); sub('spell', onSpell); sub('status', onStatus); sub('chest', onChest);
-  sub('death', onDeath); sub('moved', onMoved);
+  sub('death', onDeath); sub('moved', onMoved); sub('equip', () => { glint = true; });
   sub('potion', onPotion); sub('nuke', onNuke); sub('teleport', onTeleport);
   sub('felled', onFelled); sub('rush', onRush);
   sub('newgame', resetAll); sub('loaded', resetAll);
@@ -420,6 +444,7 @@ function burnEmbers() {
     let vis = true; try { vis = isVis(m.x, m.y); } catch (e) { /* ignore */ }
     if (!vis) continue;
     burning = true;
+    if (in3d) { in3d.ember(m); continue; }
     add({ tx: m.x, ty: m.y, ox: rnd(-5, 5), lift: rnd(6, 16), vl: rnd(14, 30), vx: rnd(-4, 4), life: rnd(420, 700), col: pick([UI.orange, '#ff3a1a', UI.sun]), sz: 1.5, L: 'o' });
   }
 }
@@ -440,6 +465,7 @@ export function updateFx(dt) {
       const r = flashRecs[i]; r.t += dt;
       if (r.t >= r.dur) { flashMap.delete(r.e); flashRecs.splice(i, 1); }
     }
+    if (glint && !panelOpen()) { glint = false; if (hero()) shine(hero()); }
     emberAcc += dt;
     if (emberAcc >= 120) { emberAcc = 0; burnEmbers(); }
     // entries
@@ -462,6 +488,11 @@ export function updateFx(dt) {
           burst(t, { n: 14, cols: (p.pal || FIRE_PAL).pop, lift: 12, spd: 70, g: 80, life: 420, sz: 2, L: 'o' });
           burst(t, { n: 5, cols: (p.pal || FIRE_PAL).smoke, lift: 10, spd: 22, g: -6, life: 600, sz: 2.5, L: 'o', flat: 0.4 });
         }
+        continue;
+      }
+      if (p.k === 'i') {                                          // the thing picked up hops off the ground and into the hero
+        const f = p.t / p.life, up = Math.sin(f * Math.PI), h = hero(); if (h) { p.tx = h.x; p.ty = h.y; }
+        p.ox = p.side * up; p.lift = 2 + 16 * f + 22 * up;
         continue;
       }
       if (p.k === 't') {
@@ -498,7 +529,7 @@ function project(view, p) {
   let z = 0;
   try { z = Math.max(0, heightAt(Math.round(p.tx), Math.round(p.ty)) || 0); } catch (e) { /* ignore */ }
   const c = view.toScreen(p.tx, p.ty, z), k = c.k || view.S;   // k: art px -> device px at that depth (3D view)
-  return { x: c.x + p.ox * k, y: c.y - p.lift * k };
+  return { x: c.x + p.ox * k, y: c.y - p.lift * k, k };
 }
 
 function drawText(ctx, view, p) {
@@ -533,6 +564,11 @@ export function drawFx(ctx, view, layer) {
       if (a <= 0.02) continue;
       ctx.globalCompositeOperation = p.hot ? 'lighter' : 'source-over';
       ctx.globalAlpha = Math.min(1, a);
+      if (p.k === 'i') {
+        const f = p.t / p.life, s = p.spr, k = (c.k || S) * .75 * (1 - .65 * f * f); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = !!s.smooth;
+        ctx.drawImage(s.img, 0, 0, s.w, s.h, c.x - s.ax * k, c.y - s.ay * k, s.w * k, s.h * k);
+        continue;
+      }
       if (p.k === 'b') {
         const u = Math.max(2, Math.round(2 * S));
         ctx.fillStyle = PAL.outline; ctx.fillRect(Math.round(c.x - u * 1.5), Math.round(c.y - u * 1.5), u * 3, u * 3);

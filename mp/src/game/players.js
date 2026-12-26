@@ -12,6 +12,7 @@
 import { G, newPlayer } from '../core/state.js';
 import { capture } from '../core/bus.js';
 import { WS } from '../core/config.js';
+import { mark } from './pose.js';
 
 let cur = null;                 // the hero whose view G currently holds
 
@@ -157,7 +158,7 @@ export function withPlayer(P, fn) {
   if (prev) leave(prev);
   enter(P);
   const m = seatOf(P);
-  const oldSink = capture(m.local ? null : (ev, payload) => { m.outbox.push([ev, payload]); if (m.outbox.length > 400) m.outbox.splice(0, 100); });
+  const oldSink = capture(m.local ? null : (ev, payload) => { mark(ev, payload); m.outbox.push([ev, payload]); if (m.outbox.length > 400) m.outbox.splice(0, 100); });
   try { return fn(); } finally {
     capture(oldSink);
     leave(P);

@@ -257,13 +257,20 @@ function think(m) {
 /** Bleeding, burning and poison are measured against ordinary monsters: a 3D boss, who has to last, feels them less. */
 export const dot = (m, d) => (m.boss && seatOf(G.P).souls ? Math.max(1, Math.round(Math.min(d, 6) * SOULS.vsBoss)) : d);
 
-/** One step, sliding along whatever is in the way. */
-function stepBy(m, dx, dy) {
+/** The square one step from (x, y), sliding along whatever is in the way, or null. */
+function stepFrom(m, x, y, dx, dy) {
   for (const [a, b] of [[dx, dy], [dx, 0], [0, dy]]) {
-    const out = m.leash ? outside(m, m.x + a, m.y + b) : 0;                 // a boss keeps to its hall (world/dungeon.js)
-    if ((a || b) && !(out && out >= outside(m, m.x, m.y)) && mfree(m, m.x + a, m.y + b)) { m.x += a; m.y += b; return true; }
+    const out = m.leash ? outside(m, x + a, y + b) : 0;                     // a boss keeps to its hall (world/dungeon.js)
+    if ((a || b) && !(out && out >= outside(m, x, y)) && mfree(m, x + a, y + b)) return [x + a, y + b];
   }
-  return false;
+  return null;
+}
+function stepBy(m, dx, dy) { const s = stepFrom(m, m.x, m.y, dx, dy); if (s) [m.x, m.y] = s; return !!s; }
+/** Where m comes down if its blow lands now on a hero at (hx, hy): it leaps the last of its reach. The 3D view draws the leap from this too. */
+export function leapTo(m, hx, hy, rooted = m.root > 0) {
+  let at = [m.x, m.y];
+  for (let i = 1, n = m.ai === 'root' || rooted ? 0 : moveOf(m).reach; i < n && Math.max(Math.abs(at[0] - hx), Math.abs(at[1] - hy)) > 1; i++) at = stepFrom(m, at[0], at[1], Math.sign(hx - at[0]), Math.sign(hy - at[1])) || at;
+  return at;
 }
 
 /** A blow of d (before armour) lands on the hero in context, with whatever this monster carries on its claws. */
@@ -317,8 +324,8 @@ function land(m, rooted) {
     else emit('whiff', { mon: m });
     return;
   }
+  [m.x, m.y] = leapTo(m, P.x, P.y, rooted);
   m.pi = (m.pi | 0) + 1;
-  for (let i = 1; i < mv.reach && !adj(m) && m.ai !== 'root' && !rooted; i++) stepBy(m, Math.sign(P.x - m.x), Math.sign(P.y - m.y));
   const hit = mv.all ? heroesOn(layerOf(P), m.x, m.y, 1).filter(h => h !== P && seatOf(h).souls) : [];
   if (adj(m) && inWater(m)) hit.unshift(P); else emit('whiff', { mon: m });
   for (const h of hit) withPlayer(h, () => { if (!G.over && G.mons.includes(m)) hitHero(m, blowDamage(m, mv.power)); });

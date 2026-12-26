@@ -10,9 +10,12 @@ import { run, isRemote } from '../game/verbs.js';
 import { workInfo } from '../game/turn.js';
 import { inRange, tagsOf } from '../game/combat.js';
 import { CLIMB } from '../game/climb.js';
+import { canFish } from '../game/fish.js';
+import { floatAt } from './rod3d.js';
 import { prey, wound } from './life3d.js';
+import { spells } from './sparks3d.js';
 import { shown } from '../game/monsters.js';
-import { isKnown, potCount } from '../game/potions.js';
+import { isKnown, potCount, potColor } from '../game/potions.js';
 import { blocks, climbable, isDeep, monAt, npcAt, terr } from '../world/world.js';
 import { panelOpen } from '../ui/dom.js';
 import { titleVisible } from '../ui/title.js';
@@ -26,7 +29,7 @@ import { climbMove, climbAt, fallMove, fallStep, GRAB, DRAIN } from './climb3d.j
 import { standY, coverAt, sideOf } from './world3d.js';
 
 const WALK = 3.5, SPRINT = 5.6, SWIM = 2.1, FOLLOW = 4.4, RAD = .27, HOST_WAIT = 700, LOCK_R = 13;
-const TOP = .68, COMBO_MS = 750;                       // where in a swing's wind-up a held button waits; how long a combo stays open
+export const TOP = .68; const COMBO_MS = 750, OPEN_MS = 650;                       // where in a swing's wind-up a held button waits; how long a combo stays open
 
 export const c = {
   x: 0, y: 0, vx: 0, vy: 0, yaw: 0, pitch: -.24, face: 0, side: 1, zoom: 0, stam: STAMINA.max, tier: 'light',
@@ -36,6 +39,8 @@ export const c = {
   lookT: -1e9, back: 0,          // when you last turned the camera yourself; until when it is swinging round behind you
   cl: null, grab: 0,             // on the rock: see climbing(); how far into taking hold (0..1)
   hold: false,                   // attack is held down: the blow charges
+  fish: null,                    // your line is out: { k: 'fish', t, bite: ms since something bit, to: where the float lies }
+  show: null,                    // { k: 'camp' | 'throw' | 'open' | 'reel', t, dur }: something the body does that never keeps you from doing anything else
 };
 const held = new Set(), stick = { x: 0, y: 0 }, pad = { x: 0, y: 0, sprint: false, was: [], bT: 0 };
 const wounds = new WeakMap(), eye = { m: null, x: 0, y: 0 };      // monster -> { n: share of your health, t }; the locked monster's place, smoothed
@@ -50,17 +55,25 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const solid = (x, y) => !(x === pred.x && y === pred.y) && (blocks(x, y) || !!monAt(x, y) || !!npcAt(x, y));
 
 export function initControl(canvas) {
-  const reset = () => { c.fresh = true; c.lock = null; alone = false; c.act = c.cl = null; soulsT = -1e9; };
+  const reset = () => { c.fresh = true; c.lock = null; alone = false; c.act = c.cl = c.show = c.fish = null; soulsT = -1e9; };
   for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, reset);
   on('kill', e => { if (e && e.mon === c.lock) c.lock = null; });
+  on('hurt', () => { c.fish = null; }); on('auto', e => { if (!e || !e.auto) c.fish = null; });
+  on('fish', e => {
+    if (e.k === 'bite') { if (c.fish) c.fish.bite = 1; return; }
+    const to = floatAt(pred.x, pred.y, e.x, e.y), out = e.k === 'cast'; c.fish = out ? { k: 'fish', t: 0, bite: 0, to } : null;
+    c.show = out ? null : { k: 'reel', t: 0, dur: 900, to, got: e.got }; c.face = angle(to[0] - c.x, to[1] - c.y);
+  });
   on('hurt', e => { if (e && e.by && e.by.atk && e.by !== G.P) { const o = wounds.get(e.by), t = now(); wounds.set(e.by, { n: (o ? fade(o.n, t - o.t) : 0) + e.dmg / G.P.max, t }); } });
   on('hit', e => { if (e && e.exec) c.stam = Math.min(STAMINA.max, Math.max(0, c.stam) + STAMINA.execute); });   // an execution gives you your breath back
   on('fall', e => { if (e) c.cl = { fall: fallMove(c.x, c.y, c.cl ? c.cl.z : standY(e.from.x, e.from.y), e.to.x, e.to.y), z: 0, hits: 0 }; });
   on('grip', e => { if (c.cl && e) { c.cl.hits = e.hits; c.cl.jolt = 1; } });
   document.addEventListener('mouseup', e => { if (e.button === 0) c.hold = false; });
-  on('spell', () => { if (!c.act) c.act = { k: 'cast', t: 0, dur: 380 }; });
-  on('potion', e => { if (e && e.by === 'drink') c.act = { k: 'drink', t: 0, dur: 900 }; });          // head back, slow feet, no rolling until it is down
-  on('work', () => { if (!c.act) c.act = { k: 'swing', t: 0, dur: 420, style: 'chop', done: true }; });
+  on('spell', e => { if (!c.act && !(e && e.id === 'feign')) c.act = { k: 'cast', id: e && e.id, t: 0, dur: 380 }; });
+  on('potion', e => { const col = e && potColor(e.pot); if (e && e.by === 'drink') c.act = { k: 'drink', t: 0, dur: 900, col }; else if (e && e.by === 'throw') { c.show = { k: 'throw', t: 0, dur: 420, col }; c.face = angle(e.to.x - c.x, e.to.y - c.y); } });          // head back, slow feet, no rolling until it is down
+  on('chest', () => { c.show = { k: 'open', t: 0, dur: 1300 }; c.vx = c.vy = 0; if (G.P.x !== c.x || G.P.y !== c.y) c.face = angle(G.P.x - c.x, G.P.y - c.y); });       // down on one knee while the lid comes up
+  on('camp', e => { if (e) c.show = { k: 'camp', t: 0, dur: 1900 }; });
+  on('work', e => { if (!c.act || c.act.done || c.act.k === 'work') c.act = { k: 'work', t: 0, dur: e && e.left ? 340 : 300, left: e && e.left }; });   // starts in the wood: each blow the game counts is one the body strikes
   document.addEventListener('mousemove', e => {
     if (document.pointerLockElement !== canvas && !(e.buttons && e.target === canvas)) return;
     if (!busy() && Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) look(e.movementX, e.movementY);   // browsers sometimes report one wild jump
@@ -107,6 +120,7 @@ export function press(what) {
     if (what === 'roll' && !c.cl.fall && !c.cl.up) run('letgo'); else if (what === 'lock') c.back = now() + 450;
     return;
   }
+  if (c.fish && (what === 'use' || what === 'attack')) { c.hold = false; run('reel'); return; }
   if (what === 'lock') { lockKey(); return; }
   if (what === 'shoulder') { c.side = -c.side; return; }
   if (what === 'use') { use(); return; }
@@ -156,6 +170,7 @@ function use() {
   let npc = null, bd = 2.6;
   for (const n of G.npcs) { const d = Math.hypot(n.x - c.x, n.y - c.y); if (d < bd) { bd = d; npc = n; } }
   if (npc) { c.face = angle(npc.x - c.x, npc.y - c.y); run('auto', { kind: 'npc', npc }); return; }
+  if (canFish(...ahead())) { run('fish', ...ahead()); return; }
   const m = c.lock || nearest(6, .5), [x, y] = m ? [m.x, m.y] : ahead();
   if (document.pointerLockElement) document.exitPointerLock();
   popup.openPop(x, y, innerWidth / 2, innerHeight / 2);
@@ -178,7 +193,7 @@ function begin(what, w) {
     if (w) c.face = a;
     c.act = { k: w ? 'roll' : 'back', t: 0, dur: rollMs(r), r, a };
     spend(STAMINA.roll);
-    run('roll', r.iframes * FRAME, a);
+    run('roll', r.iframes * FRAME, a, !w);
     emit('dodge', { heavy: c.tier === 'heavy' });
     return;
   }
@@ -196,6 +211,8 @@ function begin(what, w) {
   emit('swing', { heavy: mv.big, ms: mv.ms });
 }
 const reach = () => { const t = tagsOf(G.P.wep); return t.includes('ranged') ? 6 : t.includes('reach') ? 2.4 : 1.7; };
+/** A blade that meets bare rock or a wall throws sparks. */
+function rings(a) { const [x, y] = ahead(), t = terr(x, y), [fx, fy] = fwd(c.face); if (t.kind === 'solid' && t.key !== 'swall' && !G.P.wep?.fists && !tagsOf(G.P.wep).includes('ranged')) spells.clang(c.x + fx * .5, c.y + fy * .5, standY(pred.x, pred.y) + .8, -fx, -fy, a.big); }
 /** Who a swing is meant for: the locked monster, else the best one in reach in front of the hero. */
 function target(w) {
   if (c.lock && inRange(c.lock)) {
@@ -314,6 +331,9 @@ export function update(dt, t) {
   if (busy() && !(G.over && c.cl && c.cl.fall)) { c.vx = c.vy = 0; c.moving = 0; if (panelOpen() || titleVisible()) releaseAll(); return; }
   if (t < c.stop) return;                                       // hit-stop: everything holds its breath
   const s = dt / 1000;
+  if (c.show && ((c.show.t += dt) > c.show.dur || c.act || c.cl || (c.show.k === 'camp' && c.moving > .5) || (c.show.k === 'open' && c.show.t > OPEN_MS && c.moving > .5))) c.show = null;
+
+  if (c.fish) { c.fish.t += dt; if (c.fish.bite) c.fish.bite += dt; if (c.act || c.cl || wish()) { c.fish = null; run('stop'); } }
 
   // the game moved us (auto-walk, stairs, ice, a teleport) or the host disagrees
   if (!c.cl && (P.x !== pred.x || P.y !== pred.y)) {
@@ -324,7 +344,7 @@ export function update(dt, t) {
   const off = Math.hypot(pred.x - c.x, pred.y - c.y);
   if (c.cl) { /* climbing() keeps its own place */ }
   else if (off > 2.6) { c.x = pred.x; c.y = pred.y; }
-  else if (Math.round(c.x) !== pred.x || Math.round(c.y) !== pred.y || (G.auto && off > .06)) {
+  else if (Math.round(c.x) !== pred.x || Math.round(c.y) !== pred.y || (G.auto && G.auto.kind !== 'fish' && off > .06)) {
     const k = Math.min(1, Math.max(FOLLOW, off * 5) * s / (off || 1)), dx = (pred.x - c.x) * k, dy = (pred.y - c.y) * k;
     c.x += dx; c.y += dy; c.moving = FOLLOW; c.face += wrap(angle(dx, dy) - c.face) * (1 - Math.exp(-dt / 80)); c.vx = c.vy = 0;
     if (follows(t)) c.yaw = swing(c.yaw, angle(dx, dy), 420, dt);
@@ -348,12 +368,12 @@ export function update(dt, t) {
   const turn = (held.has('tl') ? 1 : 0) - (held.has('tr') ? 1 : 0);
   if (turn && (!c.lock || c.auto)) { c.lookT = t; c.yaw = wrap(c.yaw + turn * FOLLOW_CAM.turn * sens() * s); c.back = 0; }
   if (t < c.back) { c.yaw = swing(c.yaw, c.face, FOLLOW_CAM.recentre, dt); c.pitch += (-.24 - c.pitch) * (1 - Math.exp(-dt / FOLLOW_CAM.recentre)); }
-  const w = wish();
+  const push = wish(), w = c.show && c.show.k === 'open' && c.show.t < OPEN_MS ? null : push;       // the feet wait for the chest; a roll or a blow does not
   if (w && !turn && follows(t)) c.yaw = steer(c.yaw, angle(w.x, w.y), w.m, dt);
   if (c.cl) { climbing(dt, t, w); return; }
   if (buf && !buf.seen) { buf.seen = true; buf.t = t; }          // counted from the first frame that sees it, or a stutter would swallow the press
   if (buf && t - buf.t > BUFFER_MS) buf = null;
-  if (buf && (!c.act || c.act.k === 'cast' || (c.act.k === 'swing' && ((c.act.done && c.act.t > c.act.dur * .7) || c.act.ch > 0) && buf.what === 'roll'))) { const b = buf.what; buf = null; begin(b, w); }
+  if (buf && (!c.act || c.act.k === 'cast' || c.act.k === 'work' || (c.act.k === 'swing' && ((c.act.done && c.act.t > c.act.dur * .7) || c.act.ch > 0) && buf.what === 'roll'))) { const b = buf.what; buf = null; begin(b, push); }
 
   let mx = 0, my = 0, lx = 0, ly = 0;
   c.sprinting = false;
@@ -361,7 +381,7 @@ export function update(dt, t) {
   if (a) {
     const t0 = a.t; a.t += dt;
     if (a.k === 'swing' && !a.work && !a.free && !a.done && a.t >= a.at * TOP) {         // top of the wind-up: a held button keeps it there
-      if (c.hold && a.ch < CHARGE.max) { const was = a.ch; a.t = a.at * TOP; a.ch += dt; if (was < CHARGE.full && a.ch >= CHARGE.full) emit('charged', {}); if (c.lock || !a.m) c.face = c.lock ? angle(c.lock.x - c.x, c.lock.y - c.y) : c.yaw; tired = now() + STAMINA.pause; }
+      if (c.hold && a.ch < CHARGE.max) { const was = a.ch; a.t = a.at * TOP; a.ch += dt; if (was < 90 && a.ch >= 90) run('charge', c.face, a.code); if (was < CHARGE.full && a.ch >= CHARGE.full) emit('charged', {}); if (c.lock || !a.m) c.face = c.lock ? angle(c.lock.x - c.x, c.lock.y - c.y) : c.yaw; tired = now() + STAMINA.pause; }
       else unleash(a);
     }
     if (a.step && a.free && !a.r && a.t > a.at * TOP && t0 < a.at) { const d = a.step * Math.min(1, (a.t - t0) / (a.at * (1 - TOP))), [fx, fy] = fwd(c.face); lx = fx * d; ly = fy * d; }   // step into the blow
@@ -371,7 +391,7 @@ export function update(dt, t) {
       if (!a.work && !(a.m && G.mons.includes(a.m) && inRange(a.m))) a.m = target(w);
       if (a.m) { c.face = angle(a.m.x - c.x, a.m.y - c.y); run('strike', a.m, c.face, a.code); }
       else if (a.work) run('auto', { kind: 'work', x: a.work[0], y: a.work[1] });
-      else { const z = prey(reach() + .2, c.face); if (z) { wound(z, a.big ? 3 : 1); c.stop = t + 55; } }          // nobody in reach but the wildlife
+      else { run('strike', null, c.face, a.code); const z = prey(reach() + .2, c.face); if (z) { wound(z, a.big ? 3 : 1); c.stop = t + 55; } else rings(a); }          // nobody in reach but the wildlife, or a wall
     }
     if (a.t >= a.dur) c.act = null;
   }
@@ -383,7 +403,8 @@ export function update(dt, t) {
     c.vx += ((w ? w.x * sp : 0) - c.vx) * k; c.vy += ((w ? w.y * sp : 0) - c.vy) * k;
     if (Math.hypot(c.vx, c.vy) < .02) c.vx = c.vy = 0;
     mx = c.vx * s + lx; my = c.vy * s + ly;
-    const to = c.lock && !c.sprinting ? angle(eye.x - c.x, eye.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
+    const fire = !w && !c.lock && P.camp && ((c.show && c.show.k === 'camp') || (G.auto && G.auto.kind === 'rest')) && Math.hypot(P.camp.x - c.x, P.camp.y - c.y) < 3;
+    const to = fire ? angle(P.camp.x - c.x, P.camp.y - c.y) : c.lock && !c.sprinting ? angle(eye.x - c.x, eye.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
     c.face = wrap(c.face + wrap(to - c.face) * (1 - Math.exp(-dt / 70)));
   }
   if (t > tired) c.stam = Math.min(STAMINA.max, c.stam + STAMINA.regen * s);
@@ -428,7 +449,9 @@ function pollPad(t, dt) {
 export function prompt() {
   for (const n of G.npcs) if (Math.hypot(n.x - c.x, n.y - c.y) < 2.6) return 'Talk to ' + (n.name || 'them');
   if (c.cl) return c.cl.fall || c.cl.up ? '' : `Climbing · hits ${c.cl.hits}/${CLIMB.hits} · Roll lets go`;
+  if (c.fish) return c.fish.bite ? 'Reel in!' : 'Fishing · wait for the float to dip';
   const [x, y] = ahead(), d = terr(x, y);
+  if (canFish(x, y)) return 'Fish';
   if (d.dd || d.key === 'pdoor' || d.key === 'up' || d.key === 'down') return d.name;
   if (climbable(x, y) && (!c.lock || c.auto)) return 'Keep pushing to climb';
   return '';
