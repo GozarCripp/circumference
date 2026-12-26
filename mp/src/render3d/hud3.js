@@ -110,5 +110,5 @@ export function updateHud3(c, now) {
   if (heal && heal.dataset.n !== String(n)) { heal.dataset.n = n; heal.textContent = `Heal\n${n}`; heal.classList.toggle('none', !n || n === '?'); }
   const p = phone ? ctl.prompt().replace(' · Roll lets go', '') : ctl.prompt(); if (use.dataset.p === p) return;
   use.dataset.p = p; use.style.opacity = p ? 1 : 0;      // gone: the old words stay while they fade
-  if (p) { use.textContent = ''; if (p.startsWith('Talk')) { const b = document.createElement('b'); b.textContent = phone ? 'Use' : 'F'; use.appendChild(b); } use.append(p); }
+  if (p) { use.textContent = ''; if (/^(Talk|Fish$|Reel)/.test(p)) { const b = document.createElement('b'); b.textContent = phone ? 'Use' : 'F'; use.appendChild(b); } use.append(p); }
 }

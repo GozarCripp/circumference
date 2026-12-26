@@ -191,6 +191,19 @@ const SOUNDS = {
     return tone(c, o, t, 'sine', 300, 120, 0.25, 0.1);
   },
 
+  // a line going out, and the float arriving
+  cast(c, o, t) {
+    burst(c, o, t + 0.35, 'bandpass', 900, 1.2, 2600, 0.2, 0.14);
+    return tone(c, o, t + 0.9, 'sine', 420, 170, 0.14, 0.14);
+  },
+
+  // a bite: the float goes under, and two notes that carry
+  bite(c, o, t) {
+    burst(c, o, t, 'bandpass', 1800, 1, 500, 0.25, 0.35);
+    tone(c, o, t, 'triangle', 880, null, 0.09, 0.2);
+    return tone(c, o, t + 0.11, 'triangle', 1175, null, 0.18, 0.2);
+  },
+
   // entering a new zone: a soft three-note triangle arpeggio
   zone(c, o, t) {
     tone(c, o, t, 'triangle', 392, null, 0.22, 0.14);
@@ -315,6 +328,7 @@ export function initSfx() {
   on('spell', () => play('spell'));
   on('learn', () => play('scroll'));
   on('work', () => play('chop'));
+  on('fish', p => play(p && p.k === 'land' ? 'splash' : p && p.k === 'lost' ? 'ui' : p && p.k));
   on('terrain', () => play('break'));
   on('zone', p => { if (!(p && p.quiet)) play('zone'); });
   on('chest', () => { play('coin'); play('zone'); });

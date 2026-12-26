@@ -41,6 +41,7 @@ export { touchStick, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
 import { climbMove, climbAt } from './climb3d.js';
 import * as control from './control.js';
+import { floatAt } from './rod3d.js';
 import { terr } from '../world/world.js';
 
 const { c } = control;
@@ -426,7 +427,7 @@ function heroes(now, dt) {
   myHit.t = performance.now() - hurtT;
   const frozen = performance.now() < c.stop ? 0 : dt;
   me.root.visible = camD > .75;
-  me.update(G.P, { x: c.x, y: c.y, z: camZ, face: c.face, speed: c.moving, act: c.act || c.show, swim, wade: !c.cl && wades(c.x, c.y), cl: c.cl && c.cl.at, grab: c.grab, dead: !!G.over, sit: !!G.auto && G.auto.kind === 'rest', hit: myHit }, frozen);
+  me.update(G.P, { x: c.x, y: c.y, z: camZ, face: c.face, speed: c.moving, act: c.act || c.show || c.fish, swim, wade: !c.cl && wades(c.x, c.y), cl: c.cl && c.cl.at, grab: c.grab, dead: !!G.over, sit: !!G.auto && G.auto.kind === 'rest', hit: myHit }, frozen);
   const seen = new Set(), key = G.dg ? G.dg.k + '#' + G.dg.i : 'ow';
   if (G.players && G.players.size > 1) for (const h of G.players.values()) {
     if (h === G.P || !h.seat || layer(h) !== key || !near(h, 32)) continue;
@@ -440,9 +441,11 @@ function heroes(now, dt) {
     const k = Math.min(1, Math.max(3.5, d * 4.5) * dt / 1000 / (d || 1)), mx = (h.x - o.x) * k, my = (h.y - o.y) * k; o.x += mx; o.y += my;
     if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, big: mv.big, full: p.m === 11 }; if (mv.style === 'shot') theirShot(h, o, p.a, mv.ms * mv.hit * .28); }
     if (o.act && (o.act.t += dt) > o.act.dur) o.act = null;
-    const face = d > .15 && !o.act ? Math.atan2(-mx, -my) : p.a; o.face += Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face)) * (1 - Math.exp(-dt / 90));
+    const u = h.seat.auto, line = u && u.kind === 'fish' ? u : null; if (!line) o.fish = null; else if (!o.fish || o.fish.x !== line.x || o.fish.y !== line.y) o.fish = { k: 'fish', t: 0, bite: 0, x: line.x, y: line.y, to: floatAt(h.x, h.y, line.x, line.y), sink: 0 };
+    if (o.fish) { o.fish.t += dt; if (line.t <= 0) o.fish.bite += dt; o.fish.sink = curve(o.fish.to[0], o.fish.to[1]); }
+    const face = d > .15 && !o.act ? Math.atan2(-mx, -my) : o.fish ? Math.atan2(o.x - o.fish.to[0], o.y - o.fish.to[1]) : p.a; o.face += Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face)) * (1 - Math.exp(-dt / 90));
     const wet = isDeep(h.x, h.y); o.z += ((wet ? -.45 : standY(h.x, h.y)) - o.z) * (1 - Math.exp(-dt / 80));
-    o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: Math.hypot(mx, my) / (dt / 1000), act: o.act, swim: wet, wade: wades(o.x, o.y), dead: h.seat.over || h.seat.collapsed, hit: o.hit }, dt);
+    o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: Math.hypot(mx, my) / (dt / 1000), act: o.act || o.fish, swim: wet, wade: wades(o.x, o.y), dead: h.seat.over || h.seat.collapsed, hit: o.hit }, dt);
   }
   for (const [h, o] of others) if (!seen.has(h)) { o.fig.dispose(); others.delete(h); }
 }

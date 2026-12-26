@@ -8,6 +8,7 @@ import { slug } from '../core/util.js';
 import { LOOKS } from '../data/gearlook.js';
 import { TRIMS as HARD } from './trims-hard.js';
 import { TRIMS as ODD } from './trims-odd.js';
+import { makeTackle } from './rod3d.js';
 import { HIP, THIGH, SHIN, ease as soft, stride, foot, leg, hipTurn, strike, beat, jolt } from './motion.js';
 
 // ---- the figure: sculpted in Blender by docs/blender/hero.py, skinned to the joints below ------------------------------
@@ -203,6 +204,7 @@ export function makeHero(scene) {
     fLx: [fL.rotation, 'x'], fRx: [fR.rotation, 'x'], haX: [hand.rotation, 'x'], haZ: [hand.rotation, 'z'], roll: [grip.rotation, 'y'] }).map(([k, [o, ax]]) => ({ k, o, ax, cur: k === 'midY' ? .8 : 0, off: 0 })), R = Object.fromEntries(RIG.map(r => [r.k, r]));
   const g = {}, fo = {}, le = {}, slot = new THREE.Quaternion(), EU = new THREE.Euler(), V = new THREE.Vector3(), flask = new THREE.Mesh(FLASK.clone(), steel()), fcol = new THREE.BufferAttribute(new Float32Array(FLASK.attributes.position.count * 4), 4);
   flask.geometry.setAttribute('color', fcol); flask.visible = false; gripL.add(flask); flask.rotation.set(-.34, .16, -.88);           // its neck at the mouth in the drinking pose
+  const tackle = makeTackle(scene, root, grip, flask.material);
   let mode = '', from = null, fade = 0, fadeMs = 0, slowF = 0, slowS = 0, spd = 0, ox = 0, oy = 0, dir = 0, rev = false, turn = 0, feet = null, stepAt = 1, stepFrom = 0, was = 0, headY = 0, wet = 0, down = 0, sat = 0, knelt = 0, stroke = 0, stow = 1e4, flaskCol = '', supine = false, slotOf = grip, warm = 3;
   /** The wrist, so that the weapon's angle does not depend on the elbow's. */
   const wrist = () => (held === 'worn' ? 0 : T.haX - T.fRx);
@@ -223,7 +225,7 @@ export function makeHero(scene) {
     else Object.assign(T, { midX: -.3, midY: .34, chX: -.4 + .02 * e, neX: .45, aLx: 1.15, fLx: .25, aRx: 1, fRx: .3, lLx: 1.75, kLx: -2.1, lRx: 1.05, kRx: -2.05, lLz: -.25, lRz: .25 });
   }
   const ease = (o, ax, v, k) => { o.rotation[ax] += (v - o.rotation[ax]) * k; };
-  return { root, blood(k) { if (bloody()) wu.uBlood.value = Math.min(1, wu.uBlood.value + k); }, dispose() { scene.remove(root, trail); tgeo.dispose(); trail.material.dispose(); wmat.dispose(); skel.dispose(); for (const m of [...Object.values(parts), ...Object.values(trim)]) m.material.dispose(); }, update(P, st, dt) {
+  return { root, blood(k) { if (bloody()) wu.uBlood.value = Math.min(1, wu.uBlood.value + k); }, dispose() { tackle.dispose(); scene.remove(root, trail); tgeo.dispose(); trail.material.dispose(); wmat.dispose(); skel.dispose(); for (const m of [...Object.values(parts), ...Object.values(trim)]) m.material.dispose(); }, update(P, st, dt) {
     dress(P);
     root.position.set(st.x, st.z, st.y); root.rotation.y = st.face;
     const now = performance.now(), v = st.speed, near = ms => 1 - Math.exp(-dt / ms), a = st.act, swims = st.swim && !st.cl;
@@ -258,7 +260,7 @@ export function makeHero(scene) {
     else if (held === 'upright') Object.assign(T, { aRx: .55 + sw * .12, fRx: .7, haX: .15 - .5 * run, haZ: -.05, aRz: .12 });
     else if (held === 'bow') Object.assign(T, { haX: .45 - sw * .45 - .35, haZ: 0 });
     // left alone for a while, the hero strikes a pose
-    const lies = st.dead || (P.buffs && P.buffs.feign > 0 && !a && v < .3 && !st.cl), sits = st.sit && !a && !lies, camps = a && a.k === 'camp' && a.t < a.dur - 350;
+    const lies = st.dead || (P.buffs && P.buffs.feign > 0 && !a && v < .3 && !st.cl), sits = st.sit && !a && !lies, camps = a && a.k === 'camp' && a.t < a.dur - 350, fishing = a && !swims && !st.cl && (a.k === 'fish' || a.k === 'reel');
     still = run > .02 || a || lies || sits || swims || st.cl || (hit && hit.t < 900) || sat > 0 || down > 0 ? 0 : still + dt;
     if (still > 5000) { doing = 'pose'; Object.assign(T, { chY: .55, chX: .1 + .016 * breath, neX: .1, neY: .3 + look * .3, aLx: 2.1, aLz: .5, fLx: 2.1, aRz: .55, ...(held === 'low' ? { aRx: -.35, fRx: .5 } : {}), lLx: .35, lLz: -.2, kLx: -.5, lRx: -.12, lRz: .16, kRx: -.05, hy: 0, fast: 170, mix: 0 }); T.midY = stand(); }
     if (swims) {                                                                        // upright and treading until it goes somewhere, then long pulls with a frog's kick
@@ -282,6 +284,10 @@ export function makeHero(scene) {
     } else if (a && a.k === 'back') { doing = 'back'; Object.assign(T, { chX: -.5, midY: .72 + .14 * Math.sin(Math.min(1, a.t / 260) * Math.PI), lLx: .9, lRx: -.5, aLx: .8, haZ: 0, hy: 0, fast: 45, mix: 0 }); }
     else if (a && a.k === 'drink') { const p = soft(a.t / 230) * (1 - soft((a.t - a.dur + 260) / 260)), gulp = Math.sin(a.t / 62) * .03; doing = 'drink'; over(p, { aLx: 1.55 + gulp, aLy: -.9, aLz: 0, fLx: 1.45, neX: .42 + gulp, neY: 0, chX: .13, haZ: 0 }); }
     else if (a && a.k === 'throw') { const p = strike(a.t, 0, 95, .6), q = soft((a.t - 200) / 220); doing = 'throw'; over(1 - q, { aLx: mix(3.3, .7, p), aLz: -.15, fLx: mix(1.5, .1, p), chY: mix(.5, -.5, p), chX: mix(.12, -.28, p), hy: turn - .15 * p }); T.mix = 60; }
+    else if (fishing) {                                                                // back over the shoulder, out over the water, wait; then haul and wind
+      const f = a.k === 'fish', out = f ? soft((a.t - 350) / 150) : 0, q = f ? soft((a.t - 560) / 380) : 1, u = f ? 1 - soft((a.t - 330) / 150) : 0, h = f ? 0 : soft(a.t / 220) * (1 - soft((a.t - 640) / 260)), w = f ? 0 : h * Math.sin(a.t / 48), b = a.bite ? 1 : 0; doing = 'fish'; T.mix = f ? 170 : 90;
+      over(run > .1 ? .6 : 1, { aRx: mix(mix(.72 + .02 * breath, 1.35, out - q), 2.5, u) + .5 * h - .1 * b, fRx: mix(mix(.95, .2, out - q), 1.5, u) + .5 * h, aRz: -.08, haX: -.6, haZ: 0, aLx: mix(.75, .35, u) + .25 * h, aLz: .22 * (1 - u), fLx: 1.15 + .3 * w, chX: mix(-.07 - .12 * (out - q) - .06 * b, .14, u) + .22 * h, chY: mix(.12, -.3, u), neX: -.14 + .1 * h, neY: 0 });
+    }
     else if (a && a.k === 'cast') { const e = Math.sin(Math.min(1, a.t / a.dur) * Math.PI); doing = 'cast'; Object.assign(T, { aLx: 1.6 * e, aRx: 1.7 * e, haX: -1.7, chX: -.2 * e, fast: 40, mix: 0 }); }
     else if (a && a.k === 'work') {                                                    // felling, mining: in the wood on the beat of the game's own blows
       const p = a.left ? beat(a.t, 250) : 1 - soft(a.t / 300), B = BLOWS.chop; doing = 'work';
@@ -312,7 +318,7 @@ export function makeHero(scene) {
     if (st.grab > 0 && !st.cl && !a) { const p = Math.min(1, st.grab * 1.6); T.aLx += (2.7 - T.aLx) * p; T.fLx += (.4 - T.fLx) * p; T.aRx += (1.9 - T.aRx) * p; T.neX = .2 * p; }   // feeling for a hold
     if (doing === 'climb') T.midY /= .7;                                                // the climbing poses are written for a .56 hip; the sculpt's is .8
     // the weapon goes on the back when the hands are wanted: over the shoulder, and it changes hands while the arm is there
-    const sling = held !== 'worn' && !st.dead && (st.cl || sits || camps || (sat > .5 && !a)) ? back : st.dead ? wep.parent : grip;
+    const sling = held !== 'worn' && !st.dead && (st.cl || sits || camps || fishing || (sat > .5 && !a)) ? back : st.dead ? wep.parent : grip;
     if (slotOf !== sling) { slotOf = sling; stow = 0; }
     stow += dt; if (key) stow = Math.max(stow, 1e3);
     if (wep.parent !== sling && stow > 150) { root.updateMatrixWorld(true); sling.attach(wep); }
@@ -329,6 +335,7 @@ export function makeHero(scene) {
     for (const r of RIG) r.o[r.ax] = r.cur;
     chest.rotation.y = R.chY.cur - R.hy.cur + jy; chest.rotation.x += jx; chest.rotation.z += jz; mid.rotation.x += jx * .35; mid.rotation.z = jz * .3; mid.rotation.y = spin % (Math.PI * 2);
     neck.rotation.x += jx * .6; neck.rotation.y = clamp(R.neY.cur - R.chY.cur * .7, -1.1, 1.1) - jy * .5; neck.rotation.z = -jz * .4; root.position.y -= .28 * wet;
+    tackle.update(fishing ? a : null, now);
     // the cape: hangs, streams out with speed, and its lower half lags behind (jiggle)
     const wind = run * (.35 + .65 * Math.cos(dir)), fly = -.05 - .6 * wind - .08 * Math.sin(now / 340) * (1 + wind) - chest.rotation.x * (1 - wind * .5);
     ease(c1, 'x', Math.min(.05, fly), 1 - Math.exp(-dt / 110)); ease(c2, 'x', -.06 - .35 * wind + .16 * Math.sin(now / 210 - .9) * (.4 + wind), 1 - Math.exp(-dt / 190)); ease(c1, 'z', sw * .1 - ps * .05, 1 - Math.exp(-dt / 160));

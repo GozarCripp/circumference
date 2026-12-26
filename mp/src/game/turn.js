@@ -19,6 +19,7 @@ import {
 import { enterPyr, dungeonStep, restCursed, outside } from '../world/dungeon.js';
 import { rushPhase } from './rush.js';
 import { mayClimb, hold } from './climb.js';
+import { fishTick } from './fish.js';
 import { spawnAround, maybeSpawnShark, monAct, AI_RANGE, shown, resetRares } from './monsters.js';
 import { attack, inRange, hurt, die, theName } from './combat.js';
 import { pickup, pieces } from './loot.js';
@@ -339,7 +340,7 @@ const visibleThreats = () => new Set(G.mons.filter(m => isVis(m.x, m.y) && shown
 
 /** Begin a multi-turn action that runs one step per tick until done or interrupted (new enemy in view, damage taken,
  *  any player input). a = {kind:'go', x, y} | {kind:'go', mon} (charge and attack) | {kind:'work', x, y} |
- *  {kind:'rest'} | {kind:'npc', npc} (walk next to an NPC, then emit 'hail'). Sets G.auto. */
+ *  {kind:'rest'} | {kind:'fish', x, y, t} (game/fish.js) | {kind:'npc', npc} (walk next to an NPC, then emit 'hail'). Sets G.auto. */
 export function startAuto(a) {
   if (!a || G.over) return;
   T().queued = null;
@@ -374,6 +375,8 @@ function tick() {
   if (a.kind === 'rest') {
     if (P.hp >= P.max) { say(CAMP.rested); return stop(); }
     endTurn(true);
+  } else if (a.kind === 'fish') {
+    if (!fishTick(a)) return stop();
   } else {
     let tx = a.x, ty = a.y;
     if (a.kind === 'npc') {
