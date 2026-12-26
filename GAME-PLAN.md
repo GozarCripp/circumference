@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-26 · `main` · **Published** auto-target, the new touch buttons and the real fire (owner's OK).
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Animation audit** (owner asked for every asset and action): `docs/audits/2026-12-26-animation.md`, 61 findings by group and size.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Real fire** (owner: the trap fire "just flickers at its full form"). New `render3d/fire3d.js` draws every flame in one go: noise rising through a tapering shape, coloured by heat, pulsing at about 1.5/sqrt(width) a second as real fires do. Traps are coal beds: they smoulder, gas or grease flares up now and then, the coals glow as a warning, the blast rises and dies away with smoke. Also torches, braziers, campfires (which now light the ground). Flames at the lens fade. When a trap burns you is unchanged. New `test/fire.mjs`.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Touch buttons from the owner's drawing:** Roll as big as Hit and well to its left, Use bigger in the gap above, no Lock button (auto-target does it; right click, Tab and gamepad keep it).
