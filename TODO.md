@@ -39,6 +39,17 @@ How: Fable plans, Opus 5.6 agents build.
 - [ ] 9. Old room copies fill the storage, then saving stops silently
 - [ ] 10. The publish step doesn't run the live game's tests; no test covers rooms
 
+## Follow-ups from the adversarial review (2026-12-26, not started; full report `docs/audits/2026-12-26-followups.md`)
+- [ ] F1. An old tab overwrites newer progress
+- [ ] F2. The enemy card's Attack and Charge buttons skip stamina and timing in 3D
+- [ ] F3. An iPad in Low Power Mode drops to low graphics in 3 s and stays there
+- [ ] F6. No heal button on touch
+- [ ] F9. Thrown poison ignores the boss reduction
+- [ ] F13. The room link drops friends into the 2.5D view
+- [ ] F14-F16. Weak warning from behind; boss bar hidden under yours; "Reduce motion" does little in 3D
+- [ ] Owner decides: F4 boss killed from outside its hall; F5 2.5D as easy mode; F7 chest without the boss; F8 nuke potion deletes bosses; F10 ordinary fights need no roll; F11 bows are free wins; F12 healing while the world waits; F18 monsters safe in lava
+- [ ] F17. Low graphics is still heavy in hell (try it on the iPad)
+
 ## Dungeons: the owner's answers (2026-12-26)
 - **Build:** tight, low corridors are fine, but there are too many tiny rooms: fewer, bigger rooms.
 - **Light:** torches in every dungeon, the lighter ones too. Pools of torchlight with dark between.
