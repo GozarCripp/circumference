@@ -24,6 +24,7 @@ import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.
 import { moveFor } from '../game/moves.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { renderPost } from './post.js';
+import { initLights, updateLights } from './lights3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
 export { touchStick, padsAt, padsDim } from './hud3.js';
 import { initAmbient, updateAmbient } from '../audio/ambient.js';
@@ -58,7 +59,7 @@ export function init(canvas2d) {
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 90 });
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
   scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
-  initWorld3d(scene); initLife3d(scene); initDust(); initDome();
+  initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initDome();
   me = makeHero(scene); initGore(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); setFx3d(true);
@@ -438,7 +439,7 @@ export function render(now) {
   control.update(dt, t0);
   updateWorld(Math.round(c.x), Math.round(c.y), artVer);
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
-  updateSky(); updateLight(now); updateDust(now); dome.position.copy(camera.position);
+  updateSky(); updateLight(now); updateLights(c.x, c.y, now); updateDust(now); dome.position.copy(camera.position);
   creatures(now, dt); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt);
   const L = c.lock && disp.get(c.lock); reticle.visible = !!L;
   if (L) reticle.position.set(L.x, standY(c.lock.x, c.lock.y) + .62 * size(c.lock) - curve(L.x, L.y), L.y);
