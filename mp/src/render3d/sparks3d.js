@@ -73,9 +73,11 @@ function warp(x, y, z, cols, down) {
 export const spells = {
   bolt, burn(t, m) { const [x, y, z] = place(t.x, t.y), wait = m ? .2 : 0; for (let i = 0; i < 10; i++) { const a = rnd(0, TAU); put(FLAME, x, y, z, { ox: Math.cos(a) * .28, oy: Math.sin(a) * .28, oz: rnd(.05, .6), vz: rnd(.6, 1.3), life: rnd(.35, .7), size: rnd(.12, .22), wait: wait + rnd(0, .3), glow: 1 }); } },
   ember(m) { const [x, y, z] = place(m.x, m.y), o = { ox: rnd(-.25, .25), oy: rnd(-.25, .25), oz: rnd(.1, .7) }; put(FLAME, x, y, z, { ...o, vz: rnd(.6, 1.1), life: rnd(.4, .7), size: rnd(.12, .2), glow: 1 }); put(SPARK, x, y, z, { ...o, vx: rnd(-.4, .4), vy: rnd(-.4, .4), vz: rnd(1, 2), life: rnd(.5, .9), size: .02, col: pick(FIRE), glow: 3 }); },
-  heal() {
-    helix(26, 0, 0, 0, GREEN, FOLLOW); put(COLUMN, 0, 0, 0, { size: .45, tall: 4.4, life: 1, col: '#4fe872', glow: .55, cover: .05, mode: FOLLOW });
-    ring(0, 0, 0, .95, .8, '#4fe872', { mode: FOLLOW }); const [x, y, z] = place(); glare({ x, y, z: z + 1.3, col: 0x7dff9a, power: 12, reach: 6, ms: 900 });
+  /** t: somebody else, who is healed where they stand. Without: the hero, whom it follows. */
+  heal(t) {
+    const [x, y, z] = t ? place(t.x, t.y) : place(), a = t ? [x, y, z] : [0, 0, 0], mode = t ? 0 : FOLLOW;
+    helix(26, ...a, GREEN, mode); put(COLUMN, ...a, { size: .45, tall: 4.4, life: 1, col: '#4fe872', glow: .55, cover: .05, mode });
+    ring(...a, .95, .8, '#4fe872', { mode }); glare({ x, y, z: z + 1.3, col: 0x7dff9a, power: 12, reach: 6, ms: 900 });
   },
   level() {
     helix(44, 0, 0, 0, [...GOLD, '#ff7ac8'], FOLLOW); put(COLUMN, 0, 0, 0, { size: .62, tall: 5, life: 1.4, col: '#ffb030', glow: .55, cover: .05, mode: FOLLOW });
@@ -94,7 +96,7 @@ export const spells = {
     for (let i = 0; i < 7; i++) { const a = rnd(0, TAU), b = a + rnd(1, 2.4); put(ARC, x, y, z, { ox: Math.cos(a) * .4, oy: Math.sin(a) * .4, oz: rnd(.1, .8), vx: Math.cos(b) * .75, vy: Math.sin(b) * .75, vz: rnd(-.2, .7), life: rnd(.12, .26), wait: rnd(0, .28), size: .2, col: pick(['#fff2a0', '#cfe4ff']), glow: 2.4, cover: .4 }); }
     for (let i = 0; i < 5; i++) put(SPARK, x, y, z, { ox: Math.cos(i * 1.257) * .34, oy: Math.sin(i * 1.257) * .34, oz: 1.15, turn: 5, life: 1.1, size: .06, col: '#ffd23f', glow: 2.6 });
   },
-  sow() { const [x, y, z, face] = place(), bx = Math.sin(face), by = Math.cos(face); for (let i = 0; i < 20; i++) { const s = rnd(-.45, .45), k = rnd(4, 7); put(SPARK, x, y, z, { ox: by * s, oy: -bx * s, oz: rnd(.1, 1.2), vx: bx * k, vy: by * k, life: rnd(.25, .45), wait: rnd(0, .25), size: .03, col: pick(GOLD), glow: 2.4 }); } spray(PUFF, 6, x, y, z + .1, 1.2, { drag: 2, life: .7, size: .2, glow: 0, cover: .35 }, ['#cfc4b0']); },
+  sow(t) { const [x, y, z, face] = t ? place(t.x, t.y) : place(), bx = Math.sin(face), by = Math.cos(face); for (let i = 0; i < 20; i++) { const s = rnd(-.45, .45), k = rnd(4, 7); put(SPARK, x, y, z, { ox: by * s, oy: -bx * s, oz: rnd(.1, 1.2), vx: bx * k, vy: by * k, life: rnd(.25, .45), wait: rnd(0, .25), size: .03, col: pick(GOLD), glow: 2.4 }); } spray(PUFF, 6, x, y, z + .1, 1.2, { drag: 2, life: .7, size: .2, glow: 0, cover: .35 }, ['#cfc4b0']); },
   gate(from, to) { warp(...place(from.x, from.y), BLUE, false); if (Math.hypot(to.x - from.x, to.y - from.y) > 1) warp(...place(to.x, to.y), BLUE, true); },
   tele(from, to) { if (from) warp(...place(from.x, from.y), WARP, false); if (to) warp(...place(to.x, to.y), WARP, true); },
   poison(t, m) { const [x, y, z] = place(t.x, t.y), wait = m ? .25 : 0; spray(PUFF, 7, x, y, z + .4, .8, { wait, drag: 2, vz: .4, life: 1.2, size: .3, glow: .6, cover: .4 }, ['#6fbf3a', '#9ad860']); spray(SPARK, 8, x, y, z + .4, .5, { wait, drag: 1, vz: .7, life: .9, size: .04, glow: 1.8 }, VENOM); },

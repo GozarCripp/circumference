@@ -32,6 +32,19 @@ function whoosh(f, dur, vol) {
 }
 /** Thunder. far: 0 overhead, a crack and then a long roll; 1 far off, only a low mutter. */
 export function thunder(far) { if (far < .45) whoosh(1500, .35, .45 * (1 - 1.6 * far)); whoosh(230 - 90 * far, 3.4, 1 - .55 * far); }
+/** A boss roars at (x, y), as it opens its mouth `wait` seconds from now: three rough voices over a rush of breath. size: how large it is drawn. */
+export function roar(x, y, size, wait) {
+  const bus = audioBus(); if (!bus || !beds) return;
+  const t = ctx.currentTime + wait, dur = 1.05, dx = G.P.x - x, dy = G.P.y - y, vol = 1.6 / (1 + Math.hypot(dx, dy) / 9), f = 105 / Math.min(2, Math.max(.9, size)), g = ctx.createGain(), low = ctx.createBiquadFilter(), am = ctx.createGain(), shake = ctx.createOscillator(), depth = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+  if (p.pan) p.pan.value = -.8 * Math.sin(Math.atan2(dx, dy) - ear);
+  low.type = 'lowpass'; low.Q.value = 3; low.frequency.setValueAtTime(260, t); low.frequency.linearRampToValueAtTime(1500, t + .22); low.frequency.exponentialRampToValueAtTime(220, t + dur);      // the mouth opens and closes
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .12); g.gain.setValueAtTime(vol, t + .5); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  am.gain.value = .65; shake.frequency.value = 27; depth.gain.value = .35; shake.connect(depth).connect(am.gain); shake.start(t); shake.stop(t + dur);
+  low.connect(am).connect(g).connect(p).connect(bus.out);
+  for (const k of [1, 1.03, 1.52]) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * k * .8, t); o.frequency.linearRampToValueAtTime(f * k * 1.25, t + .2); o.frequency.exponentialRampToValueAtTime(f * k * .55, t + dur); v.gain.value = .3; o.connect(v).connect(low); o.start(t); o.stop(t + dur); }
+  const s = ctx.createBufferSource(), n = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * .7 - .35;
+  s.buffer = n; s.connect(low); s.start(t);
+}
 export function initAmbient() {
   on('swing', e => whoosh(e && e.full ? 520 : e && e.heavy ? 900 : 1900, Math.min(.5, ((e && e.ms) || 470) / 2200), e && e.heavy ? .34 : .22));
   on('charged', () => chirp(660, 1320, 1, .16, .1, 'triangle'));
