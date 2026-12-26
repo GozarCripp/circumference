@@ -15,7 +15,7 @@ import { con, theName } from '../game/combat.js';
 import { isVis, isDeep, biome, climbable, los } from '../world/world.js';
 import { WS, dayInfo } from '../core/config.js';
 import { WK } from '../core/util.js';
-import { panelOpen } from '../ui/dom.js';
+import { panelOpen, veil } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
@@ -23,7 +23,12 @@ import { initWorld3d, updateWorld, invalidate, changed, setGrass, setReach, stan
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
-import { moveFor, STAGGER } from '../game/moves.js';
+import { moveFor, STAGGER, CHARGE } from '../game/moves.js';
+import { potColor } from '../game/potions.js';
+import { readDeed, readHit, POTS } from '../game/pose.js';
+import { ROLLS, loadTier, rollMs } from './roll.js';
+import { stairSide } from './dungeon3d.js';
+import { IN, OUT, PACE, inDoor, onStairs } from './passage.js';
 import { tell, moveOf } from '../game/souls.js';
 import { ease, glide, share, gaitOf, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './monmotion.js';
 import { initShots, updateShots, flushShots, clearShots, shoot, struck, puff, wake, stars, motes, vines, DUST, EMBER } from './shots3d.js';
@@ -81,6 +86,7 @@ export function init(canvas2d) {
   const t = () => performance.now(), hold = ms => { c.stop = Math.max(c.stop, t() + ms); };
   on('asset', () => { artVer++; }); on('terrain', changed);
   for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; clearGore(); clearSparks(); clearShots(); foe = null; });
+  on('floor', leave); for (const e of ['newgame', 'loaded', 'room']) on(e, () => { if (door && !door.out) veil(); door = null; });
   const spill = (m, n, force) => { const r = disp.get(m) || m, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1; splash(r.x - dx / L * .15, r.y - dy / L * .15, (r.zz ?? standY(m.x, m.y)) + .55 * size(m), dx / L, dy / L, n, force); };
   on('hit', e => {
     if (!e || !e.mon) return;
@@ -423,28 +429,66 @@ const layer = h => (h.seat && h.seat.dg ? h.seat.dg.k + '#' + h.seat.fi : 'ow');
 function heroes(now, dt) {
   const hz = standY(Math.round(c.x), Math.round(c.y)), swim = isDeep(Math.round(c.x), Math.round(c.y));
   if (c.cl) camZ += (c.cl.z - camZ) * (1 - Math.exp(-dt / 25)); else camZ += ((swim ? -.45 : hz) - camZ) * (1 - Math.exp(-dt / 65));
-  myHit.t = performance.now() - hurtT;
+  myHit.t = performance.now() - hurtT; const w = door && door.out ? comeOut(dt) : STANDS;
   const frozen = performance.now() < c.stop ? 0 : dt;
   me.root.visible = camD > .75;
-  me.update(G.P, { x: c.x, y: c.y, z: camZ, face: c.face, speed: c.moving, act: c.act || c.show, swim, wade: !c.cl && wades(c.x, c.y), cl: c.cl && c.cl.at, grab: c.grab, dead: !!G.over, sit: !!G.auto && G.auto.kind === 'rest', hit: myHit }, frozen);
+  me.update(G.P, { x: c.x + w.x, y: c.y + w.y, z: camZ + w.z, face: c.face, speed: w.v || c.moving, act: c.act || c.show, swim, wade: !c.cl && wades(c.x, c.y), cl: c.cl && c.cl.at, grab: c.grab, dead: !!G.over, sit: !!G.auto && G.auto.kind === 'rest', hit: myHit }, frozen);
   const seen = new Set(), key = G.dg ? G.dg.k + '#' + G.dg.i : 'ow';
   if (G.players && G.players.size > 1) for (const h of G.players.values()) {
     if (h === G.P || !h.seat || layer(h) !== key || !near(h, 32)) continue;
     seen.add(h);
-    let o = others.get(h); if (!o) others.set(h, o = { fig: makeHero(scene), x: h.x, y: h.y, z: 0, face: 0, r: 0, s: 0, act: null });
-    const p = h.seat.pose || { a: 0, r: 0, s: 0 };
-    if (h.hp < o.hp) o.hit = { a: o.face, n: (o.hp - h.hp) / h.max, t: 0 }; else if (o.hit) o.hit.t += dt; o.hp = h.hp;           // where the blow came from is not sent
-    if (climber(h, o, dt)) continue;
+    const p = h.seat.pose || NO_POSE;
+    let o = others.get(h); if (!o) others.set(h, o = { fig: makeHero(scene), x: h.x, y: h.y, z: standY(h.x, h.y), face: p.a, r: p.r, s: p.s, d: p.d | 0, h: p.h | 0, act: null });          // what they did before you saw them is over
+    const blow = p.h | 0, dd = p.d | 0; if (h.hp < o.hp || blow !== o.h) o.hit = { a: blow !== o.h ? readHit(blow) : o.face, n: Math.max(.05, (o.hp - h.hp) / h.max || 0), t: 0 }; else if (o.hit) o.hit.t += dt; o.hp = h.hp; o.h = blow;
+    if (climber(h, o, dt)) { o.d = dd; o.r = p.r; o.s = p.s; continue; }
     const d = Math.hypot(h.x - o.x, h.y - o.y);
     if (d > 4) { o.x = h.x; o.y = h.y; }
     const k = Math.min(1, Math.max(3.5, d * 4.5) * dt / 1000 / (d || 1)), mx = (h.x - o.x) * k, my = (h.y - o.y) * k; o.x += mx; o.y += my;
-    if (p.r !== o.r) { o.r = p.r; o.act = { k: 'roll', t: 0, dur: 700 }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, big: mv.big, full: p.m === 11 }; if (mv.style === 'shot') theirShot(h, o, p.a, mv.ms * mv.hit * .28); }
-    if (o.act && (o.act.t += dt) > o.act.dur) o.act = null;
+    const did = dd !== o.d ? theirDeed(h, o, dd) : ''; o.d = dd;
+    if (p.r !== o.r) { o.r = p.r; if (did !== 'back') o.act = { k: 'roll', t: 0, dur: rollMs(ROLLS[loadTier(h)]) }; } else if (p.s !== o.s) { o.s = p.s; const mv = moveFor(h.wep, p.m || 0); o.act = { k: 'swing', t: mv.ms * mv.hit * .72, dur: mv.ms, at: mv.ms * mv.hit, style: mv.style, big: mv.big, full: p.m === 11 }; if (mv.style === 'shot') theirShot(h, o, p.a, mv.ms * mv.hit * .28); }
+    if (o.act && (o.act.held ? (o.act.ch += dt) > CHARGE.max + 900 : (o.act.t += dt) > o.act.dur || (o.act.k === 'camp' && d > .3))) o.act = null;
     const face = d > .15 && !o.act ? Math.atan2(-mx, -my) : p.a; o.face += Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face)) * (1 - Math.exp(-dt / 90));
     const wet = isDeep(h.x, h.y); o.z += ((wet ? -.45 : standY(h.x, h.y)) - o.z) * (1 - Math.exp(-dt / 80));
-    o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: Math.hypot(mx, my) / (dt / 1000), act: o.act, swim: wet, wade: wades(o.x, o.y), dead: h.seat.over || h.seat.collapsed, hit: o.hit }, dt);
+    o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: Math.hypot(mx, my) / (dt / 1000), act: o.act, swim: wet, wade: wades(o.x, o.y), sit: p.q || (!!h.seat.auto && h.seat.auto.kind === 'rest'), dead: h.seat.over || h.seat.collapsed, hit: o.hit }, dt);
   }
   for (const [h, o] of others) if (!seen.has(h)) { o.fig.dispose(); others.delete(h); }
+}
+
+const NO_POSE = { a: 0, r: 0, s: 0 }, THEIRS = { drink: 900, throw: 420, cast: 380, camp: 1900 };
+/** The last thing another hero did besides rolling and striking (game/pose.js), as the move that shows it. Returns what it was. */
+function theirDeed(h, o, d) {
+  const { k, arg } = readDeed(d);
+  if (k === 'back') o.act = { k, t: 0, dur: rollMs(ROLLS.back) };
+  else if (k === 'work') o.act = { k, t: 0, dur: arg ? 340 : 300, left: arg };
+  else if (k === 'charge') { const mv = moveFor(h.wep, arg), at = mv.ms * mv.hit; o.act = { k: 'swing', t: at * control.TOP, dur: mv.ms, at, style: mv.style, big: mv.big, ch: 90, held: true }; }     // until the blow, or a roll
+  else if (THEIRS[k]) o.act = { k, t: 0, dur: THEIRS[k], col: potColor(POTS[arg]) };
+  return k;
+}
+
+// ---- through a doorway (passage.js) ---------------------------------------------------------------------------------------
+let door = null, floorMap = null; const STANDS = { x: 0, y: 0, z: 0, v: 0 }, OFF = { x: 0, y: 0, z: 0, v: 0 };
+/** The game has just moved the hero to another floor, or in or out. What is on screen is still the place they left. */
+function leave() {
+  if (STILL || (door && !door.out)) return;
+  const x = Math.round(c.x), y = Math.round(c.y), s = floorMap && stairSide(floorMap, x, y), walks = !!s || c.moving > .5;
+  door = { t: walks ? 0 : IN, x: c.x, y: c.y, face: c.face, to: s ? Math.atan2(-s[0], -s[1]) : c.face, left: walks ? 350 - IN : 350, out: false }; if (walks) veil(IN, true);      // standing still (a spell, a cave-in): there at once
+}
+/** One frame of walking on into the old doorway. The new place has not been looked at yet. */
+function goIn(raw, dt) {
+  const q = door; q.t += raw; q.face += Math.atan2(Math.sin(q.to - q.face), Math.cos(q.to - q.face)) * (1 - Math.exp(-dt / 50));
+  q.x -= Math.sin(q.to) * PACE * dt / 1000; q.y -= Math.cos(q.to) * PACE * dt / 1000;
+  me.update(G.P, { x: q.x, y: q.y, z: camZ, face: q.face, speed: PACE, act: null, swim: false, hit: myHit }, dt);
+}
+/** The new place is up: from here on the hero is drawn a step behind, coming out of its door. */
+function arrive() {
+  const x = G.P.x, y = G.P.y, s = G.dg ? stairSide(G.dg.floors[G.dg.i].map, x, y) : /door/.test(terr(x, y).key) ? [0, -1, 0] : null;   // outside, every entrance faces south
+  pivot.x = c.x; pivot.y = c.y; camZ = standY(x, y); veil(door.left);
+  door = s && { t: 0, out: true, s }; if (s && c.moving < .5) c.face = Math.atan2(s[0], s[1]);
+}
+function comeOut(dt) {
+  const { s, t } = door, d = inDoor(door.t += dt); OFF.x = s[0] * d; OFF.y = s[1] * d; OFF.z = G.dg ? onStairs(d, s[2]) : 0; OFF.v = Math.max(c.moving, (inDoor(t) - d) / dt * 1000);
+  if (door.t >= OUT) door = null;
+  return OFF;
 }
 
 /** Another hero on the rock: they climb the way you do. True while that is all there is to draw of them. */
@@ -499,19 +543,24 @@ export function render(now) {
   const t0 = performance.now();
   if (document.pointerLockElement === ov && (panelOpen() || popOpen() || titleVisible() || G.over)) document.exitPointerLock();
   control.update(dt, t0);
-  updateWorld(Math.round(c.x), Math.round(c.y), artVer, now);
+  if (door && !door.out && door.t < IN) { goIn(raw, dt); draw(now); updateHud3(c, now); return; }
+  updateWorld(Math.round(c.x), Math.round(c.y), artVer, now); floorMap = G.dg ? G.dg.floors[G.dg.i].map : null;
+  if (door && !door.out) arrive();
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
   const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateWeather(now, camera, camZ, c.yaw, night, tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now, dt);
   myShot(); updateShots(Math.min(400, raw), t0, standY); creatures(now, dt); flushShots(); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt); updateSparks(Math.min(100, raw), camZ, night);
   aim(dt);
-  gl.info.reset(); U.uPool.value = G.dg ? 1 : 0; U.uFine.value = tier === 'low' ? 0 : 1;
-  const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
-  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
+  U.uPool.value = G.dg ? 1 : 0; draw(now);
   overlay(dt);
   updateHud3(c, now);
   updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)), c.yaw, W);
   stats.ms = performance.now() - t0; stats.frame += (raw - stats.frame) * .05;
   govern(raw);
+}
+function draw(now) {
+  gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
+  const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
+  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
 }
 
 /** The aiming dot fades in and out, and slides to a new enemy: only the gap to it eases away, so it never trails a moving one. */

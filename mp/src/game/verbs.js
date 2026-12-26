@@ -21,7 +21,8 @@ export const VERBS = {
   act: (dx, dy) => turn.act(dx, dy),
   walk: (x, y, a) => turn.walk(x, y, a),
   strike: (m, a, code) => turn.strike(m, a, code),
-  roll: (dur, a) => turn.roll(dur, a),
+  charge: (a, code) => turn.charge(a, code),
+  roll: (dur, a, back) => turn.roll(dur, a, !!back),
   /** 3D: one tile onto, over or off climbable rock. */
   climb: (x, y) => climb(x, y),
   /** Off the rock: on purpose, or (slip) because the arms gave out. */

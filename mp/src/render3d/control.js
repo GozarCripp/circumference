@@ -27,7 +27,7 @@ import { climbMove, climbAt, fallMove, fallStep, GRAB, DRAIN } from './climb3d.j
 import { standY, coverAt, sideOf } from './world3d.js';
 
 const WALK = 3.5, SPRINT = 5.6, SWIM = 2.1, FOLLOW = 4.4, RAD = .27, HOST_WAIT = 700, LOCK_R = 13;
-const TOP = .68, COMBO_MS = 750;                       // where in a swing's wind-up a held button waits; how long a combo stays open
+export const TOP = .68; const COMBO_MS = 750;                       // where in a swing's wind-up a held button waits; how long a combo stays open
 
 export const c = {
   x: 0, y: 0, vx: 0, vy: 0, yaw: 0, pitch: -.24, face: 0, side: 1, zoom: 0, stam: STAMINA.max, tier: 'light',
@@ -181,7 +181,7 @@ function begin(what, w) {
     if (w) c.face = a;
     c.act = { k: w ? 'roll' : 'back', t: 0, dur: rollMs(r), r, a };
     spend(STAMINA.roll);
-    run('roll', r.iframes * FRAME, a);
+    run('roll', r.iframes * FRAME, a, !w);
     emit('dodge', { heavy: c.tier === 'heavy' });
     return;
   }
@@ -367,7 +367,7 @@ export function update(dt, t) {
   if (a) {
     const t0 = a.t; a.t += dt;
     if (a.k === 'swing' && !a.work && !a.free && !a.done && a.t >= a.at * TOP) {         // top of the wind-up: a held button keeps it there
-      if (c.hold && a.ch < CHARGE.max) { const was = a.ch; a.t = a.at * TOP; a.ch += dt; if (was < CHARGE.full && a.ch >= CHARGE.full) emit('charged', {}); if (c.lock || !a.m) c.face = c.lock ? angle(c.lock.x - c.x, c.lock.y - c.y) : c.yaw; tired = now() + STAMINA.pause; }
+      if (c.hold && a.ch < CHARGE.max) { const was = a.ch; a.t = a.at * TOP; a.ch += dt; if (was < 90 && a.ch >= 90) run('charge', c.face, a.code); if (was < CHARGE.full && a.ch >= CHARGE.full) emit('charged', {}); if (c.lock || !a.m) c.face = c.lock ? angle(c.lock.x - c.x, c.lock.y - c.y) : c.yaw; tired = now() + STAMINA.pause; }
       else unleash(a);
     }
     if (a.step && a.free && !a.r && a.t > a.at * TOP && t0 < a.at) { const d = a.step * Math.min(1, (a.t - t0) / (a.at * (1 - TOP))), [fx, fy] = fwd(c.face); lx = fx * d; ly = fy * d; }   // step into the blow
@@ -377,7 +377,7 @@ export function update(dt, t) {
       if (!a.work && !(a.m && G.mons.includes(a.m) && inRange(a.m))) a.m = target(w);
       if (a.m) { c.face = angle(a.m.x - c.x, a.m.y - c.y); run('strike', a.m, c.face, a.code); }
       else if (a.work) run('auto', { kind: 'work', x: a.work[0], y: a.work[1] });
-      else { const z = prey(reach() + .2, c.face); if (z) { wound(z, a.big ? 3 : 1); c.stop = t + 55; } else rings(a); }          // nobody in reach but the wildlife, or a wall
+      else { run('strike', null, c.face, a.code); const z = prey(reach() + .2, c.face); if (z) { wound(z, a.big ? 3 : 1); c.stop = t + 55; } else rings(a); }          // nobody in reach but the wildlife, or a wall
     }
     if (a.t >= a.dur) c.act = null;
   }

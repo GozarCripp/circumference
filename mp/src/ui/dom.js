@@ -63,10 +63,14 @@ export function hidePanel() {
 }
 export const panelOpen = () => { const p = $('panel'); return !!p && p.style.display === 'flex' && !p.classList.contains('out'); };
 
-/** A new place comes up out of the dark instead of cutting. It only ever ends clear, and never starts fully black. */
-export function veil() {
+let dark = null;
+/** A new place comes up out of the dark instead of cutting. It only ever ends clear, and never starts fully black.
+ *  shut: the dark closes in ms instead, until the next call lifts it (or by itself, if none comes). */
+export function veil(ms = 350, shut = false) {
   if (calm()) return;
   let v = $('veil');
   if (!v) { v = el('div', { id: 'veil', style: { position: 'fixed', inset: '0', background: '#08040f', opacity: '0', pointerEvents: 'none', zIndex: '2' } }); document.body.append(v); }
-  requestAnimationFrame(() => v.animate?.([{ opacity: .92 }, { opacity: 0 }], { duration: 350, easing: 'ease-out' }));          // next frame: the one that first draws the new place
+  const go = (frames, duration) => { if (dark) dark.cancel(); dark = v.animate?.(frames, { duration, easing: 'ease-out' }); };
+  if (shut) { go([{ opacity: 0 }, { opacity: .92, offset: ms / 1200 }, { opacity: .92, offset: .8 }, { opacity: 0 }], 1200); return; }
+  requestAnimationFrame(() => go([{ opacity: .92 }, { opacity: 0 }], ms));          // next frame: the one that first draws the new place
 }
