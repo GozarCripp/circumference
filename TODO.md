@@ -34,7 +34,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N4. Armour on the hero looks like what it is (the diamond helm was green: it showed the quality colour, not the material); real dogs on the dog armour. Plan: `docs/plans/gear-looks.md`
 - [x] N5. Dungeon entrances outside a little grander (small, "I like it just fine")
 - [x] N6. Touch buttons covered the Gear panel: hidden while a panel is open
-- [x] N7. Ordinary monsters hit about a quarter softer (on the branch; publishing waits for the owner's OK)
+- [x] N7. Ordinary monsters hit about a quarter softer
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)
 - [x] All 18 ponytail audit findings (`docs/audits/2026-12-26-ponytail.md`)
