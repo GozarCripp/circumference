@@ -43,8 +43,9 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N13. Animation audit: `docs/audits/2026-12-26-animation.md`, 61 findings
 - [x] N15. All 61 animation items (owner: "swarm all 61"): done, merged and tested together and live on `main` with the owner's OK (2026-12-26)
 - [x] N16. Close the known gaps before the owner play-tests: friends' spells and bottles seen in the air, a friend walking into a dungeon, rain under treetops, a sound for boss roars. Live on `main`, waiting for the owner's play test
-- [ ] N17. App Store: the game on the Apple App Store by 2027-01-03 (owner). A council (two planners, then adversarial reviewers) writes the plan first: which free engine or wrapper (owner named Jolt "or something free and similar"), account, build, review. Draft: `docs/APP-STORE-PLAN.md`. No execution before the owner approves the plan
-- [ ] N18. Co-op safety (found by the council, live now): a forged message from somebody in the room can take over the room and overwrite the host's world (`net.js:222-244`). Fix before co-op goes in the app
+- [ ] N17. The game as an app on the owner's iPad, outside the browser (owner's clarified goal, 2026-12-26; the public App Store is on hold, its draft stays in `docs/APP-STORE-PLAN.md`)
+- [x] N18. Co-op: a room's host only gives way to another host in the first 20 s after opening or waking
+- [ ] N19. Privacy: repo to private (owner, in GitHub settings; may take the live site down on a free plan, then it needs another home). First names out of the files, `TODO.md` no longer on the site: done
 - [x] N14. Touch buttons, from the owner's red marks: Roll as big as Hit and further left, Use bigger in the gap between them, no Lock button (live)
 
 ## Done 2026-12-26 (details in `GAME-PLAN.md` §8)

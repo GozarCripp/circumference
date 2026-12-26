@@ -40,12 +40,17 @@ if (!isMainThread) {
   a.postMessage(['sleep', 9000]); await wait(8000);
   let s = await until('one room after the host slept', oneRoom('A,B,C'));
   assert.equal(s[1].role, 'host', 'the one who took over keeps the room'); assert.equal(s[0].gold, 77, 'the old host gets its own hero back');
-  await player('D'); s = await until('D joins', oneRoom('A,B,C,D'));
+  const opened = Date.now(); await player('D'); s = await until('D joins', oneRoom('A,B,C,D'));
   const before = s.map(p => p.turn); await wait(1500); s = await Promise.all(all.map(state));
   s.forEach((p, i) => assert.ok(p.turn > before[i], 'player ' + i + ' is frozen'));
   a.postMessage(['sleep', 3500]); await wait(4500); await until('a guest that nodded off', oneRoom('A,B,C,D'));
   assert.ok(s.slice(1).every(p => p.key && !s[3].leaked.includes(p.key)), 'nobody hears a key that was not asked for');
   assert.ok(s.every(p => p.rooms === 'circ.room.' + code), 'old rooms are cleared away');
+  await wait(Math.max(0, 21000 - (Date.now() - opened)));                          // B has been the host for longer than YIELD
+  const evil = new BroadcastChannel('circ-room-' + code), forge = msg => evil.postMessage({ from: 'evil', k: 'msg', to: null, msg });
+  forge({ t: 'roster', since: 1, list: [] }); forge({ t: 'welcome', you: 1, snap: { ws: 960, since: 1, heroes: [] } }); await wait(1500);
+  evil.close(); s = await Promise.all(all.map(state)); assert.equal(s[1].role, 'host', 'a forged claim does not take the room');
+  assert.ok(oneRoom('A,B,C,D')(s), 'and everybody is still in it');
   const guest = s.findIndex(p => p.role === 'client'), name = 'ABCD'[guest]; all[1].postMessage(['hall']);                        // B is the host
   await until('all in the hall', s => s.every(p => p.dg && p.portal.length === 0));
   all[1].postMessage(['slay']); s = await until('the way out reaches every guest', s => s.every(p => p.portal && p.portal.length === 1));

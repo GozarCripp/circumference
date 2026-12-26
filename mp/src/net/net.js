@@ -33,6 +33,7 @@ const SNAP_EVERY = 20;                   // ticks between full snapshots (handov
 const VIEW_R = 20;                       // what a client is sent around its hero (Chebyshev)
 const JOIN_WAIT = 6000;                  // ms of silence before a joiner opens the room itself
 const MOVE_WAIT = 10000;                 // ms to wait for the next host during a handover
+const YIELD = 20000;                     // ms after opening or waking in which a host gives way to an older one
 const SLEPT = 3000;                      // ms between two ticks that mean this device was asleep
 
 let T = null;                            // transport
@@ -227,7 +228,7 @@ function onMessage(m, from) {
     case 'view': if ((role === 'client' || role === 'moving') && from === hostPeer) onView(m); break;
     case 'snap': if (from === hostPeer) { lastSnap = m.snap; roster = m.snap.roster || roster; keepRoom(lastSnap); } break;
     case 'roster':
-      if (role === 'host' && from !== T.self && m.since && (m.since < since || (m.since === since && from < T.self))) {
+      if (role === 'host' && mayYield() && from !== T.self && m.since && (m.since < since || (m.since === since && from < T.self))) {
         // two people opened the same room at once: the older host wins, this one joins it
         rejoin();
       } else if (from === hostPeer) roster = m.list || roster;
@@ -241,7 +242,10 @@ function onMessage(m, from) {
 /** The room would not have us: back to the life already loaded here (leaveRoom gives a real client a new one instead). */
 function turnedAway(why) { role = 'solo'; leaveRoom().then(() => say(why, 'sys')); }
 
-const shouldYield = snap => !!(snap && snap.since && snap.since < since);
+/** Only a host that just opened or just woke up (both set `since`) gives way: later, a claim to be the older host is a forgery.
+ *  shortcut: two rooms that find each other after YIELD stay apart, and a forger can still strike inside it; sign host claims when strangers may join. */
+const mayYield = () => Date.now() - since < YIELD;
+const shouldYield = snap => !!(mayYield() && snap && snap.since && snap.since < since);
 
 function onLeave(peer) {
   if (role === 'host') checkAwake();

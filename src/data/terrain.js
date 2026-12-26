@@ -90,6 +90,6 @@ export const SPECIAL_STEP = ['pdoor', 'up', 'down', 'chest', 'ddoor0', 'ddoor1',
 /** Dungeon entrance terrain key per biome index (pyramids keep 'pdoor'). */
 export const DOOR_KEYS = ['ddoor0', 'ddoor1', 'ddoor2', 'ddoor3', 'ddoor4'];
 
-/** Every id the art pipeline must be able to draw, for the gallery and for Dave's drop-in art checklist. */
+/** Every id the art pipeline must be able to draw, for the gallery and for the owner's drop-in art checklist. */
 export const TILE_IDS = Object.values(TERRAIN).filter(d => d.kind === 'ground' || d.kind === 'liquid' || d.kind === 'solid').map(d => 'tile/' + d.key);
 export const PROP_IDS = Object.values(TERRAIN).filter(d => d.kind === 'prop').map(d => 'prop/' + d.key).concat(['prop/campfire']);

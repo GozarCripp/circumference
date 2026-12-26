@@ -20,7 +20,7 @@ import { resolveInsurance } from './quests.js';
 /** "the Ogre" / "The Ogre"; names already starting with "The " are not doubled. cap=true capitalises. */
 export function theName(m, cap) {
   const n = (typeof m === 'string' ? m : m && m.name) || 'something';
-  if (m && m.former) return n;                                   // "Ken's Former Self", never "the Ken's..."
+  if (m && m.former) return n;                                   // "Bob's Former Self", never "the Bob's..."
   const bare = /^the /i.test(n);
   const rest = bare ? n.slice(4) : n;
   return (cap ? 'The ' : 'the ') + rest;

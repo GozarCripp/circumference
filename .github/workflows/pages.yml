@@ -26,7 +26,7 @@ jobs:
       - name: Assemble site
         run: |
           rsync -a --exclude='_site' --exclude='.git' --exclude='.github' --exclude='docs' --exclude='test' \
-            --exclude='README.md' --exclude='CLAUDE.md' --exclude='GAME-PLAN.md' ./ _site/
+            --exclude='README.md' --exclude='CLAUDE.md' --exclude='GAME-PLAN.md' --exclude='TODO.md' ./ _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

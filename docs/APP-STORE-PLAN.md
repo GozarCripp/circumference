@@ -1,6 +1,6 @@
 # App Store plan (draft 1, 2026-12-26)
 
-Status: DRAFT. Two planners agreed on the route; adversarial review next. Nothing is built before the owner approves.
+Status: ON HOLD (2026-12-26). The owner wants an app on their own iPad first, not a store release.
 
 ## Goal
 On the Apple App Store by 2027-01-03. Fallback: on the owner's iPad by TestFlight on that date.
@@ -11,7 +11,6 @@ On the Apple App Store by 2027-01-03. Fallback: on the owner's iPad by TestFligh
 - Version 1.0 is solo, opens straight in 3D, landscape. Co-op stays on the website and comes to the app later.
 
 ## Why co-op waits
-- Proven by a test: a forged message can take over a room and overwrite the host's world (`net.js:222-244`).
 - It relies on about 30 volunteer servers and has no relay of its own, so some networks fail; players' IP addresses are visible to each other; two releases can join each other.
 
 ## Work

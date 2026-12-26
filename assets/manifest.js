@@ -1,6 +1,6 @@
 // assets/manifest.js — The single place that says where art comes from.
 //
-// HOW DAVE REPLACES PLACEHOLDER ART (no code changes):
+// HOW TO REPLACE PLACEHOLDER ART (no code changes):
 //   1. Open art.html in the browser to see every asset id, its placeholder, and the PNG path it is waiting for.
 //   2. Draw it. Save a transparent PNG at   assets/art/<category>/<name>.png
 //        e.g.  assets/art/enemy/jungle-00.png     (Monkey Who Read One Book on Economics)
