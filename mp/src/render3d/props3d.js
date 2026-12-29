@@ -149,7 +149,7 @@ const MAKE = {
     return m.done();
   },
 };
-const KINDS = { torch: 2, cactus: 4, pillar: 4, bush: 3, reed: 2, stump: 2 }, SWAY = { bush: .25, reed: .16 };
+export const KINDS = { torch: 2, cactus: 4, pillar: 4, bush: 3, reed: 2, stump: 2 }, SWAY = { bush: .25, reed: .16 };
 export const propKind = (key, r) => (MAKE[key] ? Math.floor(r * (KINDS[key] || 1)) : -1);
 export function propShape(key, kind, simple) { plain = simple; try { return MAKE[key](kind); } finally { plain = false; } }
 export function propMesh(key, kind, cap, simple) {

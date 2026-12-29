@@ -7,16 +7,17 @@ export const CURVE = Math.PI / WS;                     // ground at distance d s
 export const U = {
   uHero: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCurve: { value: CURVE }, uWind: { value: 1 }, uMist: { value: 0 }, uGust: { value: 0 }, uWet: { value: 0 },          // uGust, uWet: weather3d.js
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSee: { value: 0 }, uOver: { value: 0 },
+  uCloud: { value: 0 }, uCard: { value: null }, uCardN: { value: null },      // how dark the clouds' shadows are; cards3d.js: the pictures of far plants, and which way their leaves face
   uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uPool: { value: 0 }, uLit: { value: null }, uIn: { value: 1 },                        // land.js: material layers, which tile has which
   uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Matrix4() }, uRefr: { value: 0 },   // post.js: the scene without its water
 };
 const FADEV = 'attribute float aFade; varying float vFade;\n';
-const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind, uGust; varying vec3 vW;\n';
+const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind, uGust; varying vec3 vW; varying float vCloud;\n';
 /** The sky and sun as seen in a mirror. */
 export const ENV = `uniform vec3 uSun, uSunCol, uSky, uZen;
 vec3 env(vec3 r){ return mix(uSky, uZen, smoothstep(0., .7, r.y)) + uSunCol * (pow(max(dot(r, uSun), 0.), 90.) * 3. + pow(max(dot(r, uSun), 0.), 9.) * .18); }
 `;
-const FRAG = ENV + `uniform sampler2D uLit; uniform float uTime, uMist, uSee, uOver, uPool, uIn; uniform vec2 uHero; varying vec3 vW;
+const FRAG = ENV + `uniform sampler2D uLit; uniform float uTime, uMist, uSee, uOver, uPool, uIn; uniform vec2 uHero; varying vec3 vW; uniform float uCloud; varying float vCloud;
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 289.);
   #define H2(q) fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5)
   return mix(mix(H2(i), H2(i + vec2(1., 0.)), f.x), mix(H2(i + vec2(0., 1.)), H2(i + vec2(1., 1.)), f.x), f.y); }
@@ -59,7 +60,11 @@ const SHOREP = `
 }`;
 const PROJECT = `
 vec4 wp = vec4(transformed, 1.);
-#ifdef USE_INSTANCING
+#ifdef CARD
+{ vec3 ip = instanceMatrix[3].xyz; vec2 f = normalize(cameraPosition.xz - ip.xz);                                // a picture that always turns to face you
+  wp.xyz = ip + vec3(f.y, 0., -f.x) * transformed.x * length(instanceMatrix[0].xyz) + vec3(0., transformed.y * instanceMatrix[1].y, 0.);
+  vCard = vec4(uv.x + floor(fract(ip.x * .37 + ip.z * .73) * 4.) * .125, uv.y, f); }
+#elif defined(USE_INSTANCING)
 wp = instanceMatrix * wp;
 #endif
 wp = modelMatrix * wp;
@@ -69,6 +74,8 @@ SHOREP
 if (position.y > 0.) wp.y += .035 * sin(wp.x * 1.7 + uTime * 1.6) + .03 * sin(wp.z * 2.1 - uTime * 1.2);
 #endif
 vW = wp.xyz;
+{ vec2 q = vW.xz * ${(2 * Math.PI / WS).toFixed(8)};                                                                     // clouds pass over: soft patches some 20 tiles wide that repeat with the planet
+  vCloud = smoothstep(.05, .5, sin(q.x * 24. + uTime * .19 + 1.3 * sin(q.y * 19.)) * sin(q.y * 27. - q.x * 8. + uTime * .07 + 1.1 * sin(q.x * 21. + uTime * .1))); }
 { vec2 d = wp.xz - uHero; wp.y -= uCurve * dot(d, d);
 #ifdef SHORE
   d = .25 - position.xz * position.xz; wp.y -= uCurve * (d.x + d.y);                  // and the planet's curve as straight as its flat neighbours have it
@@ -224,6 +231,18 @@ const SEE = `
 // models with painted colours: a little wear, and anything painted brighter than white glows
 const GRAIN = `
 diffuseColor.rgb *= .72 + .26 * n2(vW.xz * 7. + vW.y * 5.) + .24 * n2(vec2(vW.x + vW.z, vW.y) * 34.);`;
+// what the sun does last: clouds take some of it away, and leaves let some of it through (subsurface scattering): most at their thin edges, looking into the light
+const SUNLIT = `#include <aomap_fragment>
+float open = 1. - uCloud * vCloud; reflectedLight.directDiffuse *= open;
+#ifdef THRU
+if (uPool < .5) { vec3 V = normalize(vW - cameraPosition), N = inverseTransformDirection(normal, viewMatrix), c = diffuseColor.rgb;
+  float leaf = smoothstep(.04, .2, max(c.g - c.r, c.b - c.g) / max(max(c.r, c.g), max(c.b, .001)));             // green or blossom, not bark
+  float into = max(dot(V, uSun), 0.), thin = 1. - abs(dot(N, V)); reflectedLight.directDiffuse += leaf * open * uSunCol * c * (.22 * max(-dot(N, uSun), 0.) + THRU * into * into * (.3 + thin)); }
+#endif`;
+const CARDC = `
+{ vec4 p = texture2D(uCard, vCard.xy); if (p.a < .4) discard; vec3 q = p.rgb / p.a; diffuseColor.rgb *= q * q; }`;
+const CARDN = `
+{ vec4 p = texture2D(uCardN, vCard.xy); vec3 q = p.rgb / max(p.a, .01) * 2. - 1.; normal = normalize((viewMatrix * vec4(vec3(vCard.w, 0., -vCard.z) * q.x + vec3(0., q.y, 0.) + vec3(vCard.z, 0., vCard.w) * q.z, 0.)).xyz); }`;
 const FOG = `
 #ifdef USE_FOG
   float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
@@ -245,14 +264,14 @@ if (color.r > 1.8) { float ph = vW.x * 3. + vW.z * 5.; gl_Position = projectionM
 export const fadeShadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
 fadeShadow.onBeforeCompile = s => { s.uniforms.uIn = U.uIn; s.vertexShader = 'uniform float uIn; attribute float aFade;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed *= aFade > 0. ? uIn : aFade < 0. ? 1. - uIn : 1.;'); };
 
-/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, wall: bool (it opens wide with the dungeon wall it sits on), land: 1 ground / 2 wall / 3 natural rock, lava: its layer, fade: bool (copies marked in aFade dissolve in or out with uIn; needs see)} */
+/** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, wall: bool (it opens wide with the dungeon wall it sits on), land: 1 ground / 2 wall / 3 natural rock, lava: its layer, thru: how brightly the sun shines through its leaves, card: bool (a plant's picture, cards3d.js), fade: bool (copies marked in aFade dissolve in or out with uIn; needs see)} */
 export function patch(mat, opts = {}) {
-  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.wall || opts.land > 1 ? { WALL: 1 } : {}), ...(opts.shore ? { SHORE: 1 } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}), ...(opts.fade ? { FADE: 1 } : {}) };
+  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.wall || opts.land > 1 ? { WALL: 1 } : {}), ...(opts.shore ? { SHORE: 1 } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}), ...(opts.fade ? { FADE: 1 } : {}), ...(opts.thru ? { THRU: opts.thru.toFixed(2) } : {}), ...(opts.card ? { CARD: 1 } : {}) };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, opts.land ? { LAYER: { value: opts.layer }, MOSSK: { value: opts.moss } } : {});
-    s.vertexShader = (opts.shore ? SHOREV : '') + VERT + (opts.land ? LANDV : '') + (opts.fade ? FADEV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.fade ? '\nvFade = aFade;' : '') + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT.replace('SHOREP', opts.shore ? SHOREP : '') + (opts.land ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));' + (opts.shore ? ' vNw = vec3(0., 1., 0.);' : '') + ' }' : '') + (opts.grain ? FLAME : ''));
-    s.fragmentShader = FRAG + (opts.shore ? 'varying vec4 vShore;\n' : '') + (opts.fade ? 'varying float vFade;\n' : '') + (opts.land ? LANDF : opts.lava ? MAPS : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
-      .replace('#include <map_fragment>', (opts.see ? SEE : '#include <map_fragment>') + (opts.grain ? GRAIN : '') + (opts.land ? LANDC + POOL : '')).replace('#include <normal_fragment_maps>', opts.land ? LANDN : '#include <normal_fragment_maps>')
+    s.vertexShader = (opts.shore ? SHOREV : '') + VERT + (opts.card ? 'varying vec4 vCard;\n' : '') + (opts.land ? LANDV : '') + (opts.fade ? FADEV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.fade ? '\nvFade = aFade;' : '') + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT.replace('SHOREP', opts.shore ? SHOREP : '') + (opts.land ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));' + (opts.shore ? ' vNw = vec3(0., 1., 0.);' : '') + ' }' : '') + (opts.grain ? FLAME : ''));
+    s.fragmentShader = FRAG + (opts.card ? 'varying vec4 vCard; uniform sampler2D uCard, uCardN;\n' : '') + (opts.shore ? 'varying vec4 vShore;\n' : '') + (opts.fade ? 'varying float vFade;\n' : '') + (opts.land ? LANDF : opts.lava ? MAPS : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
+      .replace('#include <map_fragment>', (opts.see ? SEE : '#include <map_fragment>') + (opts.card ? CARDC : '') + (opts.grain ? GRAIN : '') + (opts.land ? LANDC + POOL : '')).replace('#include <normal_fragment_maps>', opts.land ? LANDN : '#include <normal_fragment_maps>' + (opts.card ? CARDN : '')).replace('#include <aomap_fragment>', SUNLIT)
       .replace('#include <opaque_fragment>', (opts.water ? WATERF : opts.land ? LANDO : opts.lava ? LAVAF : '') + '\n#include <opaque_fragment>').replace('#include <emissivemap_fragment>', opts.grain ? 'if (vColor.r > 1.4) totalEmissiveRadiance += vColor.rgb;' : '#include <emissivemap_fragment>').replace('#include <fog_fragment>', FOG);
   };
   mat.customProgramCacheKey = () => 'circ' + JSON.stringify({ ...opts, layer: 0, moss: 0 });

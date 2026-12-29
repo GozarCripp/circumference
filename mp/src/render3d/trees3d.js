@@ -1,5 +1,6 @@
 // render3d/trees3d.js — fractal trees. One rule, applied to itself: a branch bends, thins, then splits into smaller
 // branches. The crown is a pile of rounded puffs at the tips. `far` grows the same tree from the same seed with the twigs left out.
+// Further off still a tree is a picture: cards3d.js.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { patch, hashc, fadeShadow } from './mats.js';
 
@@ -9,7 +10,7 @@ const LEAF = [['#2f7a34', '#7fd048'], ['#256b3e', '#5fc45a'], ['#3f7f2a', '#a6d8
 let mat = null;
 function material() {
   if (mat) return mat;
-  mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { see: true, sway: .011, grain: true, fade: true });
+  mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { see: true, sway: .011, grain: true, fade: true, thru: 1.1 });
   mat.shadowSide = THREE.DoubleSide;
   return mat;
 }
@@ -33,7 +34,7 @@ export function growTree(kind, dead, far) {
       const w = dead ? .34 : .2; d = d.clone().add(V(rnd(-w, w), depth < 4 ? .07 : 0, rnd(-w, w))).normalize(); p = p.clone().addScaledVector(d, len / segs);
       if (!show || (far && i < segs)) continue;
       const b = ring(p, d, r * (1 - .32 * i / segs));
-      for (let j = 0; j < sides; j++) idx.push(a + j, a + j + 1, b + j, b + j, a + j + 1, b + j + 1);
+      for (let j = 0; j < sides; j++) idx.push(a + j, b + j, a + j + 1, b + j, b + j + 1, a + j + 1);
       a = b;
     }
     if (depth === 2) tips.push(p);
