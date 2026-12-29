@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-29 · `gozarbloode/gifted-franklin-ncih2v` · **Handheld port plan** (N22, plan only, no code): `docs/plans/handheld-port.md`, draft 2, adversarial review folded in. Verdict: do not port yet; three kill-gates first (identify the unit from a backed-up card, desk checks, an on-device browser spike). Low 3D measured at about 273k triangles a frame, so 2.5D is the likely handheld view.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Natural shorelines, lighter phones** (looks only, no rule changed): tiles at the water's edge are bent patches of bank with water over them (`world3d.js` `bank`, `mats.js` `SHOREP`): curved line, sloping bed, wet strip, foam that rolls in. Low graphics gets painted swirls of light in its water. Medium and Low draw simpler ferns, reeds, pillars and rock.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Privacy and co-op**: first names out of the files, `TODO.md` kept off the site, a host only gives way to another host just after opening or waking (`net.js` `mayYield`, tested). App Store on hold; the goal is an app on the owner's iPad (TODO N17 to N19).
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **App Store plan, draft 1** (`docs/APP-STORE-PLAN.md`): a native shell around the game, solo first, no engine change. Co-op safety hole noted (TODO N18).
