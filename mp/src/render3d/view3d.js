@@ -19,7 +19,7 @@ import { panelOpen, veil } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { U, CURVE, crisp } from './mats.js';
-import { initWorld3d, updateWorld, invalidate, changed, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
+import { initWorld3d, updateWorld, cullWorld, invalidate, changed, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initPrints, clearPrints, tread } from './prints3d.js';
@@ -207,7 +207,7 @@ function updateLight(now, a) {
   U.uCloud.value = G.dg ? 0 : .9 * Math.max(0, Math.min(1, sunDir.y * 4)) * (1 - W.dim) * (1 - .5 * hell);
   U.uSee.value = Math.max(1.6, camD + .1); U.uOver.value = open; U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); air.wind += ((G.dg ? 0 : bio === 3 ? 1.6 : 1) - air.wind) * slow; U.uWind.value = air.wind;
 }
-const COL2 = new THREE.Color(), air = { mist: 0, wind: 1 };                    // before the weather adds its own (weather3d.js)
+const SUNWAY = new THREE.Vector3(), COL2 = new THREE.Color(), air = { mist: 0, wind: 1 };                    // before the weather adds its own (weather3d.js)
 
 // ---- drifting motes: pollen, fireflies, snow, ash, sand; a box of points that wraps round the camera ---------------------
 const MOTES = [[0xfff3b0, .25, .05, 5], [0xcfe8a8, .15, .06, 5], [0xcfc8d8, .3, -.06, 4], [0xffffff, .7, -.9, 7], [0xe8cf98, 1.6, .02, 4], [0xff6a1a, .25, .55, 5]];   // colour, drift, fall, size by biome
@@ -612,6 +612,7 @@ export function render(now) {
   updateWorld(Math.round(c.x), Math.round(c.y), artVer, now); floorMap = G.dg ? G.dg.floors[G.dg.i].map : null;
   if (door && !door.out) arrive();
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
+  U.uHero.value.set(c.x, c.y); cullWorld(camera, camD + 1.8, !G.dg && sun.castShadow ? SUNWAY.copy(sun.position).sub(sun.target.position).normalize() : null, now);
   const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateWeather(now, camera, camZ, c.yaw, night, tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now, dt);
   myShot(); updateShots(Math.min(400, raw), t0, standY); creatures(now, dt); flushShots(); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt); updateSparks(Math.min(100, raw), camZ, night);
   aim(dt);
