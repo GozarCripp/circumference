@@ -1,9 +1,25 @@
-# Circumference on the R36 Ultra X handheld (plan, draft 2, 2026-12-29)
+# Circumference on the R36 Ultra X handheld (plan, draft 3, 2026-12-29)
 
 Status: adversarial review done (verdict: go with changes; fixes folded in). The owner decides next. No game code yet. Nothing here goes to `main`.
 Labels: **[V]** verified here (source or file:line), **[R]** reported by others, **[A]** assumed.
 
-## Verdict
+## Update after the owner's photos (this section wins where it differs from the text below)
+**Now known about the unit [V, owner's photos]:** EmuELEC 4.7 with EmulationStation; system `R36ULTRATK-X-ES-TF-R-20260810`; GPU Mali-G31; 4 cores; shader support GLSL ES 3.20; front-end version `UDT-ES4.7`. ArkOS4Clone lists "UDT[R36Ultra,R36UltraX]" [V, 10], so it probably knows this family. "TF" in the name hints that it starts from the card [A]. The exact chip, RAM, system libraries and internal storage are still unknown.
+
+**Owner's decisions:** a native build is fine even if it takes long. ASCII and 2.5D get ports too; 3D comes last.
+
+**New direction (not yet reviewed): native drawing, shared rules.**
+- Build for the console's own Linux, **not as a PSP ROM.** A PSP ROM would run inside an emulator, within a PSP's limits, on hardware that can do more directly.
+- Keep one set of rules. `mp/src/{core,data,game,world}` is about 7,700 lines, and only `core/state.js` and `game/save.js` mention the browser [V, grep]. Run that JavaScript in a small engine without a browser. Write only drawing, sound, pad and menus natively. This avoids the 38k-line fork that sank route C.
+- The browser (route A) drops to an optional quick test.
+
+**Order:** 1. ASCII (`classic/`, 372 lines): proves launch, screen, pad, sound and saves. 2. 2.5D: proves the shared rules run fast enough. 3. 3D: new low-triangle models and its own triangle budget, measured on the unit.
+
+**New gate 2:** a native test program that opens the screen, reads the pad, plays a sound, runs the shared rules and times them, then draws more and more triangles until it drops under 30 fps. That number sets the 3D budget. **Kill for shared rules:** a game tick takes over 8 ms on the unit; then decide on a full native rewrite.
+
+**Gate 0 script:** `docs/handheld/circ-info.sh`.
+
+## Verdict (draft 2, before the photos)
 - **Do not start porting.** Run three cheap gates first. The main risk is whether any web engine starts on this unit. That can be tested before any game work.
 - **"Plenty of room" is not supported by the numbers.** On Low, the 3D view draws about 273,000 triangles a frame at 768x576 [V, measured]. A PSP game is native code drawing some tens of thousands at 480x272 [A]. That is several times the triangles and 3.4 times the pixels, through a browser. Low also lags on the owner's phone (TODO N21) [R].
 - **My estimate:** 3D on this device is unlikely; 2.5D is a coin flip. The live site on a phone or the iPad already works as a demo.
