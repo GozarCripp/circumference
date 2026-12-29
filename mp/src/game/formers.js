@@ -168,7 +168,7 @@ export function formersPhase() {
       if (m.eta > 0) continue;
       // arrive: step out of nowhere a few tiles from the target, on the target's layer
       withPlayer(T, () => {
-        for (let r = 6; r <= 12; r++) for (let i = 0; i < 24; i++) {
+        for (let r = 11; r <= 17; r++) for (let i = 0; i < 24; i++) {
           const a = Math.random() * Math.PI * 2, x = T.x + Math.round(Math.cos(a) * r), y = T.y + Math.round(Math.sin(a) * r);
           if (!free(x, y) || isDeep(x, y)) continue;
           const at = arr.indexOf(m); if (at >= 0) arr.splice(at, 1);

@@ -8,6 +8,7 @@ const turn = await import('../mp/src/game/turn.js');
 const D = await import('../mp/src/world/dungeon.js');
 const { DTYPE } = await import('../mp/src/data/dungeons.js');
 const { TERRAIN } = await import('../mp/src/data/terrain.js');
+const { calcVis, isVis, los } = await import('../mp/src/world/world.js');
 const { monAct } = await import('../mp/src/game/monsters.js');
 const { seatOf } = await import('../mp/src/game/players.js');
 turn.newGame();
@@ -30,11 +31,15 @@ for (const t of Object.values(DTYPE)) for (let round = 0; round < 2; round++) fo
   // the arena
   if (i === n - 1) {
     const boss = f.mons.find(m => m.leash), [x0, y0, x1, y1] = boss.leash;
-    assert.ok(x1 - x0 >= 12 && y1 - y0 >= 12 && !D.outside(boss, boss.x, boss.y) && !D.outside(boss, ...f.up), what + ': arena');
+    assert.ok(x1 - x0 >= 20 && y1 - y0 >= 20 && !D.outside(boss, boss.x, boss.y) && !D.outside(boss, ...f.up), what + ': arena');
     let doors = 0;
     for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) { const edge = D.outside(boss, x, y); if (edge) { assert.notEqual(f.map[y][x], 'dlock', what + ': a locked arena'); if (!solid(x, y)) doors++; } else assert.ok(!f.mons.some(m => m !== boss && m.x === x && m.y === y), what + ': the boss has company'); }
     assert.ok(doors, what + ': the arena has no door');
-    let inside = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { if (!solid(x, y)) inside++; assert.notEqual(f.map[y][x], 'deep', what + ': swimming in the arena'); } assert.ok(inside >= 13 * 13 - 6, what + ': a cluttered arena');
+    let inside = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { if (!solid(x, y)) inside++; assert.notEqual(f.map[y][x], 'deep', what + ': swimming in the arena'); } assert.ok(inside >= 21 * 21 - (t.twist === 'locked' ? 8 : 0), what + ': something stands in the arena');
+    // from every side of the hall and from its door, the boss is in sight wherever it is
+    G.mons = f.mons; G.items = f.items; G.seen = f.seen; G.seenW = s; G.vis = new Uint8Array(s * s);
+    for (const [x, y] of [[x0, y0], [x1, y1], [x0, y1], [x0 + 10, y0], [x1, y0 + 10]]) { G.P.x = x; G.P.y = y; calcVis(); for (const [a, b] of [[x0, y0], [x1, y0], [x1, y1], [boss.x, boss.y]]) assert.ok(isVis(a, b), what + ': the boss can hide'); }
+    G.P.x = f.down[0]; G.P.y = f.down[1]; calcVis(); assert.ok(!isVis(boss.x, boss.y) || !D.outside(boss, G.P.x, G.P.y) || los(G.P.x, G.P.y, boss.x, boss.y), what + ': seen through a wall');
   }
   // rooms with short halls between them: nothing narrower than two tiles, no hall longer than three, no small rooms
   const open = (x, y) => !solid(x, y), { room } = D.rooms(s, solid), sizes = [], seen = new Uint8Array(s * s), beside = walk(() => true);

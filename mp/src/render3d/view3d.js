@@ -12,7 +12,7 @@ import { itemShine } from '../render/ambience.js';
 import { shown, leapTo } from '../game/monsters.js';
 import { enemyById } from '../data/bestiary.js';
 import { con, theName } from '../game/combat.js';
-import { isVis, isDeep, biome, climbable, los } from '../world/world.js';
+import { drawn, isDeep, biome, climbable, los } from '../world/world.js';
 import { WS, NUKE_R, dayInfo } from '../core/config.js';
 import { WK } from '../core/util.js';
 import { panelOpen, veil } from '../ui/dom.js';
@@ -313,7 +313,7 @@ function creatures(now, dt) {
   G.items.forEach((it, k) => {
     const i = k.indexOf(','); let x = +k.slice(0, i), y = +k.slice(i + 1);
     if (!G.dg) { x += Math.round((c.x - x) / WS) * WS; y += Math.round((c.y - y) / WS) * WS; }
-    if (Math.abs(x - c.x) > 24 || Math.abs(y - c.y) > 24 || !isVis(x, y)) return;
+    if (Math.abs(x - c.x) > 24 || Math.abs(y - c.y) > 24 || !drawn(x, y)) return;
     const d = drops.get(k), q = d ? d.t : DROP, f = d ? (1 - Math.min(1, q / .62)) : 0, rest = ease(.6, DROP, q);
     const m = card(assets.sprite(assets.itemSpriteId(it)), x + (d ? d.dx * f : 0), y + (d ? d.dy * f : 0), standY(x, y) + .16 + bounce(q, .75, .45) + rest * .06 * Math.sin(now / 420 + x), .75 * (.35 + .65 * ease(0, .16, q)), { x, y }), s = itemShine(it); if (d) m.rotation.z = 5 * f * f * (d.dx + d.dy < 0 ? -1 : 1);
     m.material.emissiveIntensity = .25; if (s) { m.material.emissive.set(s); m.material.emissiveIntensity = 1.3 + .5 * Math.sin(now / 260); }
@@ -321,15 +321,15 @@ function creatures(now, dt) {
   if (hailed && !panelOpen()) hailed = null;
   for (const n of G.npcs) {
     if (!near(n, 30)) continue;
-    const r = track(n, now, dt, false, 950); if (!isVis(n.x, n.y)) continue;                                        // they stroll: a tile takes them most of a second
+    const r = track(n, now, dt, false, 950); if (!drawn(n.x, n.y)) continue;                                        // they stroll: a tile takes them most of a second
     const z = standY(Math.round(r.x), Math.round(r.y)), step = now / 165 + n.x; r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * (1 - Math.exp(-dt / 110)); r.w = (r.w || 0) + ((r.go ? 1 : 0) - (r.w || 0)) * (1 - Math.exp(-dt / 120));
     const s = person(n, r, now, dt), m = card(assets.sprite('npc/' + (n.look || n.id)), r.x + s.px, r.y + s.py, r.z + s.up + r.w * Math.abs(Math.sin(step)) * .055, 1.02, { x: n.x, y: n.y });
     m.scale.set(1.02 * s.sx * FACE.flip, 1.02 * s.sy * (1 + .015 * Math.sin(now / 480 + n.x)), 1.02); m.rotation.set(s.pit, c.yaw + FACE.yaw, s.rol + r.w * .06 * Math.sin(step)); m.material.emissiveIntensity = flashOf(n);
   }
   const T = performance.now();
   for (const q of G.mons) {
-    if (!near(q, 30)) continue;
-    const see = shown(q), a = react.get(q), wind = a && a.k === 'wind' && q.wu > 0 ? a : null, el = a ? T - a.t0 : 0, left = wind ? a.ticks * 250 - el : 0;
+    if (!near(q, VIEW_FAR)) continue;
+    const see = drawn(q.x, q.y), a = react.get(q), wind = a && a.k === 'wind' && q.wu > 0 ? a : null, el = a ? T - a.t0 : 0, left = wind ? a.ticks * 250 - el : 0;
     // a blow with reach: it is in the air for the last of the wind-up, steering for the square it will come down on, and there on time
     let r = disp.get(q), leap = !!r && !!wind && !wind.far && left < LEAP && !(q.root > 0) && q.ai !== 'root' && moveOf(q).reach > 1;
     if (leap) { nearest(r); const [x, y] = leapTo(q, TILE.x, TILE.y), k = share(dt, left); if (x === q.x && y === q.y && Math.hypot(x - r.x, y - r.y) < .3) leap = false; else { r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.vx = r.vy = 0; r.sp = 0; r.go = false; } }
@@ -341,7 +341,7 @@ function creatures(now, dt) {
     r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * (1 - Math.exp(-dt / 70));
     r.stag = down ? r.stag || T : 0; r.stun += ((q.stun > 0 || down ? 1 : 0) - r.stun) * fade; r.mez += ((q.mez === true || q.mez > 0 ? 1 : 0) - r.mez) * fade; r.root += ((q.root > 0 ? 1 : 0) - r.root) * fade;
     if (q.awake && !r.wake && !r.note) r.note = T + 120; r.wake = !!q.awake;
-    if (q.boss && q.awake && !r.roared && r.a > .5 && near(q, 12)) { r.roared = true; r.note = T; roar(q.x, q.y, sc, .35); }
+    if (q.boss && q.awake && !r.roared && r.a > .5 && near(q, 24)) { r.roared = true; r.note = T; roar(q.x, q.y, sc, .35); }
 
     // the pose: what it is doing, eased, so nothing starts or ends in one frame
     const p = rest(NEW); let glow = flashOf(q) * 1.4, k = 0;
@@ -677,11 +677,11 @@ function overlay(dt) {
   octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ov.width, ov.height);
   Object.assign(fxView, { S: fxS, w: ov.width, h: ov.height, dpr });
   drawFx(octx, fxView, 'world');
-  const boss = G.mons.filter(m => m.boss && shown(m) && near(m, 12) && (m.awake || m === c.lock)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+  const boss = G.mons.filter(m => m.boss && drawn(m.x, m.y) && near(m, 24) && (m.awake || m === c.lock)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
   for (const m of G.mons) {
     const r = disp.get(m); if (r) { behind(m, r); drain(r, m, dt); }
     if (m === boss) continue;
-    const lock = m === c.lock; if (!near(m, 12) || !shown(m) || (m.hp >= m.max && !lock && !m.boss && !m.elite)) continue;
+    const lock = m === c.lock; if (!near(m, 12) || !drawn(m.x, m.y) || (m.hp >= m.max && !lock && !m.boss && !m.elite)) continue;
     const s = assets.sprite(assets.monSpriteId(m)); if (!r) continue;
     const p = proj(r.x, r.y, (r.zz || standY(m.x, m.y)) + s.ay / PX * size(m) + .12 - curve(r.x, r.y)); if (!p) continue;
     const f = r.hp, w = Math.round(Math.max(30 * dpr, Math.min(150 * dpr, .8 * p.ppu * (m.boss ? 1.6 : 1))));

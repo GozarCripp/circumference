@@ -1,6 +1,6 @@
 // render3d/target.js — who the hero should be facing. Pure numbers, tested by test/target.mjs; control.js does the turning.
-export const TARGET = { near: 4.5, far: 8, boss: 11, every: 200, hold: 1000, fades: 4000, free: 900, rate: 3.6 };
-//   tiles at which an ordinary monster, one that has hurt you, and a boss are picked up; ms between looks, before changing
+export const TARGET = { near: 4.5, far: 8, boss: 30, every: 200, hold: 1000, fades: 4000, free: 900, rate: 3.6 };
+//   tiles at which an ordinary monster, one that has hurt you, and a boss (anywhere in its hall) are picked up; ms between looks, before changing
 //   your mind, for a wound to be forgotten, and that your own look round is left alone; how fast the camera may turn (radians/s)
 /** Lower is better, Infinity is out. d: tiles away; off: radians from where you look; hurt: share of your full health it took lately. */
 export function score({ d, off = 0, hurt = 0, boss = false, winding = false, current = false }) {
