@@ -47,7 +47,10 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N18. Co-op: a room's host only gives way to another host in the first 20 s after opening or waking
 - [x] N20. Natural shorelines (curved edge, sloping bank, wet strip, soft foam), no slower on Low than today; before and after pictures
 - [x] N21. (first step: a third fewer triangles on Low; needs the owner's phone to confirm) Low graphics still lags in the browser on phones (owner, 2026-12-29): find what costs the most and cut it
-- [ ] N22. Side quest (owner, 2026-12-29): Circumference on the owner's "R36 Ultra X" handheld, to demo in person. Fable plans (`docs/plans/handheld-port.md`), draft 3: native drawing, shared rules; order ASCII, 2.5D, 3D. Waiting on the owner: card reader, card backup, then run `docs/handheld/circ-info.sh` and send `circ-info.txt`
+- [ ] N22. Side quest (owner, 2026-12-29): solo Circumference on the owner's "R36 Ultra X", to demo in person. Plan, draft 4: `docs/plans/handheld-port.md`. ASCII, then 2.5D (GBA look), then 3D (PSX look)
+  - [x] Fable and Opus 5.6 both attack the plan and list what we need
+  - [ ] Owner: clone the card (guide them step by step on Windows), run `docs/handheld/circ-info.sh`, send `circ-info.txt`
+  - [ ] Owner: the four decisions at the end of the plan
 - [ ] N19. Privacy: repo to private (owner, in GitHub settings; may take the live site down on a free plan, then it needs another home). First names out of the files, `TODO.md` no longer on the site: done
 - [x] N14. Touch buttons, from the owner's red marks: Roll as big as Hit and further left, Use bigger in the gap between them, no Lock button (live)
 
