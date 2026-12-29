@@ -14,6 +14,7 @@ import { emit as light, clearEmitters } from './lights3d.js';
 import { propKind, propMesh, propShape } from './props3d.js';
 import { initFire, setFires } from './fire3d.js';
 import { initDungeon3d, wall, floor, wallTop, floorAt, massive, torchlight } from './dungeon3d.js';
+import { cardMesh, photograph, CARDED } from './cards3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 import { initParts, lay, start, partsDone, clearParts, changedAt, updateParts } from './parts3d.js';
 import { ease } from './monmotion.js';
@@ -26,13 +27,14 @@ export const PX = 26;                                // art pixels per world uni
 export let VIEW_FAR = DRAW_R;
 export function setReach(r) { if (r !== VIEW_FAR) { VIEW_FAR = r; invalidate(true); } }
 const TREE_NEAR = 15, TREE_NEAR_MED = 6;                                // tiles: beyond this a tree loses its twigs
+const CARD = [22, 14, 14];                      // and beyond this it, and any bush, reed or cactus, is a picture (high, medium, low). You may come REBUILD tiles nearer before that is looked at again
 export const WATER_LAYER = 1;                                          // drawn after everything else, so it can bend it
 
 const flat = (n, y, w = 1) => new THREE.PlaneGeometry(w, w, n, n).rotateX(-Math.PI / 2).translate(0, y, 0), bankGeo = flat(4, 0, 1.006), pondGeo = flat(1, .5);           // a tile at the water's edge; the top of a tile of open water
 let scene = null;
 const meshes = new Map(), props = new Map();         // terrain key / art sprite -> { mesh, n, tiles }
 const boxGeo = new THREE.BoxGeometry(1, 1, 1), lavaGeo = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);   // wider than its tile: the bank is cut in the shader
-export function initWorld3d(s) { scene = s; initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor, part: lay }); initParts({ model: propFor, shape: id => meshes.get('#' + id), beam: () => meshFor('beam'), extra }); U.uLit.value = litTex; }
+export function initWorld3d(s, gl) { scene = s; photograph(gl); initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor, part: lay }); initParts({ model: propFor, shape: id => meshes.get('#' + id), beam: () => meshFor('beam'), extra }); U.uLit.value = litTex; }
 /** An instanced mesh of its own for a shape used only in dungeons (dungeon3d.js). */
 function shape(id, geo, mat) {
   let m = meshes.get('#' + id);
@@ -121,7 +123,7 @@ function initGrass() {
   const g = c.getContext('2d'); g.fillStyle = '#fff';
   for (const [x, h, l] of [[1, 5, 0], [3, 8, 1], [5, 6, 0], [6, 9, -1], [8, 7, 1], [10, 4, 0]]) for (let y = 0; y < h; y++) { g.globalAlpha = 1; g.fillStyle = y > h * .6 ? '#ffffff' : '#b8b8b8'; g.fillRect(x + (y > h / 2 ? l : 0), 9 - y, 1, 1); }
   const spr = { img: c, w: 12, h: 10, ax: 6, ay: 10, frames: 1 };
-  const mesh = new THREE.InstancedMesh(cardGeometry(spr, 2, 34), patch(new THREE.MeshLambertMaterial({ map: crisp(c), alphaTest: .5 }), { sway: 1.1, push: true }), GRASS_CAP);
+  const mesh = new THREE.InstancedMesh(cardGeometry(spr, 2, 34), patch(new THREE.MeshLambertMaterial({ map: crisp(c), alphaTest: .5 }), { sway: 1.1, push: true, thru: .8 }), GRASS_CAP);
   mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; mesh.receiveShadow = true;
   scene.add(mesh);
   grass = batch(mesh, GRASS_CAP);
@@ -296,7 +298,7 @@ function* build(jump) {
   const R = G.dg ? 21 : VIEW_FAR, sideR = R + 1;
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) { m.n = 0; m.some = false; }
-  const same = cx === upX && cy === upY, ox = jump || G.dg ? cx : same ? oldX : upX, oy = jump || G.dg ? cy : same ? oldY : upY, going = [], fine = (density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR) ** 2;
+  const same = cx === upX && cy === upY, ox = jump || G.dg ? cx : same ? oldX : upX, oy = jump || G.dg ? cy : same ? oldY : upY, going = [], fine = (density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR) ** 2, cards = CARD[density < .5 ? 2 : density < 1 ? 1 : 0] ** 2, level = q => (q > cards ? 2 : q > fine ? 1 : 0);
   tall.fill(0); pools.fill(0); lamps = []; fires = []; shown = [];
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : under(d, cx + x, cy + y), wade(d) / 2); if (!G.dg) pools[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = wade(d); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
@@ -327,9 +329,9 @@ function* build(jump) {
     if (d.key === 'portal') { beam(x, y, top, d.color, 3); continue; }
     if (d.key === 'up' || d.key === 'down' || d.key === 'torch') continue;
     if (d.kind !== 'prop') continue;
-    const far = (d.tall ? PROP_FAR : LOW_FAR) ** 2, was = (x - ox) ** 2 + (y - oy) ** 2, wood = /^[db]?tree$/.test(d.key), put = wood ? tree : prop, plain = wood && dd > fine, plainWas = wood && was > fine;
+    const wood = /^[db]?tree$/.test(d.key), far = (wood ? R : d.tall ? PROP_FAR : LOW_FAR) ** 2, was = (x - ox) ** 2 + (y - oy) ** 2, put = wood ? tree : prop, plain = wood ? level(dd) : CARDED.test(d.key) && dd > cards ? 2 : 0, plainWas = wood ? level(was) : CARDED.test(d.key) && was > cards ? 2 : 0;
     if (dd <= far) { coming = was <= far && plain === plainWas ? 0 : 1; put(d.key, x, y, top, plain); coming = 0; }
-    if (was <= far && density >= .5 && (dd > far || plain !== plainWas)) going.push([put, d.key, x, y, top, plainWas]);
+    if (was <= far && (wood || plain !== plainWas || density >= .5) && (dd > far || plain !== plainWas)) going.push([put, d.key, x, y, top, plainWas]);
   } }
   yield;
   if (!G.dg && P.camp) { const { x, y } = P.camp, z = standY(x, y); prop('campfire', x, y, z); burn(x, y, z + .06, 'campfire'); emit(x, y, z + 1, 'torch'); }
@@ -344,6 +346,8 @@ function* build(jump) {
 // ---- the water's edge: every tile within a step of the line is a bent patch of ground with water over it, and the line is where the two meet ----
 const wade = d => (d.kind !== 'liquid' || d.hot ? 0 : d.deep ? 2 : 1);
 function shore(x, y) { const o = (y - cy + DRAW_R + 1) * SPAN + x - cx + DRAW_R + 1, k = pools[o]; for (const e of ROUND) if (pools[o + e] !== k) return true; return false; }
+/** Whether tile (x, y) is bent into a bank. */
+export const banked = (x, y) => !G.dg && shore(x, y);
 const ROUND = [-1, 1, -SPAN, SPAN, -SPAN - 1, -SPAN + 1, SPAN - 1, SPAN + 1];
 function bank(x, y, tone, water) {
   if (!water) for (const e of ROUND) { const j = Math.round(e / SPAN), d = terr(x + e - j * SPAN, y + j); if (wade(d)) { water = d.key; break; } }
@@ -380,10 +384,11 @@ function rubble(x, y, z) {
   M4.compose(V3.set(x + .4 * (hashc(x, y, 63) - .5), z + h / 2 - .05, y + .4 * (hashc(x, y, 64) - .5)), QY.setFromAxisAngle(UP, hashc(x, y, 65) * 6.28), SC.set(s, h, s));
   add(m, x, y, COL.setScalar(1.5 + .5 * hashc(x, y, 68)));
 }
+const cardFor = (id, leafy = false) => props.get(id + 'card') || (props.set(id + 'card', plants(cardMesh(id, leafy, PROP_CAP))), props.get(id + 'card'));
 const BUILT = /^(dlock|dopen|chest|trapd?|pdoor|dkey)$/;          // made by hand: square to the walls, all one size
-function prop(key, x, y, z) {
+function prop(key, x, y, z, level) {
   const r = hashc(x, y, 33), kind = propKind(key, r); if (kind < 0) return;
-  const m = propFor(key, kind); if (m.n >= m.cap) return;
+  const m = level ? cardFor(key + kind) : propFor(key, kind); if (m.n >= m.cap) return;
   const built = BUILT.test(key), s = built ? 1 : .85 + .35 * hashc(y, x, 34), turn = !built ? hashc(x, y, 35) * 6.28 : /^d(lock|open)$/.test(key) && !(terr(x - 1, y).kind === 'solid' && terr(x + 1, y).kind === 'solid') ? Math.PI / 2 : 0;
   M4.compose(V3.set(x, z, y), QY.setFromAxisAngle(UP, turn), SC.setScalar(s));
   add(m, x, y, COL.setScalar(built ? 1 : .85 + .3 * hashc(y, x, 7)));
@@ -394,11 +399,11 @@ function prop(key, x, y, z) {
 const robbed = new WeakSet();                        // a guest in co-op is told of the chest, but not that the floor is looted
 on('chest', () => { if (G.dg) robbed.add(G.dg.floors[G.dg.i]); });
 
-function tree(key, x, y, z, far) {
+function tree(key, x, y, z, level) {
   const dead = key !== 'tree', r = hashc(x, y, 33);
-  const kind = dead ? Math.floor(r * DEAD_KINDS) : r > .95 ? TREE_KINDS - 1 : Math.floor(r / .95 * (TREE_KINDS - 1)), id = (dead ? 'dtree' : key) + kind + far;
-  let m = props.get(id);
-  if (!m) props.set(id, m = plants(treeMesh(kind, dead, far, PROP_CAP)));
+  const kind = dead ? Math.floor(r * DEAD_KINDS) : r > .95 ? TREE_KINDS - 1 : Math.floor(r / .95 * (TREE_KINDS - 1)), id = (dead ? 'dtree' : key) + kind + level;
+  let m = level > 1 ? cardFor((dead ? 'dtree' : 'tree') + kind, true) : props.get(id);
+  if (!m) props.set(id, m = plants(treeMesh(kind, dead, level, PROP_CAP)));
   if (m.n >= m.cap) return;
   const s = .8 + .5 * hashc(y, x, 34);
   M4.compose(V3.set(x, z, y), QY.setFromAxisAngle(UP, hashc(x, y, 35) * 6.28), SC.set(s, s * (.9 + .25 * hashc(y, x, 36)), s));

@@ -22,6 +22,7 @@ import { U, CURVE, crisp } from './mats.js';
 import { initWorld3d, updateWorld, invalidate, changed, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
+import { initPrints, clearPrints, tread } from './prints3d.js';
 import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
 import { moveFor, STAGGER, CHARGE } from '../game/moves.js';
 import { potColor } from '../game/potions.js';
@@ -30,7 +31,7 @@ import { ROLLS, loadTier, rollMs } from './roll.js';
 import { stairSide } from './dungeon3d.js';
 import { IN, OUT, PACE, inDoor, onStairs } from './passage.js';
 import { tell, moveOf } from '../game/souls.js';
-import { ease, glide, share, gaitOf, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './monmotion.js';
+import { ease, glide, share, gaitOf, GAITS, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './monmotion.js';
 import { initShots, updateShots, flushShots, clearShots, shoot, struck, puff, wake, stars, motes, vines, DUST, EMBER } from './shots3d.js';
 import { talkPose, greetPose, idlePose, glance, fearPose, paper, GREET } from './people3d.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
@@ -81,13 +82,13 @@ export function init(canvas2d) {
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 90 });
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
   scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
-  initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene); initWeather(scene);
+  initLights(scene, () => tier !== 'low'); initWorld3d(scene, gl); initPrints(scene); initLife3d(scene); initDust(); initSky(scene); initWeather(scene);
   me = makeHero(scene); initGore(scene); initShots(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); initSparks(scene, whereAt); setFx3d(spells);
   const t = () => performance.now(), hold = ms => { c.stop = Math.max(c.stop, t() + ms); };
   on('asset', () => { artVer++; }); on('terrain', changed);
-  for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; clearGore(); clearSparks(); clearShots(); foe = null; });
+  for (const e of ['newgame', 'loaded', 'floor', 'room']) on(e, () => { invalidate(true); react.clear(); ghosts.length = 0; clearGore(); clearPrints(); clearSparks(); clearShots(); foe = null; });
   on('floor', leave); for (const e of ['newgame', 'loaded', 'room']) on(e, () => { if (door && !door.out) veil(); door = null; });
   const spill = (m, n, force) => { const r = disp.get(m) || m, dx = r.x - c.x, dy = r.y - c.y, L = Math.hypot(dx, dy) || 1; splash(r.x - dx / L * .15, r.y - dy / L * .15, (r.zz ?? standY(m.x, m.y)) + .55 * size(m), dx / L, dy / L, n, force); };
   on('hit', e => {
@@ -203,6 +204,7 @@ function updateLight(now, a) {
   if (!G.dg) paintSky(a, sky, night, hell, W);
   torch.position.set(pivot.x + Math.cos(c.yaw) * .7 * c.side + Math.sin(c.yaw) * .7, camZ + 1.65, pivot.y - Math.sin(c.yaw) * .7 * c.side + Math.cos(c.yaw) * .7);   // over the shoulder, so it lights the hero's back too
   U.uSky.value.copy(sky).lerp(zen, .35); U.uZen.value.copy(G.dg ? sky : zen); U.uSun.value.copy(sunDir.y > .02 ? sunDir : moonDir).normalize(); U.uSunCol.value.copy(sun.color).multiplyScalar(G.dg ? .15 : sunDir.y > .02 ? 1 : .35);
+  U.uCloud.value = G.dg ? 0 : .9 * Math.max(0, Math.min(1, sunDir.y * 4)) * (1 - W.dim) * (1 - .5 * hell);
   U.uSee.value = Math.max(1.6, camD + .1); U.uOver.value = open; U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); air.wind += ((G.dg ? 0 : bio === 3 ? 1.6 : 1) - air.wind) * slow; U.uWind.value = air.wind;
 }
 const COL2 = new THREE.Color(), air = { mist: 0, wind: 1 };                    // before the weather adds its own (weather3d.js)
@@ -377,6 +379,7 @@ function creatures(now, dt) {
     const top = r.zz + spr.ay / PX * sc * s.sy, w = .3 * sc;
     if (r.stun > .05) stars(r.x, r.y, top + .02, w, r.stun, now); if (r.mez > .05) motes(r.x, r.y, r.zz, top + .15, w * 1.2, r.mez, now); if (r.root > .05) vines(r.x, r.y, r.z, w * .9, r.root, now);
     if (z < 0 && go > .3 && (r.went += r.sp * dt / 1000) > .32) { r.went = 0; wake(r.x, r.y, -.03, r.h); }
+    if (see && z >= 0 && !g.up && g.yaw < .2 && go > .3 && !leap && near(q, 18)) tread(q, r.x, r.y, g.step, sc, g === GAITS.walk ? 0 : 1);
     if (leap) r.fell = true; else if (r.fell) { r.fell = false; if (z >= 0) puff(r.x, r.y, r.z + .05, q.boss ? 14 : 7, 1.5, q.boss ? .1 : .06, 520, DUST); }
   }
   for (const m of react.keys()) if (!G.mons.includes(m)) react.delete(m);
@@ -458,6 +461,7 @@ function heroes(now, dt) {
   myHit.t = performance.now() - hurtT; const w = door && door.out ? comeOut(dt) : STANDS;
   const frozen = performance.now() < c.stop ? 0 : dt;
   me.root.visible = camD > .75;
+  if (!swim && !c.cl && !(c.act && c.act.k === 'roll')) tread(me, c.x, c.y, .55, 1, 0);
   me.update(G.P, { x: c.x + w.x, y: c.y + w.y, z: camZ + w.z, face: c.face, speed: w.v || c.moving, act: c.act || c.show || c.fish, swim, wade: !c.cl && wades(c.x, c.y), cl: c.cl && c.cl.at, grab: c.grab, dead: !!G.over, sit: !!G.auto && G.auto.kind === 'rest', hit: myHit }, frozen);
   const seen = new Set(), key = G.dg ? G.dg.k + '#' + G.dg.i : 'ow';
   if (G.players && G.players.size > 1) for (const h of G.players.values()) {
@@ -479,6 +483,7 @@ function heroes(now, dt) {
     if (o.fish) { o.fish.t += dt; if (line.t <= 0) o.fish.bite += dt; o.fish.sink = curve(o.fish.to[0], o.fish.to[1]); }
     const face = d > .15 && !o.act ? Math.atan2(-mx, -my) : o.fish ? Math.atan2(o.x - o.fish.to[0], o.y - o.fish.to[1]) : p.a; o.face += Math.atan2(Math.sin(face - o.face), Math.cos(face - o.face)) * (1 - Math.exp(-dt / 90));
     const wet = isDeep(h.x, h.y); o.z += ((wet ? -.45 : standY(h.x, h.y)) - o.z) * (1 - Math.exp(-dt / 80));
+    if (!wet) tread(o, o.x, o.y, .55, 1, 0);
     o.fig.update(h, { x: o.x, y: o.y, z: o.z - curve(o.x, o.y), face: o.face, speed: Math.hypot(mx, my) / (dt / 1000), act: o.act || o.fish, swim: wet, wade: wades(o.x, o.y), sit: p.q || (!!h.seat.auto && h.seat.auto.kind === 'rest'), dead: h.seat.over || h.seat.collapsed, hit: o.hit }, dt);
   }
   for (const [h, o] of others) if (!seen.has(h)) {
