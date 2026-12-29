@@ -52,7 +52,8 @@ How: Fable plans, Opus 5.6 agents build.
   - [x] Owner's decisions: yes to all four, but **never on `main`**
   - [x] PSX look, first pass (`?view=3d&look=psx`); console test program (`handheld/`, `sh handheld/build.sh`); autosave stall
   - [ ] Owner: clone the card (guide them step by step on Windows), run `circ-info.sh` then `circ-test.sh`, send `circ-info.txt` and `circ-test.txt`
-  - [ ] Low-poly hero (about 700 triangles), then weapons and one boss; spread out land generation; bake tool for sprites and sound
+  - [x] Low-poly hero (983 triangles unarmoured) and weapons: `node handheld/shrink.mjs`. Owner likes the PSX look; paper is only the style, no story reason
+  - [ ] Low-poly trees, ground and plants (now most of the 190,000 to 400,000 triangles; goal 25,000), then one boss; spread out land generation; bake tool for sprites and sound
   - [ ] A way for the owner to try the PSX look on the iPad without `main`
 - [ ] N19. Privacy: repo to private (owner, in GitHub settings; may take the live site down on a free plan, then it needs another home). First names out of the files, `TODO.md` no longer on the site: done
 - [x] N14. Touch buttons, from the owner's red marks: Roll as big as Hit and further left, Use bigger in the gap between them, no Lock button (live)

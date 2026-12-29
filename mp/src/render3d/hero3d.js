@@ -3,6 +3,7 @@
 // for timed moves such as blows the difference at the moment of change fades out over T.mix ms, so the move itself keeps its timing.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { bloody } from './gore.js';
+import { PSX } from './psx.js';
 import { U, ENV } from './mats.js';
 import { slug } from '../core/util.js';
 import { LOOKS } from '../data/gearlook.js';
@@ -15,7 +16,7 @@ import { puff, DUST } from './shots3d.js';
 
 // ---- the figure: sculpted in Blender by docs/blender/hero.py, skinned to the joints below ------------------------------
 // If a file cannot load, this module fails to import and the game falls back to the 2.5D view.
-async function fetchBin(name) { const r = await fetch(new URL(`../../assets/${name}.bin`, import.meta.url)); if (!r.ok) throw new Error(name + '.bin ' + r.status); return r.arrayBuffer(); }
+async function fetchBin(name) { const r = await fetch(new URL(`../../assets/${name}${PSX ? '-psx' : ''}.bin`, import.meta.url)); if (!r.ok) throw new Error(name + '.bin ' + r.status); return r.arrayBuffer(); }
 function loadBin(buf, skinned) {
   const len = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len)));
   return Object.fromEntries(Object.entries(head.parts).map(([k, p]) => {

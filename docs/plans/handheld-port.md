@@ -26,8 +26,8 @@ Labels: **[V]** verified, **[R]** reported by others, **[A]** assumed or judgeme
 
 | Triangles | Budget |
 |---|---|
-| Hero (86,685 today) | 600 to 800 |
-| Weapon | 60 to 150 |
+| Hero, no armour (43,248; now 983, done) | about 1,000 |
+| Weapon (done) | 130 to 340 |
 | Boss | 600 to 1,000 |
 | Cutout | 2 to 4 |
 | Tree / prop | 40 to 80 / 12 to 60 |
