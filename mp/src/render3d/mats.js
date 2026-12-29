@@ -35,17 +35,45 @@ const SWAY = `
 #endif
   }
 #endif`;
+// the edge of the water (world3d.js, patch of a tile): the ground slides under it along a curve read from the splat map
+export const POOLS = 2.5;                              // land.js: layers 2 (bed) and 3 (silt) are what lies under water
+const SHOREV = `precision highp float; uniform highp sampler2D uMap; varying vec4 vShore;
+float hs(vec2 q){ return fract(sin(dot(mod(q, 289.), vec2(12.99, 78.23))) * 43758.5); }
+float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1., 0.)), f.x), mix(hs(i + vec2(0., 1.)), hs(i + vec2(1., 1.)), f.x), f.y); }
+/** x: 0 on dry land, .5 at the water's edge, 1 out in the water; y: how deep that is (.5 or 1); z: how much of it is bog. */
+vec3 pool(vec4 v, vec4 a, vec4 s, vec2 f, vec2 p){ vec4 q = vec4((1. - f.x) * (1. - f.y), f.x * (1. - f.y), (1. - f.x) * f.y, f.x * f.y); float d = dot(q, v), l = max(d, .001);
+  return vec3(clamp(d + (ns(p * .9) * .65 + ns(p * 2.3 + 9.) * .35 - .5) * 3.2 * d * (1. - d), 0., 1.), dot(q, a) / l, dot(q, s) / l); }
+float bankH(vec3 d){ float u = max(0., d.x - .5) * 2., deep = mix(.02, .98, d.y); return d.x < .5 ? -.24 * d.x : -.12 - (deep - .12) * u * (.35 + .65 * u); }
+`;
+const SHOREP = `
+{ vec2 p = wp.xz, b = floor(p), f = p - b; vec4 v, a, s;
+  for (int i = 0; i < 4; i++) { vec4 m = texelFetch(uMap, ivec2(mod(b + vec2(float(i & 1), float(i >> 1)), 128.)), 0); float l = floor(m.r * 255. + .5); v[i] = abs(l - ${POOLS}) < .6 ? 1. : 0.; a[i] = v[i] * m.a; s[i] = l == 3. ? 1. : 0.; }
+  vec3 d = pool(v, a, s, f, p); float h = bankH(d); vShore = vec4(d.x, h, d.z, 0.);
+#ifdef WATER
+  vec4 c = vec4(wp.xz - position.xz - .5, wp.xz - position.xz + .5); vec2 t = position.xz + .5;                  // the waves of open water, which bends only at its tiles' corners: no gap between the two
+  wp.y = -.12 + (.035 * mix(sin(c.x * 1.7 + uTime * 1.6), sin(c.z * 1.7 + uTime * 1.6), t.x) + .03 * mix(sin(c.y * 2.1 - uTime * 1.2), sin(c.w * 2.1 - uTime * 1.2), t.y)) * clamp(d.x, .4, 1.); vShore.w = wp.y - h;
+#else
+  wp.y = h; const float e = .12;
+  vNormal = normalize((viewMatrix * vec4(h - bankH(pool(v, a, s, f + vec2(e, 0.), p + vec2(e, 0.))), e, h - bankH(pool(v, a, s, f + vec2(0., e), p + vec2(0., e))), 0.)).xyz);
+#endif
+}`;
 const PROJECT = `
 vec4 wp = vec4(transformed, 1.);
 #ifdef USE_INSTANCING
 wp = instanceMatrix * wp;
 #endif
 wp = modelMatrix * wp;
-#ifdef WATER
+#ifdef SHORE
+SHOREP
+#elif defined(WATER)
 if (position.y > 0.) wp.y += .035 * sin(wp.x * 1.7 + uTime * 1.6) + .03 * sin(wp.z * 2.1 - uTime * 1.2);
 #endif
 vW = wp.xyz;
-{ vec2 d = wp.xz - uHero; wp.y -= uCurve * dot(d, d); }
+{ vec2 d = wp.xz - uHero; wp.y -= uCurve * dot(d, d);
+#ifdef SHORE
+  d = .25 - position.xz * position.xz; wp.y -= uCurve * (d.x + d.y);                  // and the planet's curve as straight as its flat neighbours have it
+#endif
+}
 vec4 mvPosition = viewMatrix * wp;
 gl_Position = projectionMatrix * mvPosition;`;
 // water: bends what lies under it (refraction), swallows colour with depth, mirrors the shore (screen-space reflection)
@@ -53,7 +81,7 @@ const WATERF = `
 { vec3 V = normalize(cameraPosition - vW); float dist = length(cameraPosition - vW);
   vec2 w = vW.xz, k1 = vec2(1.7, .9), k2 = vec2(-1.1, 2.1), k3 = vec2(3.7, -2.9);
   vec2 sl = k1 * cos(dot(w, k1) + uTime * 1.3) * .022 + k2 * cos(dot(w, k2) - uTime * 1.1) * .018 + k3 * cos(dot(w, k3) + uTime * 2.1) * .007;
-  sl += (vec2(n2(w * 5. + uTime * .7), n2(w * 5. + 31. - uTime * .6)) - .5) * .11;
+  if (uRefr > 0.) sl += (vec2(n2(w * 5. + uTime * .7), n2(w * 5. + 31. - uTime * .6)) - .5) * .11;                 // the low setting keeps the long waves only
   vec3 N = normalize(vec3(-sl.x, 1., -sl.y)); sl *= smoothstep(45., 6., dist);
   float fres = .03 + .97 * pow(1. - max(dot(normalize(mix(vec3(0., 1., 0.), N, .6)), V), 0.), 5.);
   vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 mirror = env(R), body = outgoingLight, under = body;
@@ -71,7 +99,16 @@ const WATERF = `
     mirror = mix(mirror, seen, hit);
 #endif
     diffuseColor.a = 1.;
+  } else {                                            // the low setting has no picture of the bed to bend: the swirls of light on it are painted
+    vec2 q = w * 1.25 + vec2(sin(w.y * 1.7 + uTime * .35), sin(w.x * 1.5 - uTime * .3)) * .75; q += vec2(sin(q.y * 2.6 - uTime * .4), sin(q.x * 2.3 + uTime * .35)) * .5;
+    float a = sin(q.x * 2.6 + sin(q.y * 1.9) * 1.5), c = sin(q.y * 3.3 + a * 1.9), near = smoothstep(34., 8., dist), net = 1. - abs(c); net *= net;
+    vec3 lit = uSunCol * .45 + uSky * .55; under = mix(under, vec3(.03, .46, .56) * lit, .6 * near); under = mix(under, vec3(.55, .66, .4) * lit, (.42 * smoothstep(-.3, .9, a) + .5 * net) * near);
   }
+#ifdef SHORE
+  { float n = n2(w * 3.1 + uTime * .25), roll = fract(vShore.x * 2.4 + uTime * .16 + n * .35), wash = smoothstep(.7, .95, roll) * smoothstep(1., .96, roll) * smoothstep(.95, .6, vShore.x) * .4;      // waves come in and thin out
+    if (uRefr < .5) { wash = max(wash, .8 * smoothstep(.1, .03, vShore.w + .07 * n)); diffuseColor.a *= mix(.45, 1., smoothstep(.03, .4, vShore.w)); }
+    under = mix(under, vec3(.9, .96, 1.) * (uSunCol * .6 + uSky * .5), wash); }
+#endif
   outgoingLight = mix(under, mirror, clamp(fres * .95, 0., .9)) + uSunCol * 1.6 * smoothstep(.9965, .999, dot(R, uSun)); }`;
 // land: layers blended by height, then weather
 const LANDV = 'varying vec3 vNw;\n';
@@ -87,6 +124,9 @@ if (uFine < .5) {                                                               
 #if LAND == 1
   if (nw.y > .5) { l = floor(texelFetch(uMap, ivec2(mod(floor(vW.xz + .5 + (n2(vW.xz * 2.3) - .5) * .5), 128.)), 0).r * 255. + .5); if (l < .5) l = LAYER; }
 #endif
+#ifdef SHORE
+  if (vShore.x > .3) l = vShore.z > .5 ? 3. : 2.;
+#endif
 #if LAND != 2
   heat = warmth(vW.xz); heat *= heat * .16 * smoothstep(1.2, 0., vW.y);
 #endif
@@ -97,7 +137,11 @@ if (uFine < .5) {                                                               
     vec2 p = vW.xz + (vec2(n2(vW.xz * 2.3), n2(vW.xz * 2.3 + 40.)) - .5) * .7 + (vec2(n2(vW.xz * 9.), n2(vW.xz * 9. + 40.)) - .5) * .16, b = floor(p), f = p - b;
     vec4 s[4]; float k[4], w[4], top = 0.;
     for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)); vec4 m = texelFetch(uMap, ivec2(mod(b + o, 128.)), 0); float l = floor(m.r * 255. + .5); if (l < .5) l = LAYER;
-      s[i] = texture(uTex, vec3(vW.xz * .5, l)); w[i] = m.g; vec2 q = mix(1. - f, f, o); k[i] = q.x * q.y; heat += k[i] * m.b; k[i] = k[i] > .001 ? k[i] + s[i].a * .38 : 0.; top = max(top, k[i]); }
+      s[i] = texture(uTex, vec3(vW.xz * .5, l)); w[i] = m.g; vec2 q = mix(1. - f, f, o); k[i] = q.x * q.y; heat += k[i] * m.b;
+#ifdef SHORE
+      k[i] *= abs(l - 2.5) < .6 ? 2. * smoothstep(.15, .5, vShore.x) : 2. - 2. * smoothstep(.15, .5, vShore.x);       // the bed starts at the curved edge, not at the tile's
+#endif
+      k[i] = k[i] > .001 ? k[i] + s[i].a * .38 : 0.; top = max(top, k[i]); }
     vec4 c = vec4(0.); float sum = 0.; for (int i = 0; i < 4; i++) { float q = max(0., k[i] - top + .16); c += s[i] * q; wet += w[i] * q; sum += q; }
     c /= sum; wet /= sum; lh = c.a; diffuseColor.rgb *= c.rgb * (.86 + .28 * grain);
     wet = max(wet, uWet * .8) * smoothstep(.56 - .1 * uWet, .7, n2(vW.xz * .33 + 7.) + .12 * n2(vW.xz * 1.9) - lh * .16);                       // puddles lie where the ground is low
@@ -122,6 +166,9 @@ if (uFine < .5) {                                                               
   diffuseColor.rgb *= col;
 #endif
 }
+#ifdef SHORE
+{ float damp = smoothstep(.1, .3, vShore.x) * smoothstep(.95, .5, vShore.x); diffuseColor.rgb *= (1. - .24 * damp) * (1. - .26 * smoothstep(-.5, -.98, vShore.y)); if (uFine > .5) wet = max(wet, .7 * damp * step(-.14, vW.y)); }       // washed by the last wave
+#endif
 diffuseColor.rgb *= 1. - .36 * uWet;                                                                           // rain-soaked ground is darker`;
 // torchlight painted on the floor map (dungeon3d.js), smooth from tile to tile
 const POOL = `
@@ -200,11 +247,11 @@ fadeShadow.onBeforeCompile = s => { s.uniforms.uIn = U.uIn; s.vertexShader = 'un
 
 /** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, wall: bool (it opens wide with the dungeon wall it sits on), land: 1 ground / 2 wall / 3 natural rock, lava: its layer, fade: bool (copies marked in aFade dissolve in or out with uIn; needs see)} */
 export function patch(mat, opts = {}) {
-  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.wall || opts.land > 1 ? { WALL: 1 } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}), ...(opts.fade ? { FADE: 1 } : {}) };
+  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.wall || opts.land > 1 ? { WALL: 1 } : {}), ...(opts.shore ? { SHORE: 1 } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}), ...(opts.fade ? { FADE: 1 } : {}) };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, opts.land ? { LAYER: { value: opts.layer }, MOSSK: { value: opts.moss } } : {});
-    s.vertexShader = VERT + (opts.land ? LANDV : '') + (opts.fade ? FADEV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.fade ? '\nvFade = aFade;' : '') + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT + (opts.land ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2]))); }' : '') + (opts.grain ? FLAME : ''));
-    s.fragmentShader = FRAG + (opts.fade ? 'varying float vFade;\n' : '') + (opts.land ? LANDF : opts.lava ? MAPS : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
+    s.vertexShader = (opts.shore ? SHOREV : '') + VERT + (opts.land ? LANDV : '') + (opts.fade ? FADEV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.fade ? '\nvFade = aFade;' : '') + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT.replace('SHOREP', opts.shore ? SHOREP : '') + (opts.land ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));' + (opts.shore ? ' vNw = vec3(0., 1., 0.);' : '') + ' }' : '') + (opts.grain ? FLAME : ''));
+    s.fragmentShader = FRAG + (opts.shore ? 'varying vec4 vShore;\n' : '') + (opts.fade ? 'varying float vFade;\n' : '') + (opts.land ? LANDF : opts.lava ? MAPS : '') + (opts.water ? 'uniform highp sampler2D uBack; uniform vec2 uRes; uniform mat4 uProj; uniform float uRefr;\n' : '') + s.fragmentShader
       .replace('#include <map_fragment>', (opts.see ? SEE : '#include <map_fragment>') + (opts.grain ? GRAIN : '') + (opts.land ? LANDC + POOL : '')).replace('#include <normal_fragment_maps>', opts.land ? LANDN : '#include <normal_fragment_maps>')
       .replace('#include <opaque_fragment>', (opts.water ? WATERF : opts.land ? LANDO : opts.lava ? LAVAF : '') + '\n#include <opaque_fragment>').replace('#include <emissivemap_fragment>', opts.grain ? 'if (vColor.r > 1.4) totalEmissiveRadiance += vColor.rgb;' : '#include <emissivemap_fragment>').replace('#include <fog_fragment>', FOG);
   };

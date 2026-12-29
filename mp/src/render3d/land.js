@@ -60,8 +60,8 @@ function make() {
   U.uTex.value = t; U.uMap.value = mapTex;
 }
 const mod = v => ((v % MAP) + MAP) % MAP;
-/** Tell the splat map what covers tile (x, y); shown after splatDone(). */
-export function splat(x, y, key) { const o = (mod(y) * MAP + mod(x)) * 4; map[o] = layer(key); map[o + 1] = (WET[key] || 0) * 255; map[o + 2] = map[o + 3] = 0; }
+/** Tell the splat map what covers tile (x, y), and outdoors how deep it lies under water (0..1); shown after splatDone(). */
+export function splat(x, y, key, deep = 0) { const o = (mod(y) * MAP + mod(x)) * 4; map[o] = layer(key); map[o + 1] = (WET[key] || 0) * 255; map[o + 2] = 0; map[o + 3] = deep * 255; }
 /** How hot tile (x, y) looks (0..1), and for lava which way it flows. */
 export function warm(x, y, k, flow) { const o = (mod(y) * MAP + mod(x)) * 4; map[o + 2] = Math.max(map[o + 2], k * 255); if (flow !== undefined) map[o + 3] = ((flow / 6.2832 % 1 + 1) % 1) * 255; }
 /** How much torchlight falls on tile (x, y), 0..1.5 (dungeons only: outdoors this channel is the flow of lava). */
@@ -70,6 +70,8 @@ export const heatAt = (x, y) => map[(mod(y) * MAP + mod(x)) * 4 + 2] / 255;
 export const splatDone = () => { mapTex.needsUpdate = true; };
 /** Molten rock: its own light, no lamps. Drawn flush over the ground, with a ragged bank instead of square tiles. */
 export function lavaMaterial() { if (!made) make(); return patch(new THREE.MeshBasicMaterial(), { lava: layer('lava') }); }
+/** The ground at the water's edge, bent into a bank (mats.js, SHOREP). */
+export function shoreMaterial() { if (!made) make(); return patch(new THREE.MeshLambertMaterial(), { land: 1, layer: layer('dirt'), moss: 0, shore: true }); }
 /** The material for natural rock. */
 export function rockMaterial(key) { if (!made) make(); return patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { land: 3, layer: layer(key), moss: MOSS[key], see: true }); }
 /** The material for a kind of ground or wall. */

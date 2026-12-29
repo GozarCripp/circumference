@@ -45,6 +45,8 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N16. Close the known gaps before the owner play-tests: friends' spells and bottles seen in the air, a friend walking into a dungeon, rain under treetops, a sound for boss roars. Live on `main`, waiting for the owner's play test
 - [ ] N17. The game as an app on the owner's iPad, outside the browser (owner's clarified goal, 2026-12-26; the public App Store is on hold, its draft stays in `docs/APP-STORE-PLAN.md`)
 - [x] N18. Co-op: a room's host only gives way to another host in the first 20 s after opening or waking
+- [x] N20. Natural shorelines (curved edge, sloping bank, wet strip, soft foam), no slower on Low than today; before and after pictures
+- [x] N21. (first step: a third fewer triangles on Low; needs the owner's phone to confirm) Low graphics still lags in the browser on phones (owner, 2026-12-29): find what costs the most and cut it
 - [ ] N19. Privacy: repo to private (owner, in GitHub settings; may take the live site down on a free plan, then it needs another home). First names out of the files, `TODO.md` no longer on the site: done
 - [x] N14. Touch buttons, from the owner's red marks: Roll as big as Hit and further left, Use bigger in the gap between them, no Lock button (live)
 

@@ -6,6 +6,7 @@ import { patch, hashc } from './mats.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = new THREE.Color(), TAU = Math.PI * 2;
 /** A model under construction. */
+let plain = false;                                     // building for phones (medium and low): the same outlines from fewer triangles
 function model(seed) {
   const pos = [], col = [], idx = []; let n = 0;
   const rnd = (a = 0, b = 1) => a + (b - a) * hashc(n++, seed, 61);
@@ -14,6 +15,7 @@ function model(seed) {
     rnd,
     /** Tube through points [x, y, z, radius]; `rib(angle)` shapes its cross-section, `top(angle)` lifts its last ring. */
     tube(pts, c, { sides = 10, rib = () => 1, shade = () => 1, top = () => 0 } = {}) {
+      if (plain) sides = Math.max(Math.min(sides, 5), sides >> 1);
       const P = pts.map(p => V(p[0], p[1], p[2])), at = pos.length / 3; let s = V(1, 0, 0);
       P.forEach((p, i) => {
         const d = P[Math.min(i + 1, P.length - 1)].clone().sub(P[Math.max(0, i - 1)]).normalize();
@@ -32,10 +34,10 @@ function model(seed) {
       return m;
     },
     box: (c, x, y, z, w, h, d, r) => m.put(new THREE.BoxGeometry(w, h, d), c, x, y, z, { r }),
-    ball: (c, x, y, z, w, h, d, r) => m.put(new THREE.SphereGeometry(.5, 12, 8), c, x, y, z, { r, s: [w, h, d] }),
+    ball: (c, x, y, z, w, h, d, r) => m.put(new THREE.SphereGeometry(.5, plain ? 7 : 12, plain ? 5 : 8), c, x, y, z, { r, s: [w, h, d] }),
     /** A pointed leaf along an arc: from (x, y, z) in direction a, `len` long, rising then drooping. */
     leaf(c, x, y, z, a, len, wide, rise, droop, tip = c) {
-      const at = pos.length / 3, S = len < .2 ? 2 : 5, dx = Math.cos(a), dz = Math.sin(a);
+      const at = pos.length / 3, S = plain ? (len < .2 ? 1 : 3) : len < .2 ? 2 : 5, dx = Math.cos(a), dz = Math.sin(a);
       for (let i = 0; i <= S; i++) { const t = i / S, q = V(x + dx * len * t, y + rise * t - droop * t * t, z + dz * len * t), w = wide * Math.sin(Math.min(1, t * 1.25 + .2) * Math.PI) ** .8 || 0; for (const e of [-1, 1]) vert(q.clone().add(V(-dz * w * e, w * .35, dx * w * e)), t > .6 ? tip : c, .55 + .5 * t); }
       for (let i = 0; i < S; i++) { const q = at + i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
       return m;
@@ -80,16 +82,16 @@ const MAKE = {
     return m.done();
   },
   bush(v) {
-    const m = model(v * 3 + 3); for (let i = 0; i < 15; i++) {
-      const a = i * 2.4 + m.rnd(-.2, .2), L = m.rnd(.32, .55), up = m.rnd(.3, .6), dr = m.rnd(.2, .45);
-      for (let q = 1; q < 8; q++) { const t = q / 8, x = Math.cos(a) * L * t, z = Math.sin(a) * L * t, y = up * t - dr * t * t; for (const s of [-1, 1]) m.leaf('#2f7030', x, y, z, a + s * 1.05, .17 * (1 - t * .75), .024, .02, .03, '#79b84a'); }
+    const m = model(v * 3 + 3); for (let i = 0; i < (plain ? 11 : 15); i++) {
+      const Q = plain ? 6 : 8, a = i * 2.4 + m.rnd(-.2, .2), L = m.rnd(.32, .55), up = m.rnd(.3, .6), dr = m.rnd(.2, .45);
+      for (let q = 1; q < Q; q++) { const t = q / Q, x = Math.cos(a) * L * t, z = Math.sin(a) * L * t, y = up * t - dr * t * t; for (const s of [-1, 1]) m.leaf('#2f7030', x, y, z, a + s * 1.05, .17 * (1 - t * .75), plain ? .036 : .024, .02, .03, '#79b84a'); }
       m.leaf('#3a6a2c', 0, 0, 0, a, L, .008, up, dr);
     }
     if (v === 1) for (let i = 0; i < 4; i++) bloom(m, m.rnd(-.25, .25), m.rnd(.2, .32), m.rnd(-.25, .25), .05);
     return m.done();
   },
   reed(v) {
-    const m = model(v * 3 + 4); for (let i = 0; i < 16; i++) m.leaf('#5c7a34', m.rnd(-.22, .22), 0, m.rnd(-.22, .22), m.rnd(0, 6.28), m.rnd(.1, .3), .018, m.rnd(.6, 1.15), m.rnd(0, .25), '#a3b654');
+    const m = model(v * 3 + 4); for (let i = 0; i < (plain ? 10 : 16); i++) m.leaf('#5c7a34', m.rnd(-.22, .22), 0, m.rnd(-.22, .22), m.rnd(0, 6.28), m.rnd(.1, .3), .018, m.rnd(.6, 1.15), m.rnd(0, .25), '#a3b654');
     for (let i = 0; i < 3 + v % 2; i++) { const x = m.rnd(-.2, .2), z = m.rnd(-.2, .2), h = m.rnd(.8, 1.1), k = m.rnd(-.06, .06); m.tube([[x, 0, z, .012], [x + k, h, z, .009]], '#8a9a4a', { sides: 5 }).tube([[x + k, h - .02, z, .01], [x + k, h, z, .034], [x + k, h + .16, z, .034], [x + k, h + .18, z, .008], [x + k, h + .26, z, .004]], '#5e3a20', { sides: 8 }); }
     return m.done();
   },
@@ -149,8 +151,9 @@ const MAKE = {
 };
 const KINDS = { torch: 2, cactus: 4, pillar: 4, bush: 3, reed: 2, stump: 2 }, SWAY = { bush: .25, reed: .16 };
 export const propKind = (key, r) => (MAKE[key] ? Math.floor(r * (KINDS[key] || 1)) : -1);
-export function propMesh(key, kind, cap) {
-  const m = new THREE.InstancedMesh(MAKE[key](kind), patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { see: true, grain: true, fade: true, ...(SWAY[key] ? { sway: SWAY[key] } : {}) }), cap);
+export function propShape(key, kind, simple) { plain = simple; try { return MAKE[key](kind); } finally { plain = false; } }
+export function propMesh(key, kind, cap, simple) {
+  const m = new THREE.InstancedMesh(propShape(key, kind, simple), patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { see: true, grain: true, fade: true, ...(SWAY[key] ? { sway: SWAY[key] } : {}) }), cap);
   m.castShadow = key !== 'bush' && key !== 'reed'; m.receiveShadow = true;
   return m;
 }
