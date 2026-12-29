@@ -31,4 +31,10 @@ for (const [type, before] of [['pyramid', 10], [Object.keys(DTYPE).find(k => DTY
   }
   check(type + ' ground floor', before, n / 200);
 }
+// in 3D nobody is invisible: a sneak in sight is shown as far as you can see; in 2.5D it still hides until it is close
+{
+  const { shown, mkMon } = await import('../mp/src/game/monsters.js'), { seatOf } = await import('../mp/src/game/players.js');
+  G.dg = null; const m = mkMon(G.P.x + 5, G.P.y, 5, 0); m.ai = 'sneak'; m.seen = false; G.vis.fill(1);
+  seatOf(G.P).souls = false; assert.ok(!shown(m)); seatOf(G.P).souls = true; assert.ok(shown(m)); seatOf(G.P).souls = false;
+}
 console.log('mobs ok');

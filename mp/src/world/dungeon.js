@@ -6,7 +6,7 @@
 //   type  dungeon type id (old saves without one are 'pyramid')     b  biome index   dir  +1 up / -1 down
 //   cl    1 once the final chest was opened
 // Floor:   { s, map:string[][], down:[x,y], up:[x,y], mons, items:Map<WK,Item>, seen:Uint8Array(s*s), looted?, keyed?, met? }
-//   met   1 once the hero has walked into the boss's hall (the last floor's arena: ARENA x ARENA, four columns, no lock)
+//   met   1 once the hero has walked into the boss's hall (the last floor's arena: ARENA x ARENA, wide open, no lock)
 //   `down` is always the stairs BACK toward the entrance and `up` the way ON (or the chest on the last floor),
 //   whatever the stair art says: in a descending dungeon the way back is drawn as 'up' and the way on as 'down'.
 // Entering stashes the overworld in G.P.ow = { x, y, mons, items, npcs, seen, seenW, vis } and swaps the live
@@ -28,7 +28,7 @@ import { spawnCount, crowded } from '../game/formers.js';
 const WALLISH = /wall|void|pillar|rock|deep|lock|tree/;   // tile keys that are not floor (for the crowding cap)
 import { WS, BAG } from '../core/config.js';
 import { R, pick, WK, wx } from '../core/util.js';
-import { h2, dist0, calcVis, blocks, isDeep, isVis, free, monAt, terrKey, siteAtDoor, siteInfo, SITE } from './world.js';
+import { h2, dist0, calcVis, blocks, isDeep, isVis, isSeen, free, monAt, terrKey, siteAtDoor, siteInfo, SITE } from './world.js';
 import { mkMon } from '../game/monsters.js';
 import { genGear, gearItem, scrollItem, potionItem, goldItem, pickup, pieces } from '../game/loot.js';
 import { randomSpell } from '../game/spells.js';
@@ -177,8 +177,8 @@ function plainFloor(i, t) {
   return { s, map, down: [2, 2], up: [12, 12], mons: [], items: new Map(), seen: new Uint8Array(s * s) };
 }
 
-/** The last floor's hall, side to side. Four columns, one door, one boss. */
-export const ARENA = 13;
+/** The last floor's hall, side to side. Nothing standing in it, one door, one boss. */
+export const ARENA = 21;
 
 const dig = (u, s, r, v = 0) => { for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (x > 0 && y > 0 && x < s - 1 && y < s - 1) u[y * s + x] = v; };
 /** Free-standing columns, `inset` tiles in from the walls and never closer than four apart: a hall, not a hole. */
@@ -236,13 +236,13 @@ function carve(t, i, top) {
     const r = room.get(c), [x0, y0, x1, y1] = need.get(c);
     if (row(c) === great) { if (col(c) < 2) dig(u, s, { ...r, w: X.at[col(c) + 1] - r.x }); else dig(u, s, r); continue; }
     if (c !== boss) {
-      const cut = (room, side) => Math.max(0, Math.min(R(4), room, side - least));
+      const cut = (room, side) => Math.max(0, Math.min(R(4) + Math.max(0, side - 11), room, side - least));      // a room beside the hall need not be as long as it
       let k = cut(x0 - r.x, r.w); r.x += k; r.w -= k; r.w -= cut(r.x + r.w - x1, r.w);
       k = cut(y0 - r.y, r.h); r.y += k; r.h -= k; r.h -= cut(r.y + r.h - y1, r.h);
     }
     dig(u, s, r);
-    if (c === boss) columns(u, s, r, 3);
-    else if (caves || (r.w > 7 && r.h > 7 && !R(4))) roundOff(u, s, r);
+    if (c === boss) continue;
+    if (caves || (r.w > 7 && r.h > 7 && !R(4))) roundOff(u, s, r);
     else if (r.w > 8 && r.h > 8 && R(3)) columns(u, s, r);
   }
   if (great >= 0) columns(u, s, { x: 1, y: Y.at[great], w: X.end - 1, h: Y.size[great] });
@@ -316,7 +316,7 @@ function genTyped(i, t) {
     const cx = arena.x + (arena.w >> 1), cy = arena.y + (arena.h >> 1);
     back = farthest(halls, bfs(s, open, cx, cy));
     dist = bfs(s, open, back[0], back[1]);
-    const [a, b] = farthest(SIDES.map(([p, q]) => [cx + 4 * p, cy + 4 * q]), dist);
+    const [a, b] = farthest(SIDES.map(([p, q]) => [cx + 7 * p, cy + 7 * q]), dist);
     onward = [a, b]; bossAt = [cx + Math.sign(a - cx) * 2, cy + Math.sign(b - cy) * 2];
   } else {
     back = pick(halls);
@@ -386,8 +386,7 @@ function genTyped(i, t) {
   // ---- torches: by every door, then along the walls with dark between, and never fewer than one to 60 tiles --------------------
   const lit = [], light = (x, y, gap) => { if (!plain(x, y) || used.has(x + ',' + y) || lit.some(p => near(x, y, p, gap - 1))) return; g[y][x] = 'torch'; lit.push([x, y]); };
   if (arena) {
-    for (const i of [0, arena.w - 1]) for (const j of [0, arena.h - 1]) light(arena.x + i, arena.y + j, 1);                    // braziers
-    for (const i of [3, arena.w - 4]) for (const j of [3, arena.h - 4]) light(arena.x + i + (i === 3 ? 1 : -1), arena.y + j, 1);   // and one on each column
+    for (const [x, y] of cells) if (inArena(x, y) && walls(x, y).length && (x - arena.x) % 5 === 0 && (y - arena.y) % 5 === 0) light(x, y, 1);   // braziers all round
   }
   const wall1 = cells.filter(([x, y]) => walls(x, y).length === 1 && !inArena(x, y)).sort(() => Math.random() - .5);
   const byDoor = ([x, y]) => { const [[a, b]] = walls(x, y); return [1, -1].some(k => passage(x + a + b * k, y + b + a * k)); };
@@ -687,7 +686,7 @@ function swarmSpawn(D) {
   if (G.mons.length >= f.cap) return;
   for (let k = 0; k < 50; k++) {
     const x = 1 + R(f.s - 2), y = 1 + R(f.s - 2), key = f.map[y][x];
-    if (key === 'deep' || blocks(x, y) || !free(x, y) || isVis(x, y) || Math.max(Math.abs(x - P.x), Math.abs(y - P.y)) < 8) continue;
+    if (key === 'deep' || blocks(x, y) || !free(x, y) || isVis(x, y) || Math.max(Math.abs(x - P.x), Math.abs(y - P.y)) < (isSeen(x, y) ? 16 : 8)) continue;   // the 3D view shows everyone on ground you have seen
     if (key === 'up' || key === 'down' || key === 'chest' || key === 'portal' || key === 'dkey') continue;
     const m = mkMon(x, y, depth(D, D.i));
     if (m) {

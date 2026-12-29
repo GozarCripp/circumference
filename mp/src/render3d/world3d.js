@@ -293,7 +293,7 @@ function settle(now) {
 }
 function* build(jump) {
   const P = G.P;
-  const R = G.dg ? 20 : VIEW_FAR, sideR = R + 1;
+  const R = G.dg ? 21 : VIEW_FAR, sideR = R + 1;
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) { m.n = 0; m.some = false; }
   const same = cx === upX && cy === upY, ox = jump || G.dg ? cx : same ? oldX : upX, oy = jump || G.dg ? cy : same ? oldY : upY, going = [], fine = (density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR) ** 2;
@@ -303,7 +303,7 @@ function* build(jump) {
   yield;
   for (let j = -R; j <= R; j++) { if (j % 3 === 0) yield; for (let i = -R; i <= R; i++) {
     const dd = i * i + j * j, x = cx + i, y = cy + j;
-    if (dd > R * R || (G.dg && !isSeen(x, y))) continue;
+    if (G.dg ? !isSeen(x, y) : dd > R * R) continue;
     const d = terr(x, y);
     if (d.kind === 'none') continue;
     if (G.dg) shown.push([x, y]);

@@ -170,9 +170,9 @@ export function maybeSpawnShark() {
 }
 
 // ---- visibility ---------------------------------------------------------------------------------------------------
-/** Is m currently drawn / targetable? (visible tile, and unrevealed 'sneak' monsters only within 2 tiles) */
+/** Is m in the hero's sight and targetable? (visible tile; in 2.5D unrevealed 'sneak' monsters only within 2 tiles, in 3D nobody is invisible) */
 export function shown(m) {
-  return isVis(m.x, m.y) && !(m.ai === 'sneak' && !m.seen && Math.hypot(m.x - G.P.x, m.y - G.P.y) > 2);
+  return isVis(m.x, m.y) && !(m.ai === 'sneak' && !m.seen && !seatOf(G.P).souls && Math.hypot(m.x - G.P.x, m.y - G.P.y) > 2);
 }
 /** Is m adjacent to the hero (8-way)? */
 export const adj = m => Math.abs(m.x - G.P.x) <= 1 && Math.abs(m.y - G.P.y) <= 1;

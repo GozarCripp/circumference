@@ -483,7 +483,7 @@ function offsetsFor(r) {
   return o;
 }
 /** Recompute G.vis around the player and mark G.seen. Radius: dayInfo(G.turn).radius on the overworld
- *  (9 by day, 7 at night; 9 within 3 tiles of your campfire); inside a dungeon dgVisR() (9, or 4 when 'dark'). */
+ *  (9 by day, 7 at night; 9 within 3 tiles of your campfire); inside a dungeon dgVisR() (9, or 4 when 'dark'), plus all of the boss's hall. */
 export function calcVis() {
   const P = G.P;
   if (G.vis !== lastVis || G.vis.length !== G.seen.length) {   // arrays were swapped (pyramid floor, load, new game)
@@ -502,10 +502,21 @@ export function calcVis() {
     const i = seenIdx(x, y); if (i < 0) continue;
     vis[i] = 1; seen[i] = 1; visList[visCount++] = i;
   }
+  const hall = bossHall();                                  // the whole hall at once: nothing in it may hide the boss
+  if (hall) for (let y = hall[1] - 1; y <= hall[3] + 1; y++) for (let x = hall[0] - 1; x <= hall[2] + 1; x++) {
+    const i = seenIdx(x, y); if (i >= 0 && !vis[i]) { vis[i] = 1; seen[i] = 1; visList[visCount++] = i; }
+  }
   if (!G.dg) revealPyramids(r);
 }
-/** Vision radius inside the current dungeon: 9, or 4 when the type's twist is 'dark'. */
-export function dgVisR() { const t = dgType(); return t && t.twist === 'dark' ? 4 : 9; }
+/** The boss's hall [x0, y0, x1, y1] if the hero stands in it or in its doorway, else null. f.hall outlives the boss; never saved. */
+export function bossHall() {
+  const D = G.dg, f = D && D.i === D.n - 1 && D.floors[D.i]; if (!f) return null;
+  if (!f.hall) { const m = G.mons.find(q => q.leash); if (!m) return null; f.hall = m.leash; }
+  const [a, b, c, d] = f.hall, { x, y } = G.P;
+  return x >= a - 2 && y >= b - 2 && x <= c + 2 && y <= d + 2 ? f.hall : null;
+}
+/** Vision radius inside the current dungeon: 9, or 4 when the type's twist is 'dark'; right across in the boss's hall. */
+export function dgVisR() { const t = dgType(); return bossHall() ? 22 : t && t.twist === 'dark' ? 4 : 9; }
 /** Landmarks: a stepped pyramid towers over its own bottom course, so once any block of it is in view the whole
  *  thing is (presentation only: every pyramid block is solid, nothing can stand or hide on one). */
 function revealPyramids(r) {
@@ -529,6 +540,8 @@ function revealPyramids(r) {
 }
 export const isVis = (x, y) => { const i = seenIdx(x, y); return i >= 0 && G.vis[i] === 1; };
 export const isSeen = (x, y) => { const i = seenIdx(x, y); return i >= 0 && G.seen[i] === 1; };
+/** Does the 3D view draw this ground? Then whatever stands on it is drawn too, behind a tree or far off included. */
+export const drawn = (x, y) => !G.dg || isSeen(x, y);
 
 // ---- pathfinding (classic BFS, 8-way, from the player) ----------------------------------------------------
 const BOX = 40, BW = 2 * BOX + 1, BN = BW * BW;

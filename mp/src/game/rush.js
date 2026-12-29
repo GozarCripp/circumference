@@ -41,7 +41,7 @@ function spawnWave() {
   withPlayer(S.hero, () => {
     const P = G.P, d = tdist(P.x, P.y), n = waveSize(S.wave, near().length), top = Math.min(16, 2 + Math.floor(d / 14));
     for (let i = 0, tries = 0; i < n && tries < 200; tries++) {
-      const a = Math.random() * 6.283, r = 7 + Math.random() * 4, x = Math.round(P.x + Math.cos(a) * r), y = Math.round(P.y + Math.sin(a) * r);
+      const a = Math.random() * 6.283, r = 13 + Math.random() * 4, x = Math.round(P.x + Math.cos(a) * r), y = Math.round(P.y + Math.sin(a) * r);
       if (isDeep(x, y) || blocks(x, y)) continue;
       const m = mkMon(x, y, d, R(top));
       if (m.ai === 'root' || m.ai === 'swim' || m.ai === 'sneak') m.ai = 'chase';          // everyone in a rush is able to rush

@@ -15,8 +15,9 @@ import { floatAt } from './rod3d.js';
 import { prey, wound } from './life3d.js';
 import { spells } from './sparks3d.js';
 import { shown } from '../game/monsters.js';
+import { seatOf } from '../game/players.js';
 import { isKnown, potCount, potColor } from '../game/potions.js';
-import { blocks, climbable, isDeep, monAt, npcAt, terr } from '../world/world.js';
+import { blocks, climbable, drawn, isDeep, monAt, npcAt, terr } from '../world/world.js';
 import { panelOpen } from '../ui/dom.js';
 import { titleVisible } from '../ui/title.js';
 import * as popup from '../ui/popup.js';
@@ -133,9 +134,9 @@ export function press(what) {
 }
 
 const autoOn = () => !(G.opts && G.opts.target === false);
-const gone = (m, r) => !G.mons.includes(m) || !shown(m) || Math.hypot(m.x - c.x, m.y - c.y) > r;
+const gone = (m, r) => !G.mons.includes(m) || !drawn(m.x, m.y) || Math.hypot(m.x - c.x, m.y - c.y) > r;
 /** Everything awake and in sight that could be faced, as target.js wants it. */
-const foes = t => G.mons.filter(m => m.awake && m.atk && shown(m)).map(m => { const o = wounds.get(m), dx = m.x - c.x, dy = m.y - c.y; return { m, d: Math.hypot(dx, dy), off: Math.abs(wrap(angle(dx, dy) - c.yaw)), hurt: o ? fade(o.n, t - o.t) : 0, boss: !!m.boss, winding: m.wu > 0, current: m === c.lock }; });
+const foes = t => G.mons.filter(m => m.awake && m.atk && (shown(m) || m === c.lock)).map(m => { const o = wounds.get(m), dx = m.x - c.x, dy = m.y - c.y; return { m, d: Math.hypot(dx, dy), off: Math.abs(wrap(angle(dx, dy) - c.yaw)), hurt: o ? fade(o.n, t - o.t) : 0, boss: !!m.boss, winding: m.wu > 0, current: m === c.lock }; });
 /** The game faces whoever matters most; Lock overrules it, and sprinting away from ordinary monsters shakes it off. */
 function autoLock(t, w) {
   if (!autoOn() || c.cl || (c.lock && !c.auto) || (c.act && c.lock) || t - lookedT < TARGET.every) return;
@@ -325,7 +326,7 @@ function climbing(dt, t, w) {
 
 export function update(dt, t) {
   const P = G.P;
-  if (t - soulsT > 3000) { soulsT = t; run('souls', true); }
+  if (t - soulsT > 3000) { soulsT = t; run('souls', true); seatOf(G.P).souls = true; }
   if (c.fresh) { c.x = P.x; c.y = P.y; c.vx = c.vy = 0; pred = { x: P.x, y: P.y, t: 0 }; c.fresh = false; }
   pollPad(t, dt);
   if (busy() && !(G.over && c.cl && c.cl.fall)) { c.vx = c.vy = 0; c.moving = 0; if (panelOpen() || titleVisible()) releaseAll(); return; }
@@ -352,7 +353,7 @@ export function update(dt, t) {
   }
 
   // lock-on: the camera and the hero keep the target ahead
-  if (c.lock && gone(c.lock, LOCK_R + 2)) c.lock = null;
+  if (c.lock && gone(c.lock, c.lock.boss ? TARGET.boss + 2 : LOCK_R + 2)) c.lock = null;
   autoLock(t, wish());
   if (c.lock) {
     if (eye.m !== c.lock) { eye.m = c.lock; eye.x = c.lock.x; eye.y = c.lock.y; }
