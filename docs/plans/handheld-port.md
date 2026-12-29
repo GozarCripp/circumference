@@ -6,7 +6,7 @@ Labels: **[V]** verified here (source or file:line), **[R]** reported by others,
 ## Update after the owner's photos (this section wins where it differs from the text below)
 **Now known about the unit [V, owner's photos]:** EmuELEC 4.7 with EmulationStation; system `R36ULTRATK-X-ES-TF-R-20260810`; GPU Mali-G31; 4 cores; shader support GLSL ES 3.20; front-end version `UDT-ES4.7`. ArkOS4Clone lists "UDT[R36Ultra,R36UltraX]" [V, 10], so it probably knows this family. "TF" in the name hints that it starts from the card [A]. The exact chip, RAM, system libraries and internal storage are still unknown.
 
-**Owner's decisions:** a native build is fine even if it takes long. ASCII and 2.5D get ports too; 3D comes last.
+**Owner's decisions:** a native build is fine even if it takes long. ASCII and 2.5D get ports too; 3D comes last. **Solo only:** no multiplayer code goes on the handheld.
 
 **New direction (not yet reviewed): native drawing, shared rules.**
 - Build for the console's own Linux, **not as a PSP ROM.** A PSP ROM would run inside an emulator, within a PSP's limits, on hardware that can do more directly.

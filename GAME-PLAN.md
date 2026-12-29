@@ -42,7 +42,7 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 ## 3. Design decisions (all agreed with the owner)
 
 ### Handheld ports (owner decision, 2026-12-29)
-- ASCII, 2.5D and 3D all get a port to the R36 Ultra X, 3D last. A native build is fine, even if it takes long. Plan: `docs/plans/handheld-port.md`.
+- ASCII, 2.5D and 3D all get a port to the R36 Ultra X, 3D last. A native build is fine, even if it takes long. **Solo only:** no multiplayer on the handheld. Plan: `docs/plans/handheld-port.md`.
 
 ### Dungeons and bosses (owner decision, 2026-12-26)
 - Fewer, bigger rooms with tight corridors between; torches everywhere; own style per type; stairs, ledges and pits; no climbing inside; the boss door doesn't seal.
@@ -200,7 +200,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
-- 2026-12-29 · `gozarbloode/gifted-franklin-ncih2v` · **Handheld plan, draft 3**: the owner's photos show EmuELEC 4.7 and a Mali-G31, and the owner accepts a native build. New direction: native drawing with the shared JavaScript rules, ASCII first, then 2.5D, then 3D. Added `docs/handheld/circ-info.sh`, a read-only check of the console.
+- 2026-12-29 · `gozarbloode/gifted-franklin-ncih2v` · **Handheld plan, draft 3**: the owner's photos show EmuELEC 4.7 and a Mali-G31, and the owner accepts a native build. New direction: native drawing with the shared JavaScript rules, ASCII first, then 2.5D, then 3D. Solo only (owner). Added `docs/handheld/circ-info.sh`, a read-only check of the console.
 - 2026-12-29 · `gozarbloode/gifted-franklin-ncih2v` · **Handheld port plan** (N22, plan only, no code): `docs/plans/handheld-port.md`, draft 2, adversarial review folded in. Verdict: do not port yet; three kill-gates first (identify the unit from a backed-up card, desk checks, an on-device browser spike). Low 3D measured at about 273k triangles a frame, so 2.5D is the likely handheld view.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Natural shorelines, lighter phones** (looks only, no rule changed): tiles at the water's edge are bent patches of bank with water over them (`world3d.js` `bank`, `mats.js` `SHOREP`): curved line, sloping bed, wet strip, foam that rolls in. Low graphics gets painted swirls of light in its water. Medium and Low draw simpler ferns, reeds, pillars and rock.
 - 2026-12-26 · `gozarbloode/zen-mccarthy-atmbir` · **Privacy and co-op**: first names out of the files, `TODO.md` kept off the site, a host only gives way to another host just after opening or waking (`net.js` `mayYield`, tested). App Store on hold; the goal is an app on the owner's iPad (TODO N17 to N19).
