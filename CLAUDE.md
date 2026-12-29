@@ -8,6 +8,7 @@
 
 ## Orientation
 - **Everything lives on `main`** (2026-12-02): `/` = 3D (turn-based, `?view=2.5d` for 2.5D), `mp/` = live multiplayer 2.5D (published at https://gozarcripp.github.io/circumference/mp/), `classic/` = ASCII. `mp/?view=3d` = the new real-time 3D test view (`docs/3D.md`). Only `main` deploys.
+- **Exception, the handheld port** (`handheld/`, `?look=psx`): it lives on `gozarbloode/gifted-franklin-ncih2v` and **never goes to `main`** (owner, 2026-12-29).
 - **Run locally:** `python3 -m http.server`, then open `http://localhost:8000`. For multiplayer in one browser, add `?net=local` and use two tabs.
 - **Owner preferences:**
   - Ask clarifying questions when something is unclear.

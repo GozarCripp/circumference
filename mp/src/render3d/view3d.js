@@ -18,6 +18,7 @@ import { WK } from '../core/util.js';
 import { panelOpen, veil } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
+import { PSX, LINES } from './psx.js';
 import { U, CURVE, crisp } from './mats.js';
 import { initWorld3d, updateWorld, invalidate, changed, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
@@ -56,6 +57,7 @@ const TIERS = {                                                // graphics setti
   high: { px: 1.5, shadow: 2048, post: true, grass: 1, life: 1, far: 44 },
   medium: { px: 1, shadow: 1024, post: true, grass: .55, life: .8, far: 44 },
   low: { px: .75, shadow: 0, post: false, grass: .2, life: .5, far: 32 },
+  psx: { px: 1, shadow: 0, post: false, grass: .1, life: .5, far: 20 },
 };
 let gl = null, scene = null, camera = null, cv3 = null, ov = null, octx = null, fxS = 3, dpr = 1;
 let sun = null, hemi = null, torch = null, dust = null, me = null, reticle = null;
@@ -69,7 +71,7 @@ const curve = (x, y) => CURVE * ((x - c.x) ** 2 + (y - c.y) ** 2);
 
 export function init(canvas2d) {
   cv3 = document.createElement('canvas');
-  cv3.id = 'world3d'; cv3.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+  cv3.id = 'world3d'; cv3.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;' + (PSX ? 'image-rendering:pixelated;' : '');
   canvas2d.parentNode.insertBefore(cv3, canvas2d);
   try { gl = new THREE.WebGLRenderer({ canvas: cv3, antialias: false, powerPreference: 'high-performance' }); } catch (e) { cv3.remove(); return false; }
   gl.info.autoReset = false;
@@ -81,7 +83,7 @@ export function init(canvas2d) {
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 90 });
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
   scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
-  initLights(scene, () => tier !== 'low'); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene); initWeather(scene);
+  initLights(scene, () => tier !== 'low' && !PSX); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene); initWeather(scene);
   me = makeHero(scene); initGore(scene); initShots(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); initSparks(scene, whereAt); setFx3d(spells);
@@ -132,9 +134,9 @@ function dot() { const k = document.createElement('canvas'); k.width = k.height 
 
 export function resize() {
   if (!gl) return;
-  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), want = (G.opts && TIERS[G.opts.gfx] && G.opts.gfx) || autoTier, q = TIERS[want];
+  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), want = PSX ? 'psx' : (G.opts && TIERS[G.opts.gfx] && G.opts.gfx) || autoTier, q = TIERS[want];
   dpr = Math.min(2, window.devicePixelRatio || 1);
-  gl.setPixelRatio(Math.min(q.px, dpr)); gl.setSize(w, h, false);
+  gl.setPixelRatio(PSX ? LINES / h : Math.min(q.px, dpr)); gl.setSize(w, h, false);
   if (ov) { ov.width = Math.round(w * dpr); ov.height = Math.round(h * dpr); }
   fxS = dpr * Math.max(2.4, Math.min(4.2, Math.min(w, h) / 190));
   camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -147,7 +149,7 @@ export function resize() {
 }
 /** Automatic graphics: a run of slow frames (under 25 a second, so a steady 30 is left alone) steps the tier down (never up again, so it cannot flap). */
 function govern(dt) {
-  if ((G.opts && TIERS[G.opts.gfx]) || dt > 400 || document.hidden) return;
+  if (PSX || (G.opts && TIERS[G.opts.gfx]) || dt > 400 || document.hidden) return;
   slowFrames = dt > 40 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
   if (slowFrames > 75 && tier !== 'low') { slowFrames = 0; autoTier = tier === 'high' ? 'medium' : 'low'; resize(); }
 }
@@ -196,7 +198,7 @@ function updateLight(now, a) {
     torch.intensity = 2.8 * night * flick; torch.distance = 9;
     if (hell > .004) { sun.color.lerp(COL.set(0xff9a5a), .7 * hell); sun.intensity *= 1 - .3 * hell; hemi.color.lerp(COL.set(0xd88a70), .6 * hell); hemi.groundColor.lerp(COL.set(0xd8401a), .75 * hell); hemi.intensity += .35 * hell; }   // smoke above, fire below
     const dawn = a.t < .36 ? 1 : 0; air.mist += slow * (Math.max(bio === 1 ? .6 : 0, dawn * .55 * (1 - Math.abs((a.t || 0) - .28) * 9 > 0 ? 1 : .4), night * .35) - air.mist); U.uMist.value = air.mist;
-    scene.fog.near = 9; scene.fog.far = VIEW_FAR - 1 - (16 - 7 * hell) * night;
+    scene.fog.near = PSX ? 6 : 9; scene.fog.far = VIEW_FAR - 1 - (PSX ? 7 : 16 - 7 * hell) * night;
     weatherLight(sky, zen, sun, hemi, scene.fog, night);
   }
   scene.fog.color.copy(sky); gl.setClearColor(sky);
@@ -607,7 +609,7 @@ export function render(now) {
   updateWorld(Math.round(c.x), Math.round(c.y), artVer, now); floorMap = G.dg ? G.dg.floors[G.dg.i].map : null;
   if (door && !door.out) arrive();
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
-  const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateWeather(now, camera, camZ, c.yaw, night, tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now, dt);
+  const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateWeather(now, camera, camZ, c.yaw, night, PSX ? 'low' : tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now, dt);
   myShot(); updateShots(Math.min(400, raw), t0, standY); creatures(now, dt); flushShots(); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt); updateSparks(Math.min(100, raw), camZ, night);
   aim(dt);
   U.uPool.value = G.dg ? 1 : 0; draw(now);
@@ -618,7 +620,7 @@ export function render(now) {
   govern(raw);
 }
 function draw(now) {
-  gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
+  gl.info.reset(); U.uFine.value = tier === 'low' || PSX ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
   if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
 }

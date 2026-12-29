@@ -42,7 +42,7 @@ The answer was: **no server, and free.** One player's browser hosts the game, an
 ## 3. Design decisions (all agreed with the owner)
 
 ### Handheld ports (owner decision, 2026-12-29)
-- ASCII, 2.5D and 3D all get a port to the R36 Ultra X, 3D last. A native build is fine, even if it takes long. **Solo only:** no multiplayer on the handheld. Plan: `docs/plans/handheld-port.md`.
+- ASCII, 2.5D and 3D all get a port to the R36 Ultra X, 3D last. A native build is fine, even if it takes long. **Solo only:** no multiplayer on the handheld. **Separate endeavour: it stays on its own branch and never touches `main`.** Agreed: PSX look tried in the web view first, cutout enemies with low-poly bosses, ASCII as a letter view of the live rules, a five-minute jungle demo. Plan: `docs/plans/handheld-port.md`.
 
 ### Dungeons and bosses (owner decision, 2026-12-26)
 - Fewer, bigger rooms with tight corridors between; torches everywhere; own style per type; stairs, ledges and pits; no climbing inside; the boss door doesn't seal.
@@ -200,6 +200,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-29 · `gozarbloode/gifted-franklin-ncih2v` · **Handheld, first builds** (this branch only, never `main`): `handheld/` holds the console test: `host.c` (screen, pad, sound), `test.js` (times the live rules and the graphics chip, then a letter view to walk in), `build.sh`. PSX look behind `?view=3d&look=psx` (`render3d/psx.js`: 384 lines, corner snapping, 15-bit dither, fog at 20 tiles). `rleBits` rewritten, same output, so autosave no longer stalls. `CLAUDE.md` notes the branch exception. Not yet run on the console.
 - 2026-12-29 · `gozarbloode/gifted-franklin-ncih2v` · **Handheld plan, draft 4** (plan only): Fable and Opus 5.6 attacked it. Small C program with QuickJS running the shared rules; GBA and PSX as looks; cutout enemies with low-poly bosses proposed; frame-time test replaces the 8 ms rule. `circ-info.sh` now records library versions and both ports folders.
 - 2026-12-29 · `gozarbloode/gifted-franklin-ncih2v` · **Handheld plan, draft 3**: the owner's photos show EmuELEC 4.7 and a Mali-G31, and the owner accepts a native build. New direction: native drawing with the shared JavaScript rules, ASCII first, then 2.5D, then 3D. Solo only (owner). Added `docs/handheld/circ-info.sh`, a read-only check of the console.
 - 2026-12-29 · `gozarbloode/gifted-franklin-ncih2v` · **Handheld port plan** (N22, plan only, no code): `docs/plans/handheld-port.md`, draft 2, adversarial review folded in. Verdict: do not port yet; three kill-gates first (identify the unit from a backed-up card, desk checks, an on-device browser spike). Low 3D measured at about 273k triangles a frame, so 2.5D is the likely handheld view.

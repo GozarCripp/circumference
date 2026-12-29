@@ -49,8 +49,11 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N21. (first step: a third fewer triangles on Low; needs the owner's phone to confirm) Low graphics still lags in the browser on phones (owner, 2026-12-29): find what costs the most and cut it
 - [ ] N22. Side quest (owner, 2026-12-29): solo Circumference on the owner's "R36 Ultra X", to demo in person. Plan, draft 4: `docs/plans/handheld-port.md`. ASCII, then 2.5D (GBA look), then 3D (PSX look)
   - [x] Fable and Opus 5.6 both attack the plan and list what we need
-  - [ ] Owner: clone the card (guide them step by step on Windows), run `docs/handheld/circ-info.sh`, send `circ-info.txt`
-  - [ ] Owner: the four decisions at the end of the plan
+  - [x] Owner's decisions: yes to all four, but **never on `main`**
+  - [x] PSX look, first pass (`?view=3d&look=psx`); console test program (`handheld/`, `sh handheld/build.sh`); autosave stall
+  - [ ] Owner: clone the card (guide them step by step on Windows), run `circ-info.sh` then `circ-test.sh`, send `circ-info.txt` and `circ-test.txt`
+  - [ ] Low-poly hero (about 700 triangles), then weapons and one boss; spread out land generation; bake tool for sprites and sound
+  - [ ] A way for the owner to try the PSX look on the iPad without `main`
 - [ ] N19. Privacy: repo to private (owner, in GitHub settings; may take the live site down on a free plan, then it needs another home). First names out of the files, `TODO.md` no longer on the site: done
 - [x] N14. Touch buttons, from the owner's red marks: Roll as big as Hit and further left, Use bigger in the gap between them, no Lock button (live)
 

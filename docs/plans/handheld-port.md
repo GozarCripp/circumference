@@ -43,7 +43,7 @@ Labels: **[V]** verified, **[R]** reported by others, **[A]** assumed or judgeme
 Title, wake, two fights that teach "roll on the flash", loot that shows on the hero, a three-room torch-lit dungeon, one low-poly boss, a joke on death or victory, instant reset. About 8 enemies, 1 boss, 3 weapons, 2 armour sets, 1 NPC. Cut: other biomes, climbing, fishing, weather, most spells, journal, missions, saves.
 
 ## Order and gates
-0. **Card and facts (owner).** Original card in an SD adapter switched to LOCK, cloned to a new 256 GB card with two readers. Use only the clone; keep the original. Then run `docs/handheld/circ-info.sh` from the Ports menu. Stock 4.7 lists scripts from `roms/ports_scripts`, not `roms/ports` [V]. **Never write to internal storage or flash firmware.** Stop if the clone does not start.
+0. **Card and facts (owner).** Original card in an SD adapter switched to LOCK, cloned to a new 256 GB card with two readers. Use only the clone; keep the original. Then run `handheld/circ-info.sh` from the Ports menu. Stock 4.7 lists scripts from `roms/ports_scripts`, not `roms/ports` [V]. **Never write to internal storage or flash firmware.** Stop if the clone does not start.
 1. **Test program.** Screen, pad, sound, save, shared rules; sweeps resolution, see-through layers and triangles; logs frame times and button delay. **Pass:** 30 fps at a chosen resolution with no regular frame over 100 ms. **Miss:** tune first, then consider rewriting only the slow parts.
 2. **Letter view of the live rules,** the ASCII port. `classic/` has its own separate rules, so porting it proves nothing for the rest.
 3. **2.5D slice** with pad menus and large text.
@@ -56,11 +56,8 @@ Title, wake, two fights that teach "roll on the flash", loot that shows on the h
 **Owner:** the cloned card and `circ-info.txt`; the decisions below; drawings for the 8 demo enemies, or an OK to use today's pictures; which boss; feel of the pad; the three strangers.
 **Agents:** test program, bake tool, save and land fixes, pad menus, `control.js` split, low-triangle settings for `docs/blender` hero and weapons, one boss model.
 
-## Decisions waiting
-1. PSX look in the web game first? [Yes.]
-2. Cutouts plus low-poly bosses? [Yes.]
-3. ASCII as a letter view of the live game? [Yes; true Classic later if wanted.]
-4. The demo slice above? [Yes.]
+## Decided (owner, 2026-12-29)
+Yes to all: PSX look in the web view first; cutouts plus low-poly bosses; ASCII as a letter view of the live game; the demo slice above. **All of it stays off `main`.**
 
 ## Sources
 EmuELEC 4.7 ports list: https://github.com/EmuELEC/EmuELEC/blob/v4.7/packages/sx05re/emuelec-emulationstation/config/es_systems.cfg ; ArkOS4Clone: https://github.com/lcdyk0517/arkos4clone ; Node needs: https://github.com/nodejs/node/blob/v22.x/BUILDING.md ; Godot runtimes: https://github.com/PortsMaster/PortMaster-New/tree/main/runtimes

@@ -38,13 +38,12 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 
 /** Run-length encode a Uint8Array of 0/1 flags -> compact string (base36 run lengths, first run is zeros). */
 export function rleBits(u8) {
-  const out = []; let cur = 0, run = 0;
-  for (let i = 0; i < u8.length; i++) {
-    const v = u8[i] ? 1 : 0;
-    if (v === cur) run++; else { out.push(run.toString(36)); cur = v; run = 1; }
+  const out = [];
+  for (let i = 0, cur = 0; ; cur ^= 1) {
+    let j = u8.indexOf(cur ^ 1, i); if (j < 0) j = u8.length;
+    out.push((j - i).toString(36)); i = j;
+    if (i === u8.length) return out.join('.');
   }
-  out.push(run.toString(36));
-  return out.join('.');
 }
 /** Inverse of rleBits. Tolerates garbage by returning an empty array of the right length. */
 export function unrleBits(str, len) {
