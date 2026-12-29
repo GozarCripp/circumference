@@ -49,6 +49,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N21. (first step: a third fewer triangles on Low; needs the owner's phone to confirm) Low graphics still lags in the browser on phones (owner, 2026-12-29): find what costs the most and cut it
 - [x] N22. Boss rooms 21 x 21, nothing standing in them; the boss is always in view in there and the lock-on holds (owner, 2026-12-29)
 - [x] N23. 3D: anyone standing on ground you can see is drawn; no more invisible sneaks; rushes, Formers and swarm arrivals start further off (owner, 2026-12-29)
+- [x] N26. Fracture, light cookies, eye adaptation (owner, 2026-12-29); smear frames was number 1. Also fixed: a co-op guest whose line dropped for 4 seconds stayed frozen. On the branch, waiting for the OK to publish
 - [x] N25. Smear frames and occlusion culling (owner, 2026-12-29; on the branch, waiting for the OK to publish)
 - [x] N24. Four new effects (live): cloud shadows, impostors for far trees, light glowing through leaves and grass, footprints that stay in snow, sand and ash
 - [ ] N19. ON HOLD (owner, 2026-12-29): make this repo private. When picked up: a second public repo with only the game files first, then this one goes private

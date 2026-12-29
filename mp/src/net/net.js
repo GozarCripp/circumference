@@ -217,7 +217,7 @@ function onMessage(m, from) {
       if (m.raw) fingerprint(String(m.raw)).then(f => { if (role === 'host') onHello(m, from, f === m.key); }).catch(e => console.error('[net] hello', e));
       else onHello(m, from, false);
       break;
-    case 'prove': if (role === 'joining' || (role === 'host' && Date.now() - woke < JOIN_WAIT)) hello(from, myKey()); break;
+    case 'prove': if (role === 'joining' || (role === 'client' && from === hostPeer) || (role === 'host' && Date.now() - woke < JOIN_WAIT)) hello(from, myKey()); break;
     case 'moved': if (role === 'client' && from === hostPeer) rejoin(); break;
     case 'v': if (role === 'host') onVerb(m, from); break;
     case 'welcome':
@@ -231,7 +231,10 @@ function onMessage(m, from) {
       if (role === 'host' && mayYield() && from !== T.self && m.since && (m.since < since || (m.since === since && from < T.self))) {
         // two people opened the same room at once: the older host wins, this one joins it
         rejoin();
-      } else if (from === hostPeer) roster = m.list || roster;
+      } else if (from === hostPeer) {
+        roster = m.list || roster;
+        if (role === 'client' && !roster.some(r => r.peer === T.self)) hello(from);           // our line dropped and only the host noticed: our hero lies collapsed, so knock again
+      }
       break;
     case 'rekey': if (role === 'joining') identify(myFp === m.key).then(() => hello(from)); break;
     case 'full': if (role === 'joining') turnedAway(`Room ${m.code || ''} is full (${MAX_PLAYERS} heroes). The planet has a capacity, apparently.`); break;

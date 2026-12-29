@@ -4,6 +4,7 @@ import * as THREE from '../../../vendor/three.module.min.js';
 import { G } from '../core/state.js';
 import { patch } from './mats.js';
 import { cardGeometry, standY } from './world3d.js';
+import { shards } from './fracture3d.js';
 
 const CAP = 700, STAY = 24000, REDS = ['#8a0a12', '#b3121c', '#6a060e', '#d02028'], SPARKS = ['#ffe9a8', '#ffb347', '#ffffff'];
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -68,4 +69,10 @@ export function halves(spr) {
   out.drop = a * spr.h;                                        // art pixels the top half can fall
   cuts.set(spr, out);
   return out;
+}
+const bits = new WeakMap();
+/** A card broken into shards, for what is made of bone, stone or wood. */
+export function shattered(spr) {
+  if (!bits.has(spr)) { const [lo, hi] = drawn(spr), whole = cardGeometry(spr, 1), p = whole.attributes.position, u = whole.attributes.uv, B = p.getY(0), H = p.getY(2) - B; for (const [i, k] of [[0, lo], [1, lo], [2, hi], [3, hi]]) { p.setY(i, B + H * k); u.setY(i, k); } bits.set(spr, shards(whole, 4, 4, 0, spr.w)); }
+  return bits.get(spr);
 }

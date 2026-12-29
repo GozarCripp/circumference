@@ -6,7 +6,7 @@ import * as THREE from '../../../vendor/three.module.min.js';
 import { hashc } from './mats.js';
 import { play } from '../audio/sfx.js';
 
-let W = null;                                          // world3d.js: { model(prop, kind), shape(id), beam(), extra(batch, tile x, y, matrix, colour) }
+let W = null;                                          // world3d.js: { model(prop, kind), shape(id), beam(), shards(batch), extra(batch, tile x, y, matrix, colour) }
 export function initParts(w) { W = w; }
 
 /** 0 before a, 1 after b, smooth between. */
@@ -17,6 +17,8 @@ export function bounce(t, high, long) {
   for (let i = 0; i < 3 && t >= 0; i++) { if (t < long) return 4 * high * t / long * (1 - t / long); t -= long; long *= .55; high *= .3; }
   return 0;
 }
+/** Height above where it comes to lie, f seconds after something was thrown up from height h at `up` tiles a second. */
+export function fling(f, h, up) { const g = 11, land = (up + Math.sqrt(up * up + 2 * g * h)) / g; return f < land ? h + up * f - g / 2 * f * f : bounce(f - land, .05 * (up * up / 2 / g + h), .26); }
 const LEAN = .05, FALL = 3.1, FLAT = 1.42;             // radians; how fast a lean grows; lying down
 export const LANDS = .55 + Math.acosh(FLAT / LEAN) / FALL;
 /** How far a felled tree has tipped after t seconds: it creaks, leans, goes faster and faster, and rocks once when it lands. */
@@ -61,15 +63,15 @@ const POSE = {
     B.makeTranslation(p.px, p.z, p.py); dust(p, t - LANDS, 14, 1.3, p.dx * 2, p.dy * 2);
     return gone === 1;
   },
-  crack(p, t) {                                        // shivers, then comes apart in twelve lumps that tumble out and sink away
-    const f = Math.max(0, t - .22), gone = ease(1.5, 2.5, t), shiver = f ? 0 : .015 * Math.sin(t * 130);
-    for (const q of p.of) for (let i = 0; i < 12; i++) {
-      const a = (i & 1) - .5, b = (i >> 1 & 1) - .5, h = Math.floor(i / 4), e = q.mat.elements, w = Math.hypot(e[0], e[2]), tall = e[5], foot = e[13] - (q.mid ? tall / 2 : 0), r = hashc(i, p.x, 83), v = 1.3 + 1.6 * r, k = Math.min(f, .75), H = tall * (q.mid ? 1 : 1.9) / 3;
-      const low = p.z + .1 + .1 * r, z = Math.max(Math.min(low, foot + H * (h + .5)), foot + H * (h + .5) + (1 + r) * f - 5.2 * f * f);
-      M.compose(P.set(e[12] + a * w * .5 + shiver + a * v * k * 1.6, z - (q.mid ? 0 : H / 2) - .5 * gone, e[14] + b * w * .5 + b * v * k * 1.6), Q.setFromEuler(E.set(b * v * k * 2.2, 0, -a * v * k * 2.2)), S.set(w * .5, q.mid ? H : tall / 3, w * .5).multiplyScalar((1 - .45 * ease(0, .6, f)) * (1 - gone * .7)));
-      W.extra(q.m, p.x, p.y, M, q.col);
-    }
-    B.makeTranslation(p.px, p.z, p.py); dust(p, f - .05, 12, .9);
+  crack(p, t) {                                        // shivers, then bursts into the shards of its own shape (fracture3d.js): away from the blow, a bounce or two, and they lie there a while
+    const f = Math.max(0, t - .16), gone = ease(6, 7.2, t), shiver = f ? 0 : .018 * Math.sin(t * 130), far = (1 - Math.exp(-2.6 * f)) / 2.6;
+    for (const q of p.of) W.shards(q.m).forEach(({ m, mid, r }, i) => {
+      P.copy(mid).applyMatrix4(q.mat); const a = hashc(i, p.x, 83), b = hashc(i, p.y, 84), ox = P.x - p.px, oy = P.z - p.py, v = 1.6 + 3.2 * a, thin = 1 - .42 * ease(0, .5, f), x = P.x + shiver + (ox * 3 * v + p.dx * v) * far, y = P.z + (oy * 3 * v + p.dy * v) * far;
+      const low = p.z + r * .3 * Math.hypot(q.mat.elements[0], q.mat.elements[2]), spin = (b - .5) * 14 * far * (P.y - low > .3 ? 1.6 : .7);
+      E.set(spin, spin * a, -spin * (1 - a)); L.makeRotationFromEuler(E).scale(S.setScalar(thin)).multiply(q.mat); L.setPosition(x, low + fling(f, Math.max(0, P.y - low), 1 + 2.6 * b) - .5 * gone, y);
+      W.extra(m, p.x, p.y, L, q.col);
+    });
+    B.makeTranslation(p.px, p.z, p.py); dust(p, f - .02, 14, 1.2);
     return gone === 1;
   },
 };

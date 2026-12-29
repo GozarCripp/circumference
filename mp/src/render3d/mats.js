@@ -9,6 +9,7 @@ export const U = {
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSee: { value: 0 }, uOver: { value: 0 },
   uCloud: { value: 0 }, uCard: { value: null }, uCardN: { value: null },      // how dark the clouds' shadows are; cards3d.js: the pictures of far plants, and which way their leaves face
   uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uPool: { value: 0 }, uLit: { value: null }, uIn: { value: 1 },                        // land.js: material layers, which tile has which
+  uWin: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uWinTo: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uWinCol: { value: new THREE.Color() },                 // dungeon3d.js: the barred windows that shine
   uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Matrix4() }, uRefr: { value: 0 },   // post.js: the scene without its water
 };
 const FADEV = 'attribute float aFade; varying float vFade;\n';
@@ -17,7 +18,14 @@ const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind, uGust; var
 export const ENV = `uniform vec3 uSun, uSunCol, uSky, uZen;
 vec3 env(vec3 r){ return mix(uSky, uZen, smoothstep(0., .7, r.y)) + uSunCol * (pow(max(dot(r, uSun), 0.), 90.) * 3. + pow(max(dot(r, uSun), 0.), 9.) * .18); }
 `;
-const FRAG = ENV + `uniform sampler2D uLit; uniform float uTime, uMist, uSee, uOver, uPool, uIn; uniform vec2 uHero; varying vec3 vW; uniform float uCloud; varying float vCloud;
+const FRAG = ENV + `uniform sampler2D uLit; uniform float uTime, uMist, uSee, uOver, uPool, uIn; uniform vec2 uHero; varying vec3 vW; uniform vec3 uWinCol; uniform float uCloud; varying float vCloud; uniform vec4 uWin[3]; uniform vec3 uWinTo[3];
+/** Light cookie: what comes through the barred windows. A ray from the light behind each window to this spot, and where it goes through the bars. */
+float bars(vec3 p, vec3 n){ float sum = 0.;
+  for (int i = 0; i < 3; i++) { vec4 w = uWin[i]; if (w.w <= 0.) continue; vec3 o = uWinTo[i], to = normalize(vec3(o.x - o.y * o.z, -.95, o.y + o.x * o.z)), S = w.xyz - to * 1.7, r = p - S; vec2 h = o.xy;
+    float gap = dot(w.xz - S.xz, h), f = dot(r.xz, h); if (f <= gap) continue; float k = gap / f; vec3 q = S + r * k - w.xyz; float u = abs(dot(q.xz, vec2(-h.y, h.x))), soft = .012 + .02 / k * .5;
+    float lit = smoothstep(.4 + soft, .4 - soft, u) * smoothstep(.45 + soft, .45 - soft, abs(q.y)) * smoothstep(.03 - soft, .03 + soft, abs(u - .135)) * smoothstep(.025 - soft, .025 + soft, abs(q.y + .05));
+    sum += w.w * lit * max(dot(n, -normalize(r)), 0.) * smoothstep(9., 4., length(r)); }
+  return sum; }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 289.);
   #define H2(q) fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5)
   return mix(mix(H2(i), H2(i + vec2(1., 0.)), f.x), mix(H2(i + vec2(0., 1.)), H2(i + vec2(1., 1.)), f.x), f.y); }
@@ -234,6 +242,17 @@ diffuseColor.rgb *= .72 + .26 * n2(vW.xz * 7. + vW.y * 5.) + .24 * n2(vec2(vW.x 
 // what the sun does last: clouds take some of it away, and leaves let some of it through (subsurface scattering): most at their thin edges, looking into the light
 const SUNLIT = `#include <aomap_fragment>
 float open = 1. - uCloud * vCloud; reflectedLight.directDiffuse *= open;
+#ifdef LAMBERT
+if (uPool > .5) reflectedLight.directDiffuse += diffuseColor.rgb * uWinCol * bars(vW, inverseTransformDirection(normal, viewMatrix));
+#ifndef LEAVES
+else { float wood = texture2D(uLit, (vW.xz + .5) / 128.).r; if (wood > 0.) { vec2 q = vW.xz - uSun.xz / max(uSun.y, .3) * vW.y + .12 * sin(uTime * vec2(.7, .9) + vW.zx * .4);       // the light finds its way between the leaves, and they stir
+  float gap = smoothstep(.42, .72, .62 * n2(q * 1.9) + .38 * n2(q * 4.3 + 7.)); reflectedLight.directDiffuse *= mix(1., .4 + 1.05 * gap, wood);
+#ifdef USE_SHADOWMAP
+  reflectedLight.directDiffuse += diffuseColor.rgb * uSunCol * (.75 * wood * smoothstep(.5, 1., gap) * open * max(dot(inverseTransformDirection(normal, viewMatrix), uSun), 0.));                  // the crowns' shadows are solid, so the spots are put back into them
+#endif
+  } }
+#endif
+#endif
 #ifdef THRU
 if (uPool < .5) { vec3 V = normalize(vW - cameraPosition), N = inverseTransformDirection(normal, viewMatrix), c = diffuseColor.rgb;
   float leaf = smoothstep(.04, .2, max(c.g - c.r, c.b - c.g) / max(max(c.r, c.g), max(c.b, .001)));             // green or blossom, not bark
@@ -266,7 +285,7 @@ fadeShadow.onBeforeCompile = s => { s.uniforms.uIn = U.uIn; s.vertexShader = 'un
 
 /** Route a Lambert/Basic material through the planet. opts: {sway: amount, push: bool, water: how fast it swallows r, g, b, see: bool, wall: bool (it opens wide with the dungeon wall it sits on), land: 1 ground / 2 wall / 3 natural rock, lava: its layer, thru: how brightly the sun shines through its leaves, card: bool (a plant's picture, cards3d.js), fade: bool (copies marked in aFade dissolve in or out with uIn; needs see)} */
 export function patch(mat, opts = {}) {
-  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.wall || opts.land > 1 ? { WALL: 1 } : {}), ...(opts.shore ? { SHORE: 1 } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}), ...(opts.fade ? { FADE: 1 } : {}), ...(opts.thru ? { THRU: opts.thru.toFixed(2) } : {}), ...(opts.card ? { CARD: 1 } : {}) };
+  mat.defines = { ...(mat.defines || {}), ...(opts.sway ? { SWAYK: opts.sway.toFixed(3) } : {}), ...(opts.push ? { PUSH: 1 } : {}), ...(opts.water ? { WATER: 1, SSR: 16, WATERK: opts.water } : {}), ...(opts.land ? { LAND: opts.land } : {}), ...(opts.wall || opts.land > 1 ? { WALL: 1 } : {}), ...(opts.shore ? { SHORE: 1 } : {}), ...(opts.lava ? { LAVA: opts.lava.toFixed(1) } : {}), ...(opts.fade ? { FADE: 1 } : {}), ...(opts.thru ? { THRU: opts.thru.toFixed(2) } : {}), ...(opts.card ? { CARD: 1 } : {}), ...(opts.thru > 1 ? { LEAVES: 1 } : {}) };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, opts.land ? { LAYER: { value: opts.layer }, MOSSK: { value: opts.moss } } : {});
     s.vertexShader = (opts.shore ? SHOREV : '') + VERT + (opts.card ? 'varying vec4 vCard;\n' : '') + (opts.land ? LANDV : '') + (opts.fade ? FADEV : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (opts.fade ? '\nvFade = aFade;' : '') + (opts.sway ? SWAY : '')).replace('#include <project_vertex>', PROJECT.replace('SHOREP', opts.shore ? SHOREP : '') + (opts.land ? '\n{ mat3 im = mat3(instanceMatrix); vNw = im * (normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));' + (opts.shore ? ' vNw = vec3(0., 1., 0.);' : '') + ' }' : '') + (opts.grain ? FLAME : ''));

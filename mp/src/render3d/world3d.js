@@ -18,6 +18,7 @@ import { cardMesh, photograph, CARDED } from './cards3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 import { initParts, lay, start, partsDone, clearParts, changedAt, updateParts } from './parts3d.js';
 import { ease } from './monmotion.js';
+import { shards } from './fracture3d.js';
 import { look, halfView, SLACK } from './cull3d.js';
 
 const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 20;
@@ -36,12 +37,21 @@ const flat = (n, y, w = 1) => new THREE.PlaneGeometry(w, w, n, n).rotateX(-Math.
 let scene = null;
 const meshes = new Map(), props = new Map();         // terrain key / art sprite -> { mesh, n, tiles }
 const boxGeo = new THREE.BoxGeometry(1, 1, 1), lavaGeo = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);   // wider than its tile: the bank is cut in the shader
-export function initWorld3d(s, gl) { scene = s; photograph(gl); initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor, part: lay }); initParts({ model: propFor, shape: id => meshes.get('#' + id), beam: () => meshFor('beam'), extra }); U.uLit.value = litTex; }
+export function initWorld3d(s, gl) { scene = s; photograph(gl); initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor, part: lay }); initParts({ model: propFor, shape: id => meshes.get('#' + id), beam: () => meshFor('beam'), extra, shards: broken }); U.uLit.value = litTex; }
 /** An instanced mesh of its own for a shape used only in dungeons (dungeon3d.js). */
 function shape(id, geo, mat) {
   let m = meshes.get('#' + id);
   if (!m) { const mesh = new THREE.InstancedMesh(geo(), mat(), PROP_CAP); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; scene.add(mesh); meshes.set('#' + id, m = batch(mesh, PROP_CAP)); }
   return m;
+}
+/** The shards batch m breaks into: [{ m: a small batch, mid, r }]. */
+function broken(m) {
+  const g = m.mesh.geometry; if (m.broken && m.broken.of === g) return m.broken;
+  m.broken = shards(g, 2, 4, 2).map(({ geo, mid }) => {
+    const mesh = new THREE.InstancedMesh(geo, m.mesh.material, 32), b = batch(mesh, 32); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; scene.add(mesh); props.set('shard' + mesh.id, b);
+    geo.computeBoundingSphere(); return { m: b, mid, r: geo.boundingSphere.radius };
+  });
+  m.broken.of = g; return m.broken;
 }
 function put(m, x, y, px, h, py, sx, sy, sz, turn, col) { if (m.n >= m.cap) return; M4.compose(V3.set(px, h, py), QY.setFromAxisAngle(UP, turn), SC.set(sx, sy, sz)); add(m, x, y, col); }
 
@@ -230,6 +240,11 @@ function reveal(tiles, atOnce) {
     if (atOnce) lit[o] = 255; else rising.set(o, clock + 45 * Math.min(12, Math.hypot(x - cx, y - cy)));
   }
 }
+/** Out of doors the same map says how much of each tile lies under leaves (mats.js: the light that falls between them). */
+function shade() {
+  lit.fill(0); for (const [x, y] of woods) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const o = litAt(x + a, y + b); lit[o] = Math.min(255, lit[o] + 170 * Math.max(0, 1 - Math.hypot(a, b) / 2.9)); }
+  litTex.needsUpdate = true;
+}
 function lift(now) {
   clock = now; if (!rising.size) return;
   for (const [o, t0] of rising) { const k = ease(0, 700, now - t0); lit[o] = 255 * k; if (k === 1) rising.delete(o); }
@@ -302,7 +317,7 @@ function solidTop(d, x, y) {
 const under = (d, x, y) => (d.hot ? 'lava' : ROCKY(d.key) ? BIOME_GROUND[biome(x, y)] : d.kind === 'solid' ? (G.dg ? groundKey(x, y) : 'dirt') : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.key === 'vent' ? groundKey(x, y) : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
 let work = null, built = '', cx = 0, cy = 0, grassAt = '', grassX = 0, grassY = 0;
 const tall = new Uint8Array(SPAN * SPAN), pools = new Uint8Array(SPAN * SPAN);     // pools: 0 dry, 1 shallow, 2 deep
-let lamps = [], fires = [], shown = [];                            // lights and flames found while building; they change over with the meshes
+let lamps = [], fires = [], shown = [], woods = [];                            // lights and flames found while building; they change over with the meshes
 const emit = (...a) => lamps.push(a), burn = (...a) => fires.push(a);
 export const invalidate = (now) => { built = ''; if (now === true) { work = null; clearParts(); } };
 
@@ -338,7 +353,7 @@ function* build(jump) {
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) { m.n = 0; m.some = false; }
   const same = cx === upX && cy === upY, ox = jump || G.dg ? cx : same ? oldX : upX, oy = jump || G.dg ? cy : same ? oldY : upY, going = [], fine = (density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR) ** 2, cards = CARD[density < .5 ? 2 : density < 1 ? 1 : 0] ** 2, level = q => (q > cards ? 2 : q > fine ? 1 : 0);
-  nextLand.top.fill(-99); nextLand.rock.fill(-99); nextLand.x = cx; nextLand.y = cy; tall.fill(0); pools.fill(0); lamps = []; fires = []; shown = [];
+  nextLand.top.fill(-99); nextLand.rock.fill(-99); nextLand.x = cx; nextLand.y = cy; tall.fill(0); pools.fill(0); lamps = []; fires = []; shown = []; woods = [];
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : under(d, cx + x, cy + y), wade(d) / 2); if (!G.dg) pools[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = wade(d); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
   yield;
@@ -370,6 +385,7 @@ function* build(jump) {
     if (d.key === 'up' || d.key === 'down' || d.key === 'torch') continue;
     if (d.kind !== 'prop') continue;
     const wood = /^[db]?tree$/.test(d.key), far = (wood ? R : d.tall ? PROP_FAR : LOW_FAR) ** 2, was = (x - ox) ** 2 + (y - oy) ** 2, put = wood ? tree : prop, plain = wood ? level(dd) : CARDED.test(d.key) && dd > cards ? 2 : 0, plainWas = wood ? level(was) : CARDED.test(d.key) && was > cards ? 2 : 0;
+    if (d.key === 'tree') woods.push([x, y]);
     if (dd <= far) { coming = was <= far && plain === plainWas ? 0 : 1; put(d.key, x, y, top, plain); coming = 0; }
     if (was <= far && (wood || plain !== plainWas || density >= .5) && (dd > far || plain !== plainWas)) going.push([put, d.key, x, y, top, plainWas]);
   } }
@@ -381,7 +397,7 @@ function* build(jump) {
   [seenLand, nextLand] = [nextLand, seenLand || bare()]; sure = false;
   if (jump || G.dg) { inT = 0; U.uIn.value = 1; oldX = cx; oldY = cy; } else if (!same) { inT = clock; U.uIn.value = 0; oldX = ox; oldY = oy; }
   upX = cx; upY = cy;
-  splatDone(); partsDone(); reveal(shown, jump);
+  splatDone(); partsDone(); reveal(shown, jump); if (!G.dg) shade();
   clearEmitters(); for (const l of lamps) light(...l); setFires(fires);
 }
 // ---- the water's edge: every tile within a step of the line is a bent patch of ground with water over it, and the line is where the two meet ----
