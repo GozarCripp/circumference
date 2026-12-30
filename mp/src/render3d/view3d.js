@@ -121,7 +121,7 @@ export function init(canvas2d) {
   on('drop', e => { if (e && Number.isFinite(e.x)) dropped(e.x, e.y); });
   on('chest', () => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (G.items.has(WK(G.P.x + a, G.P.y + b))) dropped(G.P.x + a, G.P.y + b); outOf(c.x, c.y); });
   on('death', () => { deadT = t(); }); on('newgame', () => { deadT = 0; });
-  autoTier = phone ? 'medium' : 'high';
+  autoTier = phone && Math.min(screen.width, screen.height) < 700 ? 'medium' : 'high';
   resize();
   return true;
 }

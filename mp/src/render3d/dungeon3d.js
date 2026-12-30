@@ -84,18 +84,19 @@ const portal = style => () => {
 // ---- laying it out ----------------------------------------------------------------------------------------------------------
 let W = null;                                                  // world3d.js: { shape(id, geometry, material), model(prop, kind), put(either, tile x, y, position, size, turn, colour), emit }
 export function initDungeon3d(w) { W = w; }
-const C = new THREE.Color(), GOLD = [2.1, 1.45, .45], EMBER = [3.2, .75, .12], DAY = [1.15, 1.02, .75];
+const C = new THREE.Color(), GOLD = [2.1, 1.45, .45], EMBER = [3.2, .75, .12], DAY = [1.15, 1.02, .75], LAMP = [1.5, 1.6, 1.8], SPILT = [.42, .45, .52], SPILL = 3;      // LAMP: the light round the stairs' door; SPILL: how far it reaches over the floor
 /** How much torchlight falls on tile (x, y). */
 export const torchlight = (x, y) => { const p = plan(); return at(p, p && p.warm, x, y); };
 const stone = (geo, make, key) => W.shape(geo + key, make, () => (STYLE[key] === 'cave' ? rockMaterial(key) : landMaterial(key, true, true)));
 const glow = () => patch(new THREE.MeshBasicMaterial({ color: 0xffffff }), { see: true, wall: true });
+const spilt = () => patch(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), { see: true });
 const YAW = (dx, dy) => Math.atan2(dx, dy);                    // turns +z to face (dx, dy)
 
 /** Everything on a wall tile beyond its plain block: what stands against each face that looks onto open floor.
  *  Returns '' when the plain block is wanted too, 'floor' for only a floor under it, 'none' for neither. */
 export function wall(d, x, y, tone) {
   const p = plan(), style = STYLE[d.key] || 'castle', H = at(p, p.top, x, y, LOW), box = stone('soft', softBox, d.key), rail = stone('bar', bar, d.key), col = (k = 1) => C.setScalar(tone * k);
-  const stair = p.alcove.get(y * p.s + x); if (stair) stairs(box, stone('drum', drum, d.key), x, y, ...stair, H, tone);
+  const stair = p.alcove.get(y * p.s + x); if (stair) stairs(box, x, y, ...stair, H, tone);
   if (at(p, p.column, x, y)) { column(d.key, style, x, y, TALL, tone); return 'floor'; }
   for (const [dx, dy] of SIDES) {
     const fx = x + dx, fy = y + dy; if (p.solid(fx, fy) || (G.P.x - x) * dx + (G.P.y - y) * dy < -4) continue;      // or it faces away from the hero and the camera behind them
@@ -177,14 +178,34 @@ function torch(p, x, y) {
   W.emit(x + a * (out - .8), y + b * (out - .8), z + 1.8, 'torch');
 }
 
+/** The door to another floor, in wall tile (x, y) and facing (dx, dy): a heavy frame of pale stone, unlike any wall, a line of white light round the opening, and that light spilling out over the floor. */
+function doorway(x, y, dx, dy, tone) {
+  const box = W.shape('frame', softBox, () => patch(new THREE.MeshLambertMaterial({ color: 0xc9c3b4 }), { see: true, wall: true })), lamp = W.shape('lamp', block, glow), turn = YAW(dx, dy);
+  /** f = how far out, a = along the wall, z0 = foot, w wide, h high, t thick. */
+  const put = (m, f, a, z0, w, h, t, c) => W.put(m, x, y, x + dx * f + dy * a, z0 + h / 2, y + dy * f + dx * a, dx ? t : w, h, dx ? w : t, 0, c), col = k => C.setScalar(tone * k);
+  put(box, .58, 0, 2.02, 1.5, .5, .5, col(.85)); put(box, .62, 0, 2.5, 1.9, .2, .7, col(1)); put(lamp, .58, 0, 1.96, .8, .06, .56, C.setRGB(...LAMP));                                    // lintel and cornice
+  W.put(W.shape('spill', () => spill(false), spilt), x, y, x + dx * .5, .03, y + dy * .5, 1, 1, SPILL, turn, C.setRGB(...SPILT));
+  for (const e of [-1, 1]) {
+    put(box, .58, e * .62, 0, .44, 2.1, .5, col(.85)); put(box, .6, e * .62, 0, .58, .4, .64, col(1)); put(box, .62, e * .62, 1.92, .62, .86, .74, col(1));      // post, foot and head
+    put(lamp, .58, e * .385, 0, .06, 2, .56, C.setRGB(...LAMP));
+    W.put(W.shape('spillEnd', () => spill(true), spilt), x, y, x + dx * .5 + dy * e * .5, .03, y + dy * .5 + dx * e * .5, SPILL, 1, SPILL, (dx ? -e : e) > 0 ? turn : YAW(dy * e, dx * e), C.setRGB(...SPILT));
+  }
+}
+/** Light on the floor, brightest at the edge z = 0 and gone at z = 1; end: a quarter of a round pool from x = 0 on, that closes it off sideways. */
+function spill(end) {
+  const g = new THREE.PlaneGeometry(1, 1, end ? 10 : 1, 10).rotateX(-Math.PI / 2).translate(end ? .5 : 0, 0, .5), p = g.attributes.position, c = [];
+  for (let i = 0; i < p.count; i++) { const k = Math.max(0, 1 - Math.hypot(end ? p.getX(i) : 0, p.getZ(i))) ** 2; c.push(k, k, k); }
+  return g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+}
+
 /** The stairs run into the wall behind their tile, so the hero arrives at the foot of them: up toward the light, or down into the dark. */
-function stairs(box, post, x, y, [dx, dy], up, H, tone) {
+function stairs(box, x, y, [dx, dy], up, H, tone) {
   const c = k => C.setScalar(tone * k), put = (m, f, a, z0, w, h, t, k = 1) => W.put(m, x, y, x + dx * f + (dx ? 0 : a), z0 + h / 2, y + dy * f + (dx ? a : 0), dx ? t : w, h, dx ? w : t, 0, c(k));
   for (let i = 0; i < 5; i++) put(box, -.4 + i * .2, 0, up ? 0 : -1.4, .9, up ? .22 * (i + 1) : 1.4 - .24 * (i + 1), .24, up ? 1 + .12 * i : .9 - .15 * i);
   put(box, .46, 0, -1.4, 1.02, H + 1.4, .1, up ? .9 : .25);                                         // the back of the stairwell
   put(box, 0, 0, 2.2, 1.02, H - 2.2, 1.02);                                                         // the wall above it
-  for (const e of [-1, 1]) { put(box, .1, e * .47, -1.4, .1, 3.7, .9, .8); put(post, -.52, e * .5, 0, .24, 2.25, .24, 1.15); }
-  put(box, -.52, 0, 2.18, 1.3, .26, .3, 1.15);
+  for (const e of [-1, 1]) { put(box, .1, e * .47, -1.4, .1, 3.7, .9, .8); }
+  doorway(x, y, -dx, -dy, tone);
   W.emit(x - dx * .55, y - dy * .55, 1.7, 'torch');
   W.put(W.shape('seam', bar, glow), x, y, x + dx * .42, up ? 1.65 : -.85, y + dy * .42, dx ? .06 : .84, up ? 1.1 : .8, dx ? .84 : .06, 0, C.setRGB(...(up ? DAY : EMBER)));      // daylight at the top, something burning at the bottom
 }
