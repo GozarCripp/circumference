@@ -90,7 +90,7 @@ function doHeal(known, cname) {
 function landable(x, y) {
   const t = terr(x, y);
   if (!t || t.blocks || t.deep || t.kind === 'liquid' || t.kind === 'none') return false;
-  if (SPECIAL_STEP.includes(t.key) || t.key === 'dkey' || /door|stair|chest|exit|portal/i.test(t.key)) return false;
+  if (SPECIAL_STEP.includes(t.key) || /door|stair|chest|exit|portal/i.test(t.key)) return false;
   return free(x, y) && !G.items.has(WK(x, y));
 }
 /** Not a one-tile pocket: at least three walkable neighbours. */

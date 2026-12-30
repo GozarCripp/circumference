@@ -458,7 +458,6 @@ export function workHint(t) {
             : k === 'cwall' ? 'Dungeon masonry. It has held better people than you, for longer.'
             : k === 'hwall' ? 'Scorched stone, still warm. Whatever was cooked in here took its time.'
             : k === 'mwall' ? 'Solid mountain. It was here first and intends to make that everyone\'s problem.'
-            : k === 'dlock' ? 'Locked. The key is on this floor somewhere, being guarded by someone with a grudge.'
             : G.dg && (k === 'srock' || k === 'rock' || k === 'wall') ? 'Load-bearing. Everything down here is, emotionally.'
             : k === 'wall' || k === 'pillar' ? 'A pickaxe could fix that, with patience.'
               : '';

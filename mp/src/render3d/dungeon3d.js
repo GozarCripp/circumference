@@ -9,6 +9,7 @@ import { TERRAIN } from '../data/terrain.js';
 import { rooms } from '../world/dungeon.js';
 import { patch, hashc } from './mats.js';
 import { landMaterial, rockMaterial } from './land.js';
+import { fetchBin, loadBin } from './bin.js';
 
 const LOW = 2.05, TALL = 3.4, SUNK = -.15;                    // wall heights: passage, room; passages lie a step lower
 const DAIS = [[2.6, .15], [1.6, .3]];                         // the round steps under the chest: radius, height
@@ -84,7 +85,7 @@ const portal = style => () => {
 // ---- laying it out ----------------------------------------------------------------------------------------------------------
 let W = null;                                                  // world3d.js: { shape(id, geometry, material), model(prop, kind), put(either, tile x, y, position, size, turn, colour), emit }
 export function initDungeon3d(w) { W = w; }
-const C = new THREE.Color(), GOLD = [2.1, 1.45, .45], EMBER = [3.2, .75, .12], DAY = [1.15, 1.02, .75], LAMP = [1.5, 1.6, 1.8], SPILT = [.42, .45, .52], SPILL = 3;      // LAMP: the light round the stairs' door; SPILL: how far it reaches over the floor
+const C = new THREE.Color(), GOLD = [2.1, 1.45, .45], EMBER = [3.2, .75, .12], DAY = [.8, .72, .52], LAMP = [.88, .91, 1], SPILT = [.24, .25, .29], SPILL = 3;      // LAMP: the light round the stairs' door; SPILL: how far it reaches over the floor
 /** How much torchlight falls on tile (x, y). */
 export const torchlight = (x, y) => { const p = plan(); return at(p, p && p.warm, x, y); };
 const stone = (geo, make, key) => W.shape(geo + key, make, () => (STYLE[key] === 'cave' ? rockMaterial(key) : landMaterial(key, true, true)));
@@ -105,7 +106,7 @@ export function wall(d, x, y, tone) {
     /** A block on this face: a = along the wall, z0 = foot, w wide, h high, t thick. */
     const slab = (m, a, z0, w, h, t, c = col()) => W.put(m, x, y, x + dx * (.5 + t / 2 - .04) + (dx ? 0 : a), base + z0 + h / 2, y + dy * (.5 + t / 2 - .04) + (dx ? a : 0), w, h, t, dx ? Math.PI / 2 : 0, c);
     if (style === 'cave') {
-      const b = stone('blob', blob, d.key), w = .9 + .5 * r, far = room && !torch;
+      const b = stone('blob', blob, d.key), w = .9 + .5 * r, far = room && !torch && ![-1, 1].some(e => p.alcove.has((y + dx * e) * p.s + x + dy * e));      // thin beside the stairs, or it hides their frame
       slab(b, .3 * (r - .5), roof * (.12 * r - .12) - .3, w, roof * .78, far ? .75 : .3, col(.9)); slab(b, .5 * (.5 - r), -.25, w * .8, .5 + .5 * r, far ? .8 : .35, col(.85));
       if (room) slab(b, .2 - .4 * r, roof - .75, 1.25, 1.1, .8, col(.75));
       continue;
@@ -178,16 +179,35 @@ function torch(p, x, y) {
   W.emit(x + a * (out - .8), y + b * (out - .8), z + 1.8, 'torch');
 }
 
-/** The door to another floor, in wall tile (x, y) and facing (dx, dy): a heavy frame of pale stone, unlike any wall, a line of white light round the opening, and that light spilling out over the floor. */
+// The frames round those doors, one for each biome (jungle jaguar, castle great helm, mountain stonework, desert gods, hell's clubhouse), carved in Blender by docs/blender/doors.py.
+// Not waited for: until they are here, and in the swamp, which has none, the frame is plain.
+let carved = {}; fetchBin('doors').then(b => { carved = loadBin(b, false); }, () => {});
+/** Their paint, stone and metal: colour alpha .5 shines, 1 glows. */
+function carving() {
+  const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { see: true, wall: true, carved: true }), land = m.onBeforeCompile;
+  m.onBeforeCompile = s => {
+    land(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{ vec2 q = vec2(vW.x + vW.z, vW.y); diffuseColor.rgb *= vColor.a > .3 ? .85 + .3 * n2(q * 22.) : .5 + .55 * n2(q * 9.) + .5 * n2(q * 47.); }')
+      .replace('#include <opaque_fragment>', `if (vColor.a > .8) outgoingLight = vColor.rgb * 1.6;
+  else if (vColor.a > .3) { vec3 V = normalize(cameraPosition - vW), N = inverseTransformDirection(normal, viewMatrix); float k = pow(max(0., dot(reflect(-V, N), normalize(vec3(.3, .8, .4)))), 14.); outgoingLight += outgoingLight * (.35 + 2.2 * k); }
+#include <opaque_fragment>`);
+  };
+  return m;
+}
+/** The door to another floor, in wall tile (x, y) and facing (dx, dy): a heavy frame, unlike any wall, a line of white light round the opening, and that light spilling out over the floor. */
 function doorway(x, y, dx, dy, tone) {
   const box = W.shape('frame', softBox, () => patch(new THREE.MeshLambertMaterial({ color: 0xc9c3b4 }), { see: true, wall: true })), lamp = W.shape('lamp', block, glow), turn = YAW(dx, dy);
   /** f = how far out, a = along the wall, z0 = foot, w wide, h high, t thick. */
   const put = (m, f, a, z0, w, h, t, c) => W.put(m, x, y, x + dx * f + dy * a, z0 + h / 2, y + dy * f + dx * a, dx ? t : w, h, dx ? w : t, 0, c), col = k => C.setScalar(tone * k);
-  put(box, .58, 0, 2.02, 1.5, .5, .5, col(.85)); put(box, .62, 0, 2.5, 1.9, .2, .7, col(1)); put(lamp, .58, 0, 1.96, .8, .06, .56, C.setRGB(...LAMP));                                    // lintel and cornice
+  const look = carved[G.dg.b];
+  if (look) W.put(W.shape('door' + G.dg.b, () => look, carving), x, y, x + dx * .5, 0, y + dy * .5, 1, 1, 1, turn, col(1));
+  else { put(box, .58, 0, 2.02, 1.5, .5, .5, col(.85)); put(box, .62, 0, 2.5, 1.9, .2, .7, col(1)); }
+  put(lamp, .46, 0, 1.93, .76, .035, .1, C.setRGB(...LAMP));                                    // lintel and cornice
   W.put(W.shape('spill', () => spill(false), spilt), x, y, x + dx * .5, .03, y + dy * .5, 1, 1, SPILL, turn, C.setRGB(...SPILT));
   for (const e of [-1, 1]) {
-    put(box, .58, e * .62, 0, .44, 2.1, .5, col(.85)); put(box, .6, e * .62, 0, .58, .4, .64, col(1)); put(box, .62, e * .62, 1.92, .62, .86, .74, col(1));      // post, foot and head
-    put(lamp, .58, e * .385, 0, .06, 2, .56, C.setRGB(...LAMP));
+    if (look) { if (G.dg.b === 5) W.burn(x + dx * .72 + dy * e * 1.02, y + dy * .72 + dx * e * 1.02, 1.76, 'torch'); } else {
+      put(box, .58, e * .62, 0, .44, 2.1, .5, col(.85)); put(box, .6, e * .62, 0, .58, .4, .64, col(1)); put(box, .62, e * .62, 1.92, .62, .86, .74, col(1)); }      // post, foot and head
+    put(lamp, .46, e * .365, 0, .035, 1.95, .1, C.setRGB(...LAMP));
     W.put(W.shape('spillEnd', () => spill(true), spilt), x, y, x + dx * .5 + dy * e * .5, .03, y + dy * .5 + dx * e * .5, SPILL, 1, SPILL, (dx ? -e : e) > 0 ? turn : YAW(dy * e, dx * e), C.setRGB(...SPILT));
   }
 }

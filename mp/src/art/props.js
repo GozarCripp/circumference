@@ -443,7 +443,7 @@ function post(k) {
   k.R(21, 55, 6, 1, PAL.bark);
 }
 
-// ---- v0.3 dungeons (builder A): entrances per biome, locked/open doors, key, traps -------------------------------
+// ---- v0.3 dungeons (builder A): entrances per biome, traps -------------------------------
 /** The dark doorway shared by every entrance: an arch from (x0..x1, yTop) down to y 54 fading to a warm glow. */
 function doorway(k, x0, x1, yTop, glowCol = GLOW) {
   const rowCol = y => y < yTop + 7 ? VOID : y < yTop + 12 ? '#220c3d' : y < 52 ? PLUM : y === 52 ? mix(PLUM, glowCol, 0.25) : y === 53 ? mix(PLUM, glowCol, 0.5) : mix(PLUM, glowCol, 0.8);
@@ -541,29 +541,6 @@ function ddoorHell(k, r, v) {
   doorway(k, 18, 29, 41, '#FF7A1E');
   for (const x of [16, 31]) for (let y = 44; y < 55; y += 3) k.P(x, y, y & 1 ? '#FFC44A' : '#FF5A1A');
 }
-function dlockDoor(k, r, v, open) {
-  const st = PAL.cobble, wood = PAL.chest, band = PAL.bark;
-  k.R(14, 24, 20, 32, st); k.R(14, 24, 20, 1, shade(st, 1)); k.R(14, 24, 1, 32, shade(st, 1)); k.R(33, 24, 1, 32, shade(st, -2));
-  if (open) {
-    doorway(k, 17, 30, 27);
-    k.R(28, 28, 3, 27, shade(wood, -1)); k.R(28, 28, 1, 27, shade(wood, 1));                   // door swung inward
-    return;
-  }
-  k.R(17, 27, 14, 28, wood);
-  for (let x = 17; x <= 30; x += 3) k.R(x, 27, 1, 28, shade(wood, -1));
-  k.R(17, 27, 1, 28, shade(wood, 1));
-  for (const y of [31, 47]) { k.R(17, y, 14, 2, band); k.R(17, y, 14, 1, shade(PAL.iron, -1)); }
-  k.R(21, 38, 6, 6, GOLD); k.R(21, 38, 6, 1, '#FFE27A'); k.R(26, 39, 1, 5, shade(GOLD, -1));      // padlock
-  k.R(22, 35, 1, 3, PAL.iron); k.R(25, 35, 1, 3, PAL.iron); k.R(22, 34, 4, 1, PAL.iron);
-  k.P(23, 40, VOID); k.P(23, 41, VOID);
-}
-function dkey(k, r, v) {
-  const g = GOLD, hi = '#FFF3B0', lo = shade(GOLD, -2);
-  k.E(18, 50, 3, 2, g); k.E(18, 50, 1, 0, VOID); k.P(17, 49, hi);                             // bow
-  k.line(21, 51, 31, 46, g, 2); k.line(21, 51, 31, 46, hi, 1);                                 // shaft
-  k.R(28, 48, 2, 3, g); k.R(31, 47, 2, 3, lo);                                                 // teeth
-  k.P(31, 42, '#FFFFFF'); k.P(30, 43, GLOW); k.P(32, 43, GLOW);                                 // glint
-}
 /** The way out of a boss's hall: a tall oval of violet light, brighter to the middle. */
 function portal(k) {
   for (const [w, h, c] of [[11, 17, '#5a2fb0'], [9, 15, '#8a55e8'], [6, 11, '#b98cff'], [3, 7, '#e6d6ff']]) k.E(24, 38, w, h, c);
@@ -586,8 +563,7 @@ function trapSpikes(k, r, v) {
 const DRAWERS = {
   tree, bush, stump, dtree, btree, reed, pillar, cactus, pdoor, chest,
   ddoor0: ddoorJungle, ddoor1: ddoorSwamp, ddoor2: ddoorCastle, ddoor3: ddoorMountain, ddoor4: ddoorDesert, ddoor5: ddoorHell,
-  dlock: (k, r, v) => dlockDoor(k, r, v, false), dopen: (k, r, v) => dlockDoor(k, r, v, true),
-  torch, portal, dkey, trap: trapPlate, trapd: trapSpikes,
+  torch, portal, trap: trapPlate, trapd: trapSpikes,
   up: (k, r, v) => stairs(k, r, v, true), down: (k, r, v) => stairs(k, r, v, false),
 };
 

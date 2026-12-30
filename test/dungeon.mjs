@@ -20,10 +20,9 @@ for (const t of Object.values(DTYPE)) for (let round = 0; round < 2; round++) fo
   const f = enter(t, i, n), s = f.s, what = `${t.id} floor ${i + 1}/${n}`, at = (x, y) => TERRAIN[f.map[y] && f.map[y][x]], solid = (x, y) => { const d = at(x, y); return !d || d.kind === 'solid' || d.kind === 'none'; };
   floors++;
   for (let k = 0; k < s; k++) assert.ok(solid(k, 0) && solid(k, s - 1) && solid(0, k) && solid(s - 1, k), what + ' has a hole in its outer wall');
-  // the way on can be reached, and the key too when it is locked
+  // the way on can be reached
   const walk = pass => { const seen = new Uint8Array(s * s), q = [f.down]; seen[f.down[1] * s + f.down[0]] = 1; while (q.length) { const [x, y] = q.pop(); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const k = (y + b) * s + x + a; if (!seen[k] && !solid(x + a, y + b) && pass(f.map[y + b][x + a])) { seen[k] = 1; q.push([x + a, y + b]); } } } return seen; };
   assert.ok(walk(() => true)[f.up[1] * s + f.up[0]], what + ': the stairs do not connect');
-  if (f.map.flat().includes('dlock')) assert.ok(f.key && walk(k => k !== 'dlock')[f.key[1] * s + f.key[0]], what + ': no way to the key');
   // light
   const cells = f.map.flat().filter(k => TERRAIN[k].kind !== 'solid').length, torches = f.map.flat().filter(k => k === 'torch').length;
   assert.ok(torches * 60 >= cells, `${what}: ${torches} torches for ${cells} tiles`);
@@ -33,7 +32,7 @@ for (const t of Object.values(DTYPE)) for (let round = 0; round < 2; round++) fo
     const boss = f.mons.find(m => m.leash), [x0, y0, x1, y1] = boss.leash;
     assert.ok(x1 - x0 >= 20 && y1 - y0 >= 20 && !D.outside(boss, boss.x, boss.y) && !D.outside(boss, ...f.up), what + ': arena');
     let doors = 0;
-    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) { const edge = D.outside(boss, x, y); if (edge) { assert.notEqual(f.map[y][x], 'dlock', what + ': a locked arena'); if (!solid(x, y)) doors++; } else assert.ok(!f.mons.some(m => m !== boss && m.x === x && m.y === y), what + ': the boss has company'); }
+    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) { const edge = D.outside(boss, x, y); if (edge) { if (!solid(x, y)) doors++; } else assert.ok(!f.mons.some(m => m !== boss && m.x === x && m.y === y), what + ': the boss has company'); }
     assert.ok(doors, what + ': the arena has no door');
     let inside = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { if (!solid(x, y)) inside++; assert.notEqual(f.map[y][x], 'deep', what + ': swimming in the arena'); } assert.ok(inside >= 21 * 21 - (t.twist === 'locked' ? 8 : 0), what + ': something stands in the arena');
     // from every side of the hall and from its door, the boss is in sight wherever it is
@@ -96,5 +95,8 @@ for (const [k, o] of Object.entries(now)) assert.ok(o.kinds.size > 12, k + ': th
   const { emit } = await import('../mp/src/core/bus.js'), burns = roll => { let n = 0; for (let k = 0; k < 24; k++) { G.turn++; P.hp = 200; t.iUntil = roll ? clock + 1e3 : 0; emit('turn', { turn: G.turn }); if (P.hp < 200) { n++; assert.equal(P.hp, 170); assert.equal(D.ventHeat(), 2); } } return n; };
   assert.equal(burns(false), 2); assert.equal(burns(true), 0); t.souls = false; assert.equal(burns(false), 0);
 }
+// a save from when there were locked doors and keys opens with plain floor in their place
+const { packDungeon, unpackDungeon } = await import('../mp/src/game/save.js');
+{ const t = DTYPE['jaguar-temple'], f = enter(t, 0, 3), [x, y] = f.up; f.map[y][x - 1 || 1] = 'dlock'; f.map[y - 1 || 1][x] = 'dkey'; f.keyed = 1; const g = unpackDungeon(JSON.parse(JSON.stringify(packDungeon(G.dg)))).floors[0]; assert.equal(g.map[y][x - 1 || 1], t.floor); assert.equal(g.map[y - 1 || 1][x], t.floor); assert.ok(g.map.flat().every(k => TERRAIN[k])); }
 console.log('dungeon ok', floors, 'floors,', Object.entries(now).map(([k, o]) => `${k} ${(o.rooms / o.n).toFixed(1)} x ${(o.area / o.rooms).toFixed(0)}`).join(', '));
 process.exit(0);

@@ -49,6 +49,9 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N21. (first step: a third fewer triangles on Low; needs the owner's phone to confirm) Low graphics still lags in the browser on phones (owner, 2026-12-29): find what costs the most and cut it
 - [x] N22. Boss rooms 21 x 21, nothing standing in them; the boss is always in view in there and the lock-on holds (owner, 2026-12-29)
 - [x] N23. 3D: anyone standing on ground you can see is drawn; no more invisible sneaks; rushes, Formers and swarm arrivals start further off (owner, 2026-12-29)
+- [ ] N33. Swamp stair doors: still the plain pale frame, waiting for the owner's idea. Also ask: pale sand in some desert dungeons (e.g. the Mirage Mall) glares beside a torch on High; it is so in the live game
+- [x] N32. No locked doors and no keys in dungeons: just doors to walk through (owner, 2026-12-30) (on the branch, waiting for the OK to publish)
+- [x] N31. Themed stair doors, sculpted like the hero (owner, 2026-12-30): jungle Aztec jaguar; castle zweihanders and a flat-topped great helm; mountains rough Moria stonework and rockslide; desert pharaoh, sphinx, Eye of Ra, Horus; hell skulls, fire, heads on spikes, rich members-only club. Swamp: no idea given yet (on the branch, waiting for the OK to publish)
 - [x] N30. The doors between dungeon floors (the stairs only, not the openings between rooms): whitish glow outwards, prominent frames, bright green on the minimap (owner, 2026-12-30); an iPad starts on High graphics (on the branch, waiting for the OK to publish)
 - [x] N29. Rolled back: eye adaptation and barred-window light (owner, 2026-12-30: rooms washed out, changing brightness a mistake). Live. Rule: nothing may brighten dungeons without a side-by-side for the owner first
 - [x] N27. Mobs line up to be slain (owner, 2026-12-30): a flow field leads them round each other and round walls; at most 5 stand round a 3D hero. Published 2026-12-30

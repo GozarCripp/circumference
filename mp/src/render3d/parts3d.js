@@ -1,4 +1,4 @@
-// render3d/parts3d.js — the few things in the world that move: the chest's lid, a door's leaf and lock, floor spikes, the way
+// render3d/parts3d.js — the few things in the world that move: the chest's lid, floor spikes, the way
 // out, falling trees and breaking rock. The land is built in batches that stay put, so world3d.js draws these after them, as
 // extra copies in the same batches. A part remembers only when it began to move; where it is follows from the time since.
 import { ease } from './monmotion.js';
@@ -41,11 +41,6 @@ function dust(p, t, n, wide, x = 0, z = 0) {
 /** One function per kind of part: p is the part, t the seconds since it began to move (negative: not yet). Returns true once it is over for good. */
 const POSE = {
   lid(p, t) { C.setScalar(1); draw(p, W.model('lid', 0), 0, .35, -.21, -1.95 * (t < 0 ? 0 : swing(.12, .75, t))); },
-  leaf(p, t) {
-    C.setScalar(1); draw(p, W.model('leaf', 0), -.41, 0, 0, 0, -1.75 * (t < 0 ? 0 : swing(.45, 1.5, t)));
-    if (t > 3) return;                                 // the lock drops off first, lies there a moment and is gone
-    const f = Math.max(0, t - .12), g = Math.min(1, f / .35); draw(p, W.model('lock', 0), .27, t < 0 ? .72 : Math.max(.06, .72 - 5.4 * f * f) + bounce(f - .35, .12, .26), .06 + .25 * g, 1.5 * g, 0, t < 0 ? 0 : .12 * Math.sin(t * 60) * (1 - g) + .5 * g, 1 - ease(2.4, 3, t));
-  },
   spikes(p, t) { const q = .05 * Math.sin(t * 70) * Math.exp(-6 * Math.max(0, t - .1)) * (t > .1); C.setScalar(1); draw(p, W.model('spikes', 0), 0, .43 * (spikes(t) - 1), 0, q, 0, q * .6); },
   way(p, t) {                                          // the arch grinds up out of the floor, then light comes through a widening crack
     const up = ease(0, 1.3, t), wide = ease(1, 2.6, t), s = 1 + .13 * Math.sin(t * 1.3) + .06 * Math.sin(t * 3.1 + p.x);
