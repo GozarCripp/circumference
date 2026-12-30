@@ -28,7 +28,7 @@ import { moveFor, STAGGER, CHARGE } from '../game/moves.js';
 import { potColor } from '../game/potions.js';
 import { readDeed, readHit, POTS, CAST } from '../game/pose.js';
 import { ROLLS, loadTier, rollMs } from './roll.js';
-import { stairSide, updateWindows } from './dungeon3d.js';
+import { stairSide } from './dungeon3d.js';
 import { IN, OUT, PACE, inDoor, onStairs } from './passage.js';
 import { tell, moveOf } from '../game/souls.js';
 import { ease, glide, share, gaitOf, GAITS, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './monmotion.js';
@@ -628,7 +628,7 @@ export function render(now) {
   if (door && !door.out) arrive();
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
   U.uHero.value.set(c.x, c.y); cullWorld(camera, camD + 1.8, !G.dg && sun.castShadow ? SUNWAY.copy(sun.position).sub(sun.target.position).normalize() : null, now);
-  const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateWeather(now, camera, camZ, c.yaw, night, tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateWindows(c.x, c.y, Math.max(0, Math.min(1, 2 - 2 * dayInfo(clockT).light))); adapt(dt); updateDust(now, dt);
+  const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateWeather(now, camera, camZ, c.yaw, night, tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now, dt);
   myShot(); updateShots(Math.min(400, raw), t0, standY); creatures(now, dt); flushShots(); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt); updateSparks(Math.min(100, raw), camZ, night);
   aim(dt);
   U.uPool.value = G.dg ? 1 : 0; draw(now);
@@ -637,18 +637,10 @@ export function render(now) {
   updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)), c.yaw, W);
   stats.ms = performance.now() - t0; stats.frame += (raw - stats.frame) * .05;
 }
-// ---- eye adaptation: the eye is set for the light it has been in. Step out of a dungeon and the day blinds you; step in and it is dark until you get used to it ----
-let eye = 0, dazzle = 1;
-/** shortcut: goes by the light of the place, not by what is on the screen; reading the screen back is slow on phones. */
-function adapt(dt) {
-  const light = G.dg ? .3 : 1 - .6 * night, k = STILL || !eye ? 1 : 1 - Math.exp(-dt / (light > eye ? 900 : 1700)); eye = Math.exp(Math.log(eye || light) * (1 - k) + Math.log(light) * k);
-  const was = dazzle; dazzle = Math.max(.68, Math.min(2.3, light / eye)); if (Math.abs(dazzle - 1) < .02) dazzle = 1;
-  const css = TIERS[tier].post || dazzle === 1 ? '' : `brightness(${dazzle.toFixed(2)})`; if (was !== dazzle || cv3.style.filter !== css) cv3.style.filter = css;                   // low graphics has no pass of its own to do it in
-}
 function draw(now) {
   gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
-  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell, dazzle); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
+  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
 }
 
 /** The aiming dot fades in and out, and slides to a new enemy: only the gap to it eases away, so it never trails a moving one. */
