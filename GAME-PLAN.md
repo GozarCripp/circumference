@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Rolled back: eye adaptation and the light through barred windows** (owner: rooms and dungeons were washed out with bloom, and the changing brightness was a mistake). The light of dungeons is again what it was on 2026-12-28; everything else of that update stays.
 - 2026-12-29 · `gozarbloode/zen-mccarthy-atmbir` · **Fracture, light cookies, eye adaptation** (owner; looks only). Rock, walls, pillars and bony, stony or wooden monsters break into real shards; barred windows light dungeon halls and the sun falls in spots under trees; eyes take a moment to get used to daylight or the dark. **Fix, co-op:** a guest whose line dropped for 4 seconds was given up by the host and never told, so they stood frozen until they reloaded; now they knock again and get their hero back.
 - 2026-12-29 · `gozarbloode/zen-mccarthy-atmbir` · **Smear frames and occlusion culling** (owner; looks only, no rule changed). Fast weapons, the start of a roll and a monster's lunge smear for an instant. Land behind the camera, or hidden by cliffs and walls, is no longer drawn (`cull3d.js`): 20 to 40% fewer triangles, and not one pixel differs in 75 compared frames.
 - 2026-12-29 · `main` · Published the four new effects and the trunk fix (owner's OK).
