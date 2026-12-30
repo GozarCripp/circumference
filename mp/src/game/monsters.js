@@ -249,9 +249,46 @@ function think(m) {
     }
   }
   if (m.ai === 'root' || rooted) return;
-  let dx = Math.sign(P.x - m.x), dy = Math.sign(P.y - m.y);
-  if (m.ai === 'flit' && R(2)) { dx = R(3) - 1; dy = R(3) - 1; }
-  stepBy(m, dx, dy);
+  if (m.ai === 'flit' && R(2)) { stepBy(m, R(3) - 1, R(3) - 1); return; }
+  const way = wayTo(m);
+  if (way) { if (way[0] !== m.x || way[1] !== m.y) [m.x, m.y] = way; return; }
+  stepBy(m, Math.sign(P.x - m.x), Math.sign(P.y - m.y));
+}
+
+// ---- the flow field: one map of steps to the hero, shared by everybody hunting them. Standing monsters are in the way like
+// walls are, so whoever is behind them is led round to a side that is still open instead of joining a queue --------------
+const FLOW = 14, FW = 2 * FLOW + 1, RINGED = 5;                    // tiles it reaches; how many may stand round a 3D hero, so there is always a way out
+const flows = new Map(), queue = new Int16Array(FW * FW);
+const kindOf = m => (m.ai === 'swim' ? 1 : 0) + (m.crest ? 2 : 0) + (m.fly ? 4 : 0) + (m.b === 5 ? 8 : 0);   // what mfree goes by
+function flowFor(m) {
+  const { x, y } = G.P, kind = kindOf(m), key = layerOf(G.P) + '|' + x + ',' + y + '|' + kind;
+  if (flows.turn !== G.turn || flows.of !== G.mons) { flows.clear(); flows.turn = G.turn; flows.of = G.mons; }
+  let f = flows.get(key); if (f) return f;
+  flows.set(key, f = new Int16Array(FW * FW).fill(-1)); f[queue[0] = FLOW * FW + FLOW] = 0;
+  for (let i = 0, n = 1; i < n; i++) {
+    const at = queue[i], ax = at % FW, ay = (at / FW) | 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const cx = ax + a, cy = ay + b, o = cy * FW + cx;
+      if (cx < 0 || cy < 0 || cx >= FW || cy >= FW || f[o] >= 0) continue;
+      f[o] = f[at] + 1; if (mfree(m, x + cx - FLOW, y + cy - FLOW)) queue[n++] = o;
+    }
+  }
+  return f;
+}
+/** The next square on m's way to the hero (its own: wait here), or null if the field shows none and it should just head straight for them. */
+function wayTo(m) {
+  const P = G.P, d = cheb(m, P); if (d < 2 || d > FLOW) return null;
+  const hall = G.dg && !m.leash && G.mons.find(o => o.leash && !outside(o, P.x, P.y)); if (hall && outside(hall, m.x, m.y)) return null;     // nobody is led into a boss's fight
+  const f = flowFor(m), at = (x, y) => (Math.abs(x - P.x) > FLOW || Math.abs(y - P.y) > FLOW ? -1 : f[(y - P.y + FLOW) * FW + x - P.x + FLOW]), here = at(m.x, m.y);
+  if (here < 0 || here > d + FLOW) return null;
+  if (d === 2 && seatOf(P).souls && G.mons.filter(o => cheb(o, P) <= 1).length >= RINGED) return [m.x, m.y];
+  let best = null, far = Infinity;
+  for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+    const x = m.x + a, y = m.y + b, n = at(x, y); if (n < 0 || n >= here) continue;
+    const out = m.leash ? outside(m, x, y) : 0, away = n * 99 + Math.hypot(x - P.x, y - P.y);
+    if (away < far && !(out && out >= outside(m, m.x, m.y)) && mfree(m, x, y)) { best = [x, y]; far = away; }
+  }
+  return best;
 }
 
 /** Bleeding, burning and poison are measured against ordinary monsters: a 3D boss, who has to last, feels them less. */

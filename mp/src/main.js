@@ -54,6 +54,7 @@ export const requestRender = () => { dirty = true; };
 on('*', requestRender);                               // every game event invalidates the frame
 
 function frame(now) {
+  if (now - last < renderer.frameGap()) { requestAnimationFrame(frame); return; }       // an even pace, not every frame the screen could take (render3d/pace.js)
   const dt = Math.min(100, now - last); last = now;
   try {
     fx.updateFx(dt);
