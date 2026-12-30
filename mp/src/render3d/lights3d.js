@@ -69,3 +69,24 @@ export function updateLights(cx, cy, now) {
     s.light.position.set(x, z - CURVE * ((x - cx) ** 2 + (y - cy) ** 2), y);
   }
 }
+
+// ---- baked light: what every torch, brazier and pool of lava in a dungeon gives, worked out once per building of the land and kept in a small
+// picture, one dot a tile (mats.js reads it). The four real lights only reach the nearest; low graphics has none of them at all ---------------------
+export const GLOW = 128, GLOW_TOP = 4;                 // tiles the picture spans before it repeats; the brightness its white stands for
+const bakedPx = new Uint8Array(GLOW * GLOW * 4), sum = new Float32Array(GLOW * GLOW * 4), HUE = new THREE.Color();
+export const baked = new THREE.DataTexture(bakedPx, GLOW, GLOW);
+baked.magFilter = baked.minFilter = THREE.LinearFilter; baked.wrapS = baked.wrapT = THREE.RepeatWrapping; baked.needsUpdate = true;
+/** sees(x0, y0, x1, y1): nothing solid between two tiles. */
+export function bake(sees) {
+  sum.fill(0);
+  for (const { x, y, z, kind } of emitters.values()) {
+    const [col, power, reach] = KINDS[kind], X = Math.round(x), Y = Math.round(y), n = Math.ceil(reach), hue = HUE.set(col).toArray();
+    for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
+      const d = Math.hypot(X + a - x, Y + b - y, z); if (d >= reach || !sees(X, Y, X + a, Y + b)) continue;
+      const k = power / Math.PI * d ** -1.2 * (1 - (d / reach) ** 4) ** 2 * (.35 + .65 * z / d), o = ((Y + b & GLOW - 1) * GLOW + (X + a & GLOW - 1)) * 4;           // as a real light falls off, on a floor
+      for (let i = 0; i < 3; i++) { const v = k * hue[i]; sum[o + i] = kind === 'lava' ? Math.max(sum[o + i], v) : sum[o + i] + v; }                       // a pool is many emitters: they do not add up
+    }
+  }
+  for (let i = 0; i < sum.length; i++) bakedPx[i] = 255 * Math.sqrt(Math.min(1, sum[i] / GLOW_TOP));                                                                 // the root keeps the dim end smooth
+  baked.needsUpdate = true;
+}

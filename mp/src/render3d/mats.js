@@ -8,7 +8,7 @@ export const U = {
   uHero: { value: new THREE.Vector2() }, uTime: { value: 0 }, uCurve: { value: CURVE }, uWind: { value: 1 }, uMist: { value: 0 }, uGust: { value: 0 }, uWet: { value: 0 },          // uGust, uWet: weather3d.js
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSee: { value: 0 }, uOver: { value: 0 },
   uCloud: { value: 0 }, uCard: { value: null }, uCardN: { value: null },      // how dark the clouds' shadows are; cards3d.js: the pictures of far plants, and which way their leaves face
-  uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uPool: { value: 0 }, uLit: { value: null }, uIn: { value: 1 },                        // land.js: material layers, which tile has which
+  uZen: { value: new THREE.Color() }, uTex: { value: null }, uMap: { value: null }, uFine: { value: 1 }, uGlow: { value: null }, uPool: { value: 0 }, uLit: { value: null }, uIn: { value: 1 },                        // land.js: material layers, which tile has which
   uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Matrix4() }, uRefr: { value: 0 },   // post.js: the scene without its water
 };
 const FADEV = 'attribute float aFade; varying float vFade;\n';
@@ -17,7 +17,7 @@ const VERT = 'uniform vec2 uHero; uniform float uTime, uCurve, uWind, uGust; var
 export const ENV = `uniform vec3 uSun, uSunCol, uSky, uZen;
 vec3 env(vec3 r){ return mix(uSky, uZen, smoothstep(0., .7, r.y)) + uSunCol * (pow(max(dot(r, uSun), 0.), 90.) * 3. + pow(max(dot(r, uSun), 0.), 9.) * .18); }
 `;
-const FRAG = ENV + `uniform sampler2D uLit; uniform float uTime, uMist, uSee, uOver, uPool, uIn; uniform vec2 uHero; varying vec3 vW; uniform float uCloud; varying float vCloud;
+const FRAG = ENV + `uniform sampler2D uLit, uGlow; uniform float uFine, uTime, uMist, uSee, uOver, uPool, uIn; uniform vec2 uHero; varying vec3 vW; uniform float uCloud; varying float vCloud;
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); i = mod(i, 289.);
   #define H2(q) fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5)
   return mix(mix(H2(i), H2(i + vec2(1., 0.)), f.x), mix(H2(i + vec2(0., 1.)), H2(i + vec2(1., 1.)), f.x), f.y); }
@@ -120,7 +120,7 @@ const WATERF = `
 // land: layers blended by height, then weather
 const LANDV = 'varying vec3 vNw;\n';
 const MAPS = 'precision highp sampler2DArray; uniform sampler2DArray uTex; uniform highp sampler2D uMap;\n';
-const LANDF = MAPS + `uniform float LAYER, MOSSK, uFine, uWet; varying vec3 vNw;
+const LANDF = MAPS + `uniform float LAYER, MOSSK, uWet; varying vec3 vNw;
 float warmth(vec2 p){ float h = 0.; vec2 b = floor(p), f = p - b; for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)), q = mix(1. - f, f, o); h += q.x * q.y * texelFetch(uMap, ivec2(mod(b + o, 128.)), 0).b; } return h; }     // how near the lava is
 vec3 bump(vec3 n, vec3 pos, float h){ vec3 a = dFdx(pos), b = dFdy(pos), r1 = cross(b, n), r2 = cross(n, a); float d = dot(a, r1); vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(d) * n - g); }
 `;
@@ -235,8 +235,11 @@ diffuseColor.rgb *= .72 + .26 * n2(vW.xz * 7. + vW.y * 5.) + .24 * n2(vec2(vW.x 
 const SUNLIT = `#include <aomap_fragment>
 float open = 1. - uCloud * vCloud; reflectedLight.directDiffuse *= open;
 #ifdef LAMBERT
+if (uPool > .5) { vec3 N = inverseTransformDirection(normal, viewMatrix);
+  vec3 g = texture2D(uGlow, (vW.xz + N.xz * .6 + .5) / 128.).rgb;                       // baked torchlight (lights3d.js): a wall takes that of the tile in front of it. Near the hero the real lights do it, where there are any. Low graphics has no curve to tame bright light, so it stays faint there
+  reflectedLight.directDiffuse += diffuseColor.rgb * g * g * 4. * (.65 + .35 * N.y) * (.95 + .05 * sin(uTime * 9. + vW.x)) * (uFine < .5 ? .16 : smoothstep(5., 12., distance(vW.xz, uHero))); }
 #ifndef LEAVES
-if (uPool < .5) { float wood = texture2D(uLit, (vW.xz + .5) / 128.).r; if (wood > 0.) { vec2 q = vW.xz - uSun.xz / max(uSun.y, .3) * vW.y + .12 * sin(uTime * vec2(.7, .9) + vW.zx * .4);       // the light finds its way between the leaves, and they stir
+else { float wood = texture2D(uLit, (vW.xz + .5) / 128.).r; if (wood > 0.) { vec2 q = vW.xz - uSun.xz / max(uSun.y, .3) * vW.y + .12 * sin(uTime * vec2(.7, .9) + vW.zx * .4);       // the light finds its way between the leaves, and they stir
   float gap = smoothstep(.42, .72, .62 * n2(q * 1.9) + .38 * n2(q * 4.3 + 7.)); reflectedLight.directDiffuse *= mix(1., .4 + 1.05 * gap, wood);
 #ifdef USE_SHADOWMAP
   reflectedLight.directDiffuse += diffuseColor.rgb * uSunCol * (.75 * wood * smoothstep(.5, 1., gap) * open * max(dot(inverseTransformDirection(normal, viewMatrix), uSun), 0.));                  // the crowns' shadows are solid, so the spots are put back into them

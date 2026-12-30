@@ -39,6 +39,8 @@ import { heatAt } from './land.js';
 import { bounce, fling } from './parts3d.js';
 import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js';
 import { renderPost } from './post.js';
+import { cacheShadows } from './shadow3d.js';
+import { pacer, watch, again, gap } from './pace.js';
 import { initLights, updateLights } from './lights3d.js';
 import { updateFire } from './fire3d.js';
 import { initSparks, updateSparks, clearSparks, spells } from './sparks3d.js';
@@ -61,7 +63,7 @@ const TIERS = {                                                // graphics setti
 let gl = null, scene = null, camera = null, cv3 = null, ov = null, octx = null, fxS = 3, dpr = 1;
 let sun = null, hemi = null, torch = null, dust = null, me = null, reticle = null;
 let retA = 0, retM = null; const retOff = new THREE.Vector3(), retAt = new THREE.Vector3();
-let tier = 'high', autoTier = null, slowFrames = 0, artVer = 0, lastNow = 0, camD = BACK, camZ = 0, hurtT = -1e9, kickT = -1e9, deadT = 0;
+let tier = 'high', autoTier = null, artVer = 0, lastNow = 0, camD = BACK, camZ = 0, hurtT = -1e9, kickT = -1e9, deadT = 0;
 const pivot = { x: 0, y: 0 }, stats = { ms: 0, tier: '', frame: 16 };
 const COL = new THREE.Color(), ray = new THREE.Raycaster();
 const others = new Map();                                      // other heroes' figures: hero -> { fig, x, y, face, pose, act }
@@ -81,7 +83,7 @@ export function init(canvas2d) {
   hemi = new THREE.HemisphereLight(0xffffff, 0x404050, 1); sun = new THREE.DirectionalLight(0xffffff, 1.2); torch = new THREE.PointLight(0xffc48a, 0, 9, 1.1);
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 90 });
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
-  scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
+  cacheShadows(gl, sun); scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
   initLights(scene, () => tier !== 'low'); initWorld3d(scene, gl); initPrints(scene); initLife3d(scene); initDust(); initSky(scene); initWeather(scene);
   me = makeHero(scene); initGore(scene); initShots(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
@@ -135,7 +137,8 @@ export function resize() {
   if (!gl) return;
   const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), want = (G.opts && TIERS[G.opts.gfx] && G.opts.gfx) || autoTier, q = TIERS[want];
   dpr = Math.min(2, window.devicePixelRatio || 1);
-  gl.setPixelRatio(Math.min(q.px, dpr)); gl.setSize(w, h, false);
+  if (tier !== want) paces.forEach(again);
+  gl.setPixelRatio(Math.min(q.px, dpr) * pace.scale); gl.setSize(w, h, false);
   if (ov) { ov.width = Math.round(w * dpr); ov.height = Math.round(h * dpr); }
   fxS = dpr * Math.max(2.4, Math.min(4.2, Math.min(w, h) / 190));
   camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -146,12 +149,19 @@ export function resize() {
     if (was !== gl.shadowMap.enabled) scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
   }
 }
-/** Automatic graphics: a run of slow frames (under 25 a second, so a steady 30 is left alone) steps the tier down (never up again, so it cannot flap). */
+/** Keeps the pace (pace.js). Automatic graphics also step a tier down when that is not enough (never up again, so it cannot flap). */
+const paces = [pacer(), pacer()]; let pace = paces[0], calmAt = 0;             // under the sky, in a dungeon
 function govern(dt) {
-  if ((G.opts && TIERS[G.opts.gfx]) || dt > 400 || document.hidden) return;
-  slowFrames = dt > 40 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
-  if (slowFrames > 75 && tier !== 'low') { slowFrames = 0; autoTier = tier === 'high' ? 'medium' : 'low'; resize(); }
+  if (document.hidden) return;
+  const here = paces[+!!G.dg], now = performance.now();
+  if (pace !== here || !calmAt) { pace = here; calmAt = now + 4000; resize(); }        // a new place takes a moment to settle, and says little about the machine
+  if (now < calmAt) return;
+  const was = pace.scale, worse = watch(pace, dt);
+  if (worse && tier !== 'low' && !(G.opts && TIERS[G.opts.gfx])) autoTier = tier === 'high' ? 'medium' : 'low';
+  if (pace.scale !== was || worse) resize();
 }
+/** Shortest time between two frames, for the frame loop (main.js). */
+export const frameGap = () => gap(pace);
 
 export const zoomBy = d => { c.zoom = Math.max(-3, Math.min(4, c.zoom + d)); };
 export const panBy = (dx, dy) => control.look(dx, dy, LOOK);
@@ -190,7 +200,8 @@ function updateLight(now, a) {
     sun.color.set(up ? 0xfff0d0 : 0x8fa8ff); if (up) sun.color.lerp(COL.set(0xff8a3a), 1 - low);
     sun.intensity = (up ? .5 + 2.3 * Math.min(1, sunDir.y * 3) : .75) * Math.min(1, Math.abs(sunDir.y - .02) * 9);     // sun and moon change places in the dark between them
     // the light never sinks below ~17 degrees, or its shadows would cross the whole map
-    sun.position.copy(dir); sun.position.y = Math.max(.3, dir.y); sun.position.normalize().multiplyScalar(45);
+    // it moves in steps too small to see, so that the shadows of the land can be kept in between (shadow3d.js)
+    AIMED.copy(dir); AIMED.y = Math.max(.3, dir.y); AIMED.normalize(); if (AIMED.distanceTo(SUNAT) > .006) SUNAT.copy(AIMED); sun.position.copy(SUNAT).multiplyScalar(45);
     const gx = Math.round(c.x / 2) * 2, gy = Math.round(c.y / 2) * 2;
     sun.target.position.set(gx, 0, gy); sun.position.add(sun.target.position);
     hemi.color.copy(sky).lerp(COL.set(0xffffff), .35); hemi.groundColor.set(0x6a5a48).lerp(COL.set(0x1c1a34), night); hemi.intensity = 1.35 - .55 * night;
@@ -207,7 +218,7 @@ function updateLight(now, a) {
   U.uCloud.value = G.dg ? 0 : .9 * Math.max(0, Math.min(1, sunDir.y * 4)) * (1 - W.dim) * (1 - .5 * hell);
   U.uSee.value = Math.max(1.6, camD + .1); U.uOver.value = open; U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); air.wind += ((G.dg ? 0 : bio === 3 ? 1.6 : 1) - air.wind) * slow; U.uWind.value = air.wind;
 }
-const SUNWAY = new THREE.Vector3(), COL2 = new THREE.Color(), air = { mist: 0, wind: 1 };                    // before the weather adds its own (weather3d.js)
+const SUNWAY = new THREE.Vector3(), SUNAT = new THREE.Vector3(), AIMED = new THREE.Vector3(), COL2 = new THREE.Color(), air = { mist: 0, wind: 1 };                    // before the weather adds its own (weather3d.js)
 
 // ---- drifting motes: pollen, fireflies, snow, ash, sand; a box of points that wraps round the camera ---------------------
 const MOTES = [[0xfff3b0, .25, .05, 5], [0xcfe8a8, .15, .06, 5], [0xcfc8d8, .3, -.06, 4], [0xffffff, .7, -.9, 7], [0xe8cf98, 1.6, .02, 4], [0xff6a1a, .25, .55, 5]];   // colour, drift, fall, size by biome
@@ -608,6 +619,7 @@ function cam(dt) {
 export function render(now) {
   if (!gl || !G.P) return;
   const raw = now - lastNow, dt = Math.max(1, Math.min(60, raw)); lastNow = now;
+  govern(raw);                                                   // before anything is drawn: a new size empties the canvas
   const t0 = performance.now();
   if (document.pointerLockElement === ov && (panelOpen() || popOpen() || titleVisible() || G.over)) document.exitPointerLock();
   control.update(dt, t0);
@@ -624,7 +636,6 @@ export function render(now) {
   updateHud3(c, now);
   updateAmbient(now, night, G.mons.some(m => m.awake && shown(m) && near(m, 9)), c.yaw, W);
   stats.ms = performance.now() - t0; stats.frame += (raw - stats.frame) * .05;
-  govern(raw);
 }
 function draw(now) {
   gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;

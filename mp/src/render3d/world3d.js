@@ -6,11 +6,11 @@ import { G } from '../core/state.js';
 import { on } from '../core/bus.js';
 import { WS } from '../core/config.js';
 import { TERRAIN, BIOME_GROUND } from '../data/terrain.js';
-import { terr, isSeen, heightAt, elevAt, groundKey, biome, fbm } from '../world/world.js';
+import { terr, isSeen, heightAt, elevAt, groundKey, biome, fbm, los } from '../world/world.js';
 import { U, patch, crisp, hashc } from './mats.js';
 import { landMaterial, shoreMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm, shine } from './land.js';
 import { ROCKY, rockGeometry } from './rocks3d.js';
-import { emit as light, clearEmitters } from './lights3d.js';
+import { emit as light, clearEmitters, bake, baked } from './lights3d.js';
 import { propKind, propMesh, propShape } from './props3d.js';
 import { initFire, setFires } from './fire3d.js';
 import { initDungeon3d, wall, floor, wallTop, floorAt, massive, torchlight } from './dungeon3d.js';
@@ -34,21 +34,22 @@ const CARD = [22, 14, 14];                      // and beyond this it, and any b
 export const WATER_LAYER = 1;                                          // drawn after everything else, so it can bend it
 
 const flat = (n, y, w = 1) => new THREE.PlaneGeometry(w, w, n, n).rotateX(-Math.PI / 2).translate(0, y, 0), bankGeo = flat(4, 0, 1.006), pondGeo = flat(1, .5);           // a tile at the water's edge; the top of a tile of open water
-let scene = null;
+/** Everything the land is made of, and whether its shadows have changed (shadow3d.js): n counts up, moving while a piece of it falls or slides. */
+export const still = new THREE.Group(), landShade = { n: 0, moving: false };
 const meshes = new Map(), props = new Map();         // terrain key / art sprite -> { mesh, n, tiles }
 const boxGeo = new THREE.BoxGeometry(1, 1, 1), lavaGeo = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);   // wider than its tile: the bank is cut in the shader
-export function initWorld3d(s, gl) { scene = s; photograph(gl); initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor, part: lay }); initParts({ model: propFor, shape: id => meshes.get('#' + id), beam: () => meshFor('beam'), extra, shards: broken }); U.uLit.value = litTex; }
+export function initWorld3d(s, gl) { s.add(still); photograph(gl); initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor, part: lay }); initParts({ model: propFor, shape: id => meshes.get('#' + id), beam: () => meshFor('beam'), extra, shards: broken }); U.uLit.value = litTex; U.uGlow.value = baked; }
 /** An instanced mesh of its own for a shape used only in dungeons (dungeon3d.js). */
 function shape(id, geo, mat) {
   let m = meshes.get('#' + id);
-  if (!m) { const mesh = new THREE.InstancedMesh(geo(), mat(), PROP_CAP); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; scene.add(mesh); meshes.set('#' + id, m = batch(mesh, PROP_CAP)); }
+  if (!m) { const mesh = new THREE.InstancedMesh(geo(), mat(), PROP_CAP); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; still.add(mesh); meshes.set('#' + id, m = batch(mesh, PROP_CAP)); }
   return m;
 }
 /** The shards batch m breaks into: [{ m: a small batch, mid, r }]. */
 function broken(m) {
   const g = m.mesh.geometry; if (m.broken && m.broken.of === g) return m.broken;
   m.broken = shards(g, 2, 4, 2).map(({ geo, mid }) => {
-    const mesh = new THREE.InstancedMesh(geo, m.mesh.material, 32), b = batch(mesh, 32); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; scene.add(mesh); props.set('shard' + mesh.id, b);
+    const mesh = new THREE.InstancedMesh(geo, m.mesh.material, 32), b = batch(mesh, 32); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; still.add(mesh); props.set('shard' + mesh.id, b);
     geo.computeBoundingSphere(); return { m: b, mid, r: geo.boundingSphere.radius };
   });
   m.broken.of = g; return m.broken;
@@ -92,7 +93,7 @@ function meshFor(key) {
   mesh.castShadow = !liquid && !isBeam && !edge; mesh.receiveShadow = !isBeam;
   if (isBeam) mesh.renderOrder = 2;
   if (liquid && !hot) mesh.layers.set(WATER_LAYER);
-  scene.add(mesh);
+  still.add(mesh);
   m = batch(mesh, CAP);
   meshes.set(key, m);
   return m;
@@ -121,7 +122,7 @@ function propFor(key, kind) {
 }
 /** A batch whose copies can come and go softly: each carries a mark, 1 coming, -1 going, 0 neither (mats.js, fade). */
 function plants(mesh) {
-  mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.geometry.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(PROP_CAP), 1)); scene.add(mesh);
+  mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.geometry.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(PROP_CAP), 1)); still.add(mesh);
   return Object.assign(batch(mesh, PROP_CAP), { marks: new Float32Array(PROP_CAP), now: { mat: new Float32Array(PROP_CAP * 16), col: new Float32Array(PROP_CAP * 3), marks: new Float32Array(PROP_CAP) }, keep: 0, some: false, had: false });
 }
 
@@ -137,12 +138,14 @@ function initGrass() {
   const spr = { img: c, w: 12, h: 10, ax: 6, ay: 10, frames: 1 };
   const mesh = new THREE.InstancedMesh(cardGeometry(spr, 2, 34), patch(new THREE.MeshLambertMaterial({ map: crisp(c), alphaTest: .5 }), { sway: 1.1, push: true, thru: .8 }), GRASS_CAP);
   mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; mesh.receiveShadow = true;
-  scene.add(mesh);
+  still.add(mesh);
   grass = batch(mesh, GRASS_CAP);
 }
 
+/** Tall things are drawn before low ones: what they hide is then never painted at all (a fifth off a frame in a forest). */
+function first(mesh) { const g = mesh.geometry; if (mesh.renderOrder || mesh.material.transparent) return; if (!g.boundingBox) g.computeBoundingBox(); mesh.renderOrder = -Math.min(9, g.boundingBox.max.y - g.boundingBox.min.y); }
 /** An instanced mesh with two more buffers: the land as it is (now) and the next version, being built (mat, col, next). What can be seen of `now` is copied to the mesh: `drawn` copies, on the tiles in `at`. */
-const batch = (mesh, cap) => { const f = k => new Float32Array(cap * k), i = k => new Int32Array(cap * k); return { mesh, cap, n: 0, shown: 0, drawn: 0, more: 0, stale: true, mat: f(16), col: f(3), next: i(2), now: { mat: f(16), col: f(3) }, tiles: i(2), at: i(2), from: i(1) }; };
+const batch = (mesh, cap) => { first(mesh); const f = k => new Float32Array(cap * k), i = k => new Int32Array(cap * k); return { mesh, cap, n: 0, shown: 0, drawn: 0, more: 0, stale: true, mat: f(16), col: f(3), next: i(2), now: { mat: f(16), col: f(3) }, tiles: i(2), at: i(2), from: i(1) }; };
 function flush(m) {
   m.shown = m.n; m.stale = true;
   [m.tiles, m.next] = [m.next, m.tiles]; [m.now.mat, m.mat] = [m.mat, m.now.mat]; [m.now.col, m.col] = [m.col, m.now.col];
@@ -178,6 +181,7 @@ function sift(m) {
     if (from[n] !== i || n >= m.drawn) same = false; from[n++] = i;
   }
   if (same && n === m.drawn) return;
+  if (casts) landShade.n++;
   m.stale = false; m.drawn = n; mesh.count = n; mesh.visible = n > 0; mesh.boundingSphere = null;
   const M = mats.array, C = cols.array, a = m.marks && mesh.geometry.attributes.aFade;
   for (let k = 0; k < n; k++) {
@@ -198,6 +202,7 @@ function extra(m, x, y, mat, col) {
 function moveParts(now) {
   for (const m of live) m.more = 0;
   updateParts(now);
+  landShade.moving = live.size > 0;
   for (const m of live) {
     m.mesh.count = m.drawn + m.more; m.mesh.visible = m.mesh.count > 0;
     if (!m.more) { live.delete(m); continue; }
@@ -398,7 +403,7 @@ function* build(jump) {
   if (jump || G.dg) { inT = 0; U.uIn.value = 1; oldX = cx; oldY = cy; } else if (!same) { inT = clock; U.uIn.value = 0; oldX = ox; oldY = oy; }
   upX = cx; upY = cy;
   splatDone(); partsDone(); reveal(shown, jump); if (!G.dg) shade();
-  clearEmitters(); for (const l of lamps) light(...l); setFires(fires);
+  clearEmitters(); for (const l of lamps) light(...l); if (G.dg) bake(los); setFires(fires);
 }
 // ---- the water's edge: every tile within a step of the line is a bent patch of ground with water over it, and the line is where the two meet ----
 const wade = d => (d.kind !== 'liquid' || d.hot ? 0 : d.deep ? 2 : 1);

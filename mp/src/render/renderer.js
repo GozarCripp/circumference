@@ -32,6 +32,7 @@ export const setCameraOffset = fwd('setCameraOffset');
 export const snapCamera = fwd('snapCamera');
 export const getView = fwd('getView', null);
 export const isAnimating = fwd('isAnimating', true);
+export const frameGap = fwd('frameGap', 0);
 export const renderStats = fwd('renderStats', {});
 export const pickTile = fwd('pickTile', null);
 export function tileToClient(x, y) { const r = pick(); return r ? r.tileToClient(x, y) : { x: innerWidth / 2, y: innerHeight / 2 }; }
