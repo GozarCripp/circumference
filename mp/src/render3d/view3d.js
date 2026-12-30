@@ -18,17 +18,17 @@ import { WK } from '../core/util.js';
 import { panelOpen, veil } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
-import { U, CURVE, crisp } from './mats.js';
-import { initWorld3d, updateWorld, invalidate, changed, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
+import { U, CURVE, crisp, hashc } from './mats.js';
+import { initWorld3d, updateWorld, cullWorld, invalidate, changed, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
 import { phone } from './hud3.js';
 import { initPrints, clearPrints, tread } from './prints3d.js';
-import { initGore, updateGore, clearGore, splash, halves, bloody } from './gore.js';
+import { initGore, updateGore, clearGore, splash, halves, shattered, bloody } from './gore.js';
 import { moveFor, STAGGER, CHARGE } from '../game/moves.js';
 import { potColor } from '../game/potions.js';
 import { readDeed, readHit, POTS, CAST } from '../game/pose.js';
 import { ROLLS, loadTier, rollMs } from './roll.js';
-import { stairSide } from './dungeon3d.js';
+import { stairSide, updateWindows } from './dungeon3d.js';
 import { IN, OUT, PACE, inDoor, onStairs } from './passage.js';
 import { tell, moveOf } from '../game/souls.js';
 import { ease, glide, share, gaitOf, GAITS, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './monmotion.js';
@@ -36,7 +36,7 @@ import { initShots, updateShots, flushShots, clearShots, shoot, struck, puff, wa
 import { talkPose, greetPose, idlePose, glance, fearPose, paper, GREET } from './people3d.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
 import { heatAt } from './land.js';
-import { bounce } from './parts3d.js';
+import { bounce, fling } from './parts3d.js';
 import { initSky, updateSky, paintSky, PAPER, sunDir, moonDir } from './sky3d.js';
 import { renderPost } from './post.js';
 import { initLights, updateLights } from './lights3d.js';
@@ -109,10 +109,10 @@ export function init(canvas2d) {
   on('kill', e => {
     const m = e && e.mon; if (!m || !Number.isFinite(m.x)) return;
     outOf(m.x, m.y); const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
-    // how it dies depends on what killed it: blades cut it in two, heavy blunt blows flatten it, the rest topple
-    const how = m.boss ? 'boss' : !bloody() || !a ? 'fall' : blunt ? (a.big ? 'crush' : 'fall') : /thrust|shot|punch/.test(a.style) ? 'fall' : 'cut';
-    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, h: r?.h ?? c.yaw, up: r ? r.zz - r.z : 0, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
-    if (a) spill(m, how === 'fall' ? 26 : 70, how === 'crush' ? 1.8 : 1.4);
+    // how it dies depends on what killed it: bone, stone and wood fly to pieces; blades cut the rest in two, heavy blunt blows flatten it, the rest topple
+    const how = m.boss ? 'boss' : !bloody() || !a ? 'fall' : /skeleton|object|elemental/.test((enemyById(m.id) || {}).arch) ? 'shatter' : blunt ? (a.big ? 'crush' : 'fall') : /thrust|shot|punch/.test(a.style) ? 'fall' : 'cut';
+    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, h: r?.h ?? c.yaw, up: r ? r.zz - r.z : 0, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how, a: c.face });
+    if (a) spill(m, how === 'fall' ? 26 : how === 'shatter' ? 18 : 70, how === 'crush' ? 1.8 : 1.4);
     react.delete(m); hold(how === 'boss' ? 260 : how === 'fall' ? 90 : 140);
   });
   for (const e of ['hail', 'dialog']) on(e, d => { hailed = (d && d.npc) || null; });
@@ -207,7 +207,7 @@ function updateLight(now, a) {
   U.uCloud.value = G.dg ? 0 : .9 * Math.max(0, Math.min(1, sunDir.y * 4)) * (1 - W.dim) * (1 - .5 * hell);
   U.uSee.value = Math.max(1.6, camD + .1); U.uOver.value = open; U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); air.wind += ((G.dg ? 0 : bio === 3 ? 1.6 : 1) - air.wind) * slow; U.uWind.value = air.wind;
 }
-const COL2 = new THREE.Color(), air = { mist: 0, wind: 1 };                    // before the weather adds its own (weather3d.js)
+const SUNWAY = new THREE.Vector3(), COL2 = new THREE.Color(), air = { mist: 0, wind: 1 };                    // before the weather adds its own (weather3d.js)
 
 // ---- drifting motes: pollen, fireflies, snow, ash, sand; a box of points that wraps round the camera ---------------------
 const MOTES = [[0xfff3b0, .25, .05, 5], [0xcfe8a8, .15, .06, 5], [0xcfc8d8, .3, -.06, 4], [0xffffff, .7, -.9, 7], [0xe8cf98, 1.6, .02, 4], [0xff6a1a, .25, .55, 5]];   // colour, drift, fall, size by biome
@@ -384,12 +384,15 @@ function creatures(now, dt) {
   }
   for (const m of react.keys()) if (!G.mons.includes(m)) react.delete(m);
   for (let i = ghosts.length - 1; i >= 0; i--) {                  // the dead topple and dissolve
-    const g = ghosts[i], t = T - g.t0, k = t / (g.how === 'boss' ? FALL.ms : g.how === 'fall' ? 520 : 1100); if (k >= 1) { ghosts.splice(i, 1); continue; }
-    const z = standY(Math.round(g.x), Math.round(g.y)) + Math.max(0, g.up - 5 * (t / 1000) ** 2), n = g.how === 'cut' ? 2 : 1;
+    const g = ghosts[i], t = T - g.t0, k = t / (g.how === 'boss' ? FALL.ms : g.how === 'fall' ? 520 : g.how === 'shatter' ? 2600 : 1100); if (k >= 1) { ghosts.splice(i, 1); continue; }
+    const z = standY(Math.round(g.x), Math.round(g.y)) + Math.max(0, g.up - 5 * (t / 1000) ** 2), bits = g.how === 'shatter' && shattered(g.spr), n = bits ? bits.length : g.how === 'cut' ? 2 : 1;
     for (let h = 0; h < n; h++) {
-      const m = card(g.spr, g.x, g.y, z, g.sc, null, k < .5, g.how === 'cut' ? undefined : g.h);
+      const m = card(g.spr, g.x, g.y, z, g.sc, null, k < .5, g.how === 'cut' || bits ? undefined : g.h);
       m.material.alphaTest = .5 * (1 - k * k); m.material.opacity = 1 - k ** 4;
-      if (g.how === 'boss') {                                      // a boss goes down slowly: light breaks out of it, it burns away as embers
+      if (bits) {                                                  // away from the blow, a bounce or two, and it lies in bits
+        const { geo, mid } = bits[h], r = hashc(h, g.spr.w, 5), q = hashc(h, g.spr.h, 6), f = t / 1000, far = (1 - Math.exp(-2.4 * f)) / 2.4, v = 1 + 2.4 * r, side = mid.x * g.sc * (1 + 3 * v * far), low = .05 + .1 * r;
+        m.geometry = geo; m.position.x += Math.cos(c.yaw) * side - Math.sin(g.a) * v * far; m.position.z -= Math.sin(c.yaw) * side + Math.cos(g.a) * v * far; m.position.y += low + fling(f, Math.max(0, mid.y * g.sc - low), 1 + 3 * q); m.rotation.z = (q - .5) * 16 * far;
+      } else if (g.how === 'boss') {                               // a boss goes down slowly: light breaks out of it, it burns away as embers
         const p = rest(NEW), f = fallPose(p, t), hot = ease(200, FALL.thud, t);
         m.castShadow = f < .5; m.material.opacity = 1 - f ** 4; m.material.alphaTest = .5 * (1 - f * f) + .01; m.position.y += p.up; m.scale.set(g.sc * p.sx, g.sc * p.sy, g.sc * p.sx); m.rotation.x = p.pit; m.rotation.z = g.side * p.rol;
         m.material.emissive.setRGB(1, .5 + .3 * f, .16 + .3 * f); m.material.emissiveIntensity = (.25 + .9 * hot) * (.7 + .3 * Math.sin(t / (90 - 50 * hot))) + 2 * f;
@@ -612,7 +615,8 @@ export function render(now) {
   updateWorld(Math.round(c.x), Math.round(c.y), artVer, now); floorMap = G.dg ? G.dg.floors[G.dg.i].map : null;
   if (door && !door.out) arrive();
   heroes(now, dt); cam(dt); camera.updateMatrixWorld();
-  const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateWeather(now, camera, camZ, c.yaw, night, tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateDust(now, dt);
+  U.uHero.value.set(c.x, c.y); cullWorld(camera, camD + 1.8, !G.dg && sun.castShadow ? SUNWAY.copy(sun.position).sub(sun.target.position).normalize() : null, now);
+  const hour = hourNow(dt); updateSky(hour, camera.position, !G.dg); updateLight(now, hour); updateWeather(now, camera, camZ, c.yaw, night, tier); updateFire(now, G.turn); updateLights(c.x, c.y, now); updateWindows(c.x, c.y, Math.max(0, Math.min(1, 2 - 2 * dayInfo(clockT).light))); adapt(dt); updateDust(now, dt);
   myShot(); updateShots(Math.min(400, raw), t0, standY); creatures(now, dt); flushShots(); updateLife(dt, now, night > .5); updateGore(performance.now() < c.stop ? 0 : dt); updateSparks(Math.min(100, raw), camZ, night);
   aim(dt);
   U.uPool.value = G.dg ? 1 : 0; draw(now);
@@ -622,10 +626,18 @@ export function render(now) {
   stats.ms = performance.now() - t0; stats.frame += (raw - stats.frame) * .05;
   govern(raw);
 }
+// ---- eye adaptation: the eye is set for the light it has been in. Step out of a dungeon and the day blinds you; step in and it is dark until you get used to it ----
+let eye = 0, dazzle = 1;
+/** shortcut: goes by the light of the place, not by what is on the screen; reading the screen back is slow on phones. */
+function adapt(dt) {
+  const light = G.dg ? .3 : 1 - .6 * night, k = STILL || !eye ? 1 : 1 - Math.exp(-dt / (light > eye ? 900 : 1700)); eye = Math.exp(Math.log(eye || light) * (1 - k) + Math.log(light) * k);
+  const was = dazzle; dazzle = Math.max(.68, Math.min(2.3, light / eye)); if (Math.abs(dazzle - 1) < .02) dazzle = 1;
+  const css = TIERS[tier].post || dazzle === 1 ? '' : `brightness(${dazzle.toFixed(2)})`; if (was !== dazzle || cv3.style.filter !== css) cv3.style.filter = css;                   // low graphics has no pass of its own to do it in
+}
 function draw(now) {
   gl.info.reset(); U.uFine.value = tier === 'low' ? 0 : 1;
   const hurt = Math.max(0, 1 - (performance.now() - hurtT) / 500) * .8, low = !G.over && G.P.hp / G.P.max < .25 ? .3 + .15 * Math.sin(now / 180) : 0;
-  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
+  if (TIERS[tier].post) renderPost(gl, scene, camera, night, Math.max(hurt, low), haze, hell, dazzle); else { U.uRefr.value = 0; camera.layers.enable(WATER_LAYER); gl.setRenderTarget(null); gl.render(scene, camera); }
 }
 
 /** The aiming dot fades in and out, and slides to a new enemy: only the gap to it eases away, so it never trails a moving one. */

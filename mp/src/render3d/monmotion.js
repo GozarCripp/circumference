@@ -34,6 +34,7 @@ export const rest = p => { p.push = p.up = p.pit = p.rol = 0; p.sx = p.sy = 1; r
 export function windPose(p, el, ticks, big, leap, lead) {
   const end = ticks * 250, go = end - lead, k = tell(el, ticks) * (big ? 1.9 : 1), s = ease(go - STRIKE, go, el) * (lead ? 1 - ease(go, go + 200, el) : 1), air = leap ? Math.min(1, Math.max(0, (el - end + LEAP) / LEAP)) : 0, coil = k * (lead && el > go ? 0 : 1) * (1 - Math.max(s, Math.min(1, air * 4)));
   p.push += .2 * coil - (lead ? .15 : .5) * s; p.sy *= 1 - .16 * coil + .1 * s; p.sx *= 1 + .1 * coil + .06 * s; p.pit += -.08 * coil + .22 * s;
+  if (!lead) { const smear = 4 * s * (1 - s); p.sx *= 1 + .75 * smear; p.sy *= 1 - .22 * smear; }          // a smear frame: for an instant, half way there, it is drawn out along the blow
   p.up += .5 * Math.sin(air * Math.PI); return k;
 }
 /** Adds a stagger, el ms into `ms`: reel back, drop to a knee, struggle up. */

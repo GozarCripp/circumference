@@ -104,12 +104,24 @@ function trims(mat, slot, heavy, rest) {
 
 // ---- weapons: forged in Blender by docs/blender/weapons.py -------------------------------------------------------------
 const WEPS = loadBin(await fetchBin('weapons'), false);
-/** Steel (colour alpha 1) has a hard glint and takes blood; a charging weapon heats up. */
-function steel() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, side: THREE.DoubleSide }), u = m.userData.u = { uBlood: { value: 0 }, uHot: { value: 0 }, uLen: { value: 1 } };
+/** aSide: how far each point is, sideways, from the middle of the weapon at its height, so that a curved blade has a trailing side too. */
+for (const g of Object.values(WEPS)) {
+  const P = g.attributes.position, box = new Map(), band = i => Math.floor(P.getY(i) / .07), side = new Float32Array(P.count * 2);
+  for (let i = 0; i < P.count; i++) { const k = band(i), b = box.get(k) || box.set(k, [9, -9, 9, -9]).get(k), x = P.getX(i), z = P.getZ(i); b[0] = Math.min(b[0], x); b[1] = Math.max(b[1], x); b[2] = Math.min(b[2], z); b[3] = Math.max(b[3], z); }
+  for (let i = 0; i < P.count; i++) { const b = box.get(band(i)); side[2 * i] = P.getX(i) - (b[0] + b[1]) / 2; side[2 * i + 1] = P.getZ(i) - (b[2] + b[3]) / 2; }
+  g.setAttribute('aSide', new THREE.BufferAttribute(side, 2));
+}
+/** Steel (colour alpha 1) has a hard glint and takes blood; a charging weapon heats up. In the fast part of a blow it smears: its trailing side is drawn out, in
+ * ragged streaks, towards where it was a moment ago (uWas). like: the other hand's steel, to share the blood and the heat with. */
+function steel(like) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, side: THREE.DoubleSide }), u = m.userData.u = { uBlood: { value: 0 }, uHot: { value: 0 }, uLen: { value: 1 }, ...(like && like.userData.u), uSmear: { value: 0 }, uWas: { value: new THREE.Matrix4() } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u, { uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uZen: U.uZen });
-    s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
+    s.vertexShader = 'uniform float uSmear, uLen; uniform mat4 uWas; attribute vec2 aSide; varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;').replace('#include <project_vertex>', `
+      vec4 at = modelMatrix * vec4(transformed, 1.);
+      if (uSmear > 0.) { vec3 back = (uWas * vec4(transformed, 1.)).xyz - at.xyz; float L = max(length(back), 1e-4), behind = dot(mat3(modelMatrix) * vec3(aSide.x, 0., aSide.y), back / L);
+        at.xyz += back * min(1., .75 / L) * uSmear * smoothstep(.001, .012, behind) * smoothstep(.2, .85, position.y / uLen) * (.25 + .75 * fract(sin(floor(position.y * 34.) * 12.99) * 43758.5)); }
+      vec4 mvPosition = viewMatrix * at; gl_Position = projectionMatrix * mvPosition;`);
     s.fragmentShader = ENV + 'uniform float uBlood, uHot, uLen; varying vec3 vO;\n' + s.fragmentShader.replace('#include <color_fragment>', `diffuseColor.rgb *= vColor.rgb;
       vec3 bq = floor(vO * 70.); float bn = fract(sin(dot(bq, vec3(12.99, 78.23, 37.72))) * 43758.5), run = .5 + .5 * sin(vO.y * 23. + vO.z * 61.) ;
       float gore = step(1. - uBlood * 1.15 * smoothstep(.1, .75, vO.y / uLen), bn * .45 + run * .55) * step(.01, uBlood);
@@ -162,16 +174,17 @@ export function makeHero(scene) {
   const skin = (geo, kind) => { const m = new THREE.SkinnedMesh(geo, body(kind)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.bind(skel, new THREE.Matrix4()); root.add(m); return m; };
   for (const k in GEOS) parts[k] = skin(GEOS[k], k.includes('_') ? 1 : 0);
   for (const s of SLOTS) trim[s] = Object.assign(skin(new THREE.BufferGeometry(), 2), { visible: false, wag: [] });
-  root.scale.setScalar(.95);
+  const TALL = .95; root.scale.setScalar(TALL);
   let look = '', walk = 0, still = 0;
-  const grip = joint(hand, 0, -.06, 0), gripL = joint(hL, 0, -.06, 0), wmat = steel(), wu = wmat.userData.u;
-  const [wep, off] = [grip, gripL].map(g => { const m = new THREE.Mesh(undefined, wmat); m.castShadow = true; m.frustumCulled = false; g.add(m); return m; });
+  const grip = joint(hand, 0, -.06, 0), gripL = joint(hL, 0, -.06, 0), wmat = steel(), wu = wmat.userData.u, omat = steel(wmat);
+  const [wep, off] = [grip, gripL].map(g => { const m = new THREE.Mesh(undefined, g === grip ? wmat : omat); m.castShadow = true; m.frustumCulled = false; g.add(m); return m; });
   // slash trail: a ribbon through where the blade has just been
   const TP = 14, SUB = 4, TN = (TP - 1) * SUB + 1, tpos = new Float32Array(TN * 6), tcol = new Float32Array(TN * 6), tgeo = new THREE.BufferGeometry(), past = [], A = new THREE.Vector3(), B = new THREE.Vector3(), TC = new THREE.Color();
   tgeo.setAttribute('position', new THREE.BufferAttribute(tpos, 3)); tgeo.setAttribute('color', new THREE.BufferAttribute(tcol, 3));
   tgeo.setIndex([...Array(TN - 1).keys()].flatMap(i => [2 * i, 2 * i + 1, 2 * i + 3, 2 * i, 2 * i + 3, 2 * i + 2]));
   const trail = new THREE.Mesh(tgeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   trail.frustumCulled = false; trail.visible = false; scene.add(trail);
+  const wake = Array.from({ length: 8 }, () => ({ t: 0, m: new THREE.Matrix4(), x: 0, y: 0, z: 0 })); let wakes = 0, wakeOf = null, clock = 0;      // where the weapon has been, newest first
   let held = 'low', len = 1, tip = null, lash = null;
   const back = joint(chest, 0, .1, .3);                                               // climbing, the weapon goes on the back
 
@@ -210,6 +223,14 @@ export function makeHero(scene) {
   flask.geometry.setAttribute('color', fcol); flask.visible = false; gripL.add(flask); flask.rotation.set(-.34, .16, -.88);           // its neck at the mouth in the drinking pose
   const tackle = makeTackle(scene, root, grip, flask.material);
   let mode = '', from = null, fade = 0, fadeMs = 0, slowF = 0, slowS = 0, spd = 0, ox = 0, oy = 0, dir = 0, rev = false, turn = 0, feet = null, stepAt = 1, stepFrom = 0, was = 0, headY = 0, wet = 0, down = 0, sat = 0, knelt = 0, stroke = 0, stow = 1e4, flaskCol = '', supine = false, slotOf = grip, warm = 3;
+  /** Smears weapon L by how fast its tip (at B) goes. While a hit freezes the world, the smear hangs in the air with it. */
+  function smear(L, dt) {
+    if (L !== wakeOf) { wakeOf = L; wakes = 0; wu.uSmear.value = omat.userData.u.uSmear.value = 0; } if (dt <= 0 || lash) return;
+    clock += dt; const w = wake.pop(); wake.unshift(w); w.t = clock; w.m.copy(L.matrixWorld); w.x = B.x; w.y = B.y; w.z = B.z; wakes = Math.min(wake.length, wakes + 1);
+    let i = 1; while (i < wakes - 1 && clock - wake[i].t < 40) i++;
+    const o = wake[i], u = L.material.userData.u, v = i < wakes ? Math.hypot(w.x - o.x, w.y - o.y, w.z - o.z) / Math.max(1, clock - o.t) * 1000 : 0;            // tiles a second
+    u.uSmear.value = clamp((v - 5) / 9, 0, 1); u.uWas.value.copy(o.m);
+  }
   /** The wrist, so that the weapon's angle does not depend on the elbow's. */
   const wrist = () => (held === 'worn' ? 0 : T.haX - T.fRx);
   /** Lay pose o over the targets, p of the way. */
@@ -296,7 +317,7 @@ export function makeHero(scene) {
   }
   const node = (j, out) => { j = clamp(j, 0, LASH - 1) * 3; return out.set(lash.p[j], lash.p[j + 1], lash.p[j + 2]).applyMatrix4(MX); };
   const ease = (o, ax, v, k) => { o.rotation[ax] += (v - o.rotation[ax]) * k; };
-  return { root, blood(k) { if (bloody()) wu.uBlood.value = Math.min(1, wu.uBlood.value + k); }, dispose() { tackle.dispose(); scene.remove(root, trail); tgeo.dispose(); if (lash) lash.g.dispose(); trail.material.dispose(); wmat.dispose(); skel.dispose(); for (const m of [...Object.values(parts), ...Object.values(trim)]) m.material.dispose(); }, update(P, st, dt) {
+  return { root, blood(k) { if (bloody()) wu.uBlood.value = Math.min(1, wu.uBlood.value + k); }, dispose() { tackle.dispose(); scene.remove(root, trail); tgeo.dispose(); if (lash) lash.g.dispose(); trail.material.dispose(); wmat.dispose(); omat.dispose(); skel.dispose(); for (const m of [...Object.values(parts), ...Object.values(trim)]) m.material.dispose(); }, update(P, st, dt) {
     dress(P);
     root.position.set(st.x, st.z, st.y); root.rotation.y = st.face;
     const now = performance.now(), v = st.speed, near = ms => 1 - Math.exp(-dt / ms), a = st.act, swims = st.swim && !st.cl;
@@ -326,7 +347,7 @@ export function makeHero(scene) {
       aLx: -sw * (.5 + .4 * dash) + .08 + .1 * dash, aLy: 0, aLz: -.13 - .02 * breath, aRx: sw * .4 + .33, aRz: .16 + .02 * breath, fLx: .3 + .55 * run + .75 * dash + .15 * sw, fRx: .38 + .4 * run + .3 * dash, haX: -.75, haZ: -.6, roll: 0, fast: 14, mix: 190 });
     const pose = (k, sd) => { foot(k, g.duty, fo); const s = fo.s - .12, lift = fo.h * (g.lift + .13 * wet) * (1 - e); return [s * g.half * cf + (sd < 0 ? .05 : -.05) * e, s * g.half * cs * .7 + sd * (.03 * e - .035 * run) - sway, lift + Math.max(0, -sd * stepping)]; };
     const [lf, ls, lh] = pose(walk, -1), [rf, rs, rh] = pose(walk + .5, 1); legs(h, lf + .3 * braking - dip * .5, ls, lh, rf - dip * 1.6, rs, rh); T.midY = h + HIP;
-    let doing = 'go', spin = 0, tr = 0;
+    let doing = 'go', spin = 0, tr = 0, dart = 0;
     if (held === 'shoulder') Object.assign(T, { aRx: .75 + sw * .08, fRx: 1.75, haX: .95, haZ: 0, aRz: .1 });
     else if (held === 'upright') Object.assign(T, { aRx: .55 + sw * .12, fRx: .7, haX: .15 - .5 * run, haZ: -.05, aRz: .12 });
     else if (held === 'bow') Object.assign(T, { haX: .45 - sw * .45 - .35, haZ: 0 });
@@ -350,7 +371,7 @@ export function makeHero(scene) {
     if (st.dead || (down > 0 && !a)) doing = 'down';
     else if (st.cl) { climb(st.cl, now); T.hy = T.shX = T.midZ = T.chZ = T.neY = 0; T.mix = 0; doing = 'climb'; }
     else if (rolling) {
-      const k = Math.min(1, a.t / (a.dur * .82)), tuck = Math.sin(Math.min(1, k * 1.15) * Math.PI); doing = 'roll';
+      const k = Math.min(1, a.t / (a.dur * .82)), tuck = Math.sin(Math.min(1, k * 1.15) * Math.PI); doing = 'roll'; dart = Math.sin(Math.min(1, a.t / 190) * Math.PI);
       Object.assign(T, { chX: -1.2 * tuck, neX: -.9 * tuck, lLx: 2 * tuck, lRx: 1.8 * tuck, aLx: 1.2 * tuck, aRx: 1.1 * tuck, fLx: .4 + 1.3 * tuck, fRx: .4 + 1.1 * tuck, kLx: -2.1 * tuck, kRx: -2 * tuck, haX: -.6, fast: 28, mix: 0, midY: .8 - .34 * tuck, hy: 0, chY: 0, neY: 0, shX: 0, haZ: 0 });
       T.midX = k >= .95 ? 0 : -Math.PI * 2 * Math.min(1, k * 1.06); R.midX.cur = T.midX;
     } else if (a && a.k === 'back') { doing = 'back'; Object.assign(T, { chX: -.5, midY: .72 + .14 * Math.sin(Math.min(1, a.t / 260) * Math.PI), lLx: .9, lRx: -.5, aLx: .8, haZ: 0, hy: 0, fast: 45, mix: 0 }); }
@@ -417,13 +438,15 @@ export function makeHero(scene) {
     // a blade remembers its work for a while; a held blow heats it
     wu.uBlood.value = Math.max(0, wu.uBlood.value - dt / 40000);
     const hot = a && a.k === 'swing' ? (a.full ? 1 : a.ch > 0 ? Math.min(1, a.ch / 750) * .55 + (a.ch >= 750 ? .45 : 0) : 0) : 0; wu.uHot.value += (hot - wu.uHot.value) * (1 - Math.exp(-dt / 90));
+    root.scale.set(TALL * (1 - .1 * dart), TALL * (1 - .12 * dart), TALL * (1 + .38 * dart));                // the first instant of a roll is a smear too
     if (tr > .02) {
       root.updateMatrixWorld(true);
       const L = blow && blow.other ? off : wep, sg = held === 'worn' ? -1 : 1;
       A.set(0, sg * len * (held === 'worn' ? .1 : tip ? .85 : len > .9 ? .62 : .5), 0); if (tip) B.copy(tip); else B.set(0, sg * len, 0); L.localToWorld(A); L.localToWorld(B);
       if (lash) { A.fromArray(lash.p, 3 * (LASH - 4)); B.fromArray(lash.p, 3 * (LASH - 1)); }
+      smear(L, dt);
       if (dt > 0) { past.unshift([A.x, A.y, A.z, B.x, B.y, B.z]); if (past.length > TP) past.pop(); }
-    } else if (dt > 0) past.pop(), past.pop();
+    } else { if (dt > 0) past.pop(), past.pop(); wakes = 0; wu.uSmear.value = omat.userData.u.uSmear.value = 0; }
     trail.visible = past.length > 1;
     if (trail.visible) {
       TC.set(a && a.full ? '#ff7a2a' : wu.uBlood.value > .35 ? '#ff6a5a' : P.wep && P.wep.col && P.wep.q !== 'Plain' ? P.wep.col : '#fff2c8');

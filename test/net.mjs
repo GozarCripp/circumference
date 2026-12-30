@@ -46,6 +46,8 @@ if (!isMainThread) {
   a.postMessage(['sleep', 3500]); await wait(4500); await until('a guest that nodded off', oneRoom('A,B,C,D'));
   assert.ok(s.slice(1).every(p => p.key && !s[3].leaked.includes(p.key)), 'nobody hears a key that was not asked for');
   assert.ok(s.every(p => p.rooms === 'circ.room.' + code), 'old rooms are cleared away');
+  all[3].postMessage(['sleep', 6000]); await wait(7500); s = await until('a guest whose line dropped knocks again', oneRoom('A,B,C,D'));      // the host has given D up; D may not know
+  const then = s.map(p => p.turn); await wait(1500); s = await Promise.all(all.map(state)); s.forEach((p, i) => assert.ok(p.turn > then[i], 'after the drop, player ' + i + ' is frozen'));
   await wait(Math.max(0, 21000 - (Date.now() - opened)));                          // B has been the host for longer than YIELD
   const evil = new BroadcastChannel('circ-room-' + code), forge = msg => evil.postMessage({ from: 'evil', k: 'msg', to: null, msg });
   forge({ t: 'roster', since: 1, list: [] }); forge({ t: 'welcome', you: 1, snap: { ws: 960, since: 1, heroes: [] } }); await wait(1500);

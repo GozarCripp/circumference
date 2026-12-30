@@ -4,15 +4,17 @@
 // world3d.js build() calls wall(), floor() and stairs() for each tile it shows.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { G } from '../core/state.js';
-import { terr, los } from '../world/world.js';
+import { terr, los, isSeen } from '../world/world.js';
 import { TERRAIN } from '../data/terrain.js';
+import { DTYPE } from '../data/dungeons.js';
 import { rooms } from '../world/dungeon.js';
-import { patch, hashc } from './mats.js';
+import { U, patch, hashc } from './mats.js';
 import { landMaterial, rockMaterial } from './land.js';
 
 const LOW = 2.05, TALL = 3.4, SUNK = -.15;                    // wall heights: passage, room; passages lie a step lower
 const DAIS = [[2.6, .15], [1.6, .3]];                         // the round steps under the chest: radius, height
 const STYLE = { jwall: 'temple', swall: 'timber', wall: 'castle', cwall: 'castle', pwall: 'tomb', hwall: 'hell', mwall: 'cave', rock: 'cave', srock: 'cave' };
+const SILL = { castle: 2.6, timber: 2.5, tomb: 2.85, temple: 2.05 };      // how high the middle of a barred window is; none in caves, nor in hell
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // ---- reading the floor once: heights and torchlight per tile -------------------------------------------------------------
@@ -39,7 +41,14 @@ function plan() {
   if (dais) for (const [r, h] of DAIS) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (Math.hypot(a, b) <= r) lift[(dais[1] + b) * s + dais[0] + a] = h;
   const alcove = new Map();                                    // wall tile -> the stairs that run into it
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if (f.map[y][x] === 'up' || f.map[y][x] === 'down') { const side = SIDES.find(([a, b]) => solid(x + a, y + b) && !column[(y + b) * s + x + a]); if (side) alcove.set((y + side[1]) * s + x + side[0], [side, f.map[y][x] === 'up']); }
-  p = { s, solid, room, column, top, warm, lift, dais, alcove };
+  // barred windows high in the walls of the halls: one here and there, never in a place that is meant to be dark
+  const windows = new Map(), sill = SILL[STYLE[f.map[0][0]]], type = DTYPE[G.dg.type];
+  if (sill && !(type && type.twist === 'dark')) for (let y = 1; y < s - 1; y++) for (let x = 1; x < s - 1; x++) {
+    if (!solid(x, y) || column[y * s + x] || alcove.has(y * s + x) || hashc(x, y, 91) > .5) continue;
+    const side = SIDES.find(([a, b]) => [1, 2, 3].every(k => room[(y + b * k) * s + x + a * k] && !solid(x + a * k, y + b * k)) && [-1, 1].every(e => solid(x + b * e, y + a * e) && !solid(x + a + b * e, y + b + a * e)) && f.map[y + b][x + a] !== 'torch');
+    if (side && [...windows.values()].every(w => Math.hypot(w.x - x, w.y - y) > 6)) windows.set(y * s + x, { x, y, dx: side[0], dy: side[1], z: sill, lean: .5 * (hashc(x, y, 92) - .5) });
+  }
+  p = { s, solid, room, column, top, warm, lift, dais, alcove, windows };
   plans.set(f.map, p);
   return p;
 }
@@ -48,6 +57,12 @@ const at = (p, a, x, y, no = 0) => (p && x >= 0 && y >= 0 && x < p.s && y < p.s 
 export const wallTop = (x, y, forCamera) => { const p = plan(); return p && forCamera && at(p, p.column, x, y) ? 0 : at(p, p && p.top, x, y, LOW); };
 /** Whether (x, y) is rock right through: no column or stairs stand in it. */
 export const massive = (x, y) => { const p = plan(); return !!p && p.solid(x, y) && !at(p, p.column, x, y) && !p.alcove.has(y * p.s + x); };
+/** The three nearest windows shine onto the floor (mats.js, bars): by day warm, by night with the moon. The fourth is always dark, so none is ever seen to change over. */
+export function updateWindows(x, y, night) {
+  const p = G.dg && plan(), near = p ? [...p.windows.values()].filter(w => isSeen(w.x + w.dx, w.y + w.dy)).map(w => [Math.hypot(w.x - x, w.y - y), w]).sort((a, b) => a[0] - b[0]) : [], edge = Math.min(15, near[3] ? near[3][0] : 15);
+  U.uWinCol.value.setRGB(1.1 - .75 * night, 1 - .45 * night, .8 + .15 * night).multiplyScalar(4.6 - 1.4 * night);
+  for (let i = 0; i < 3; i++) { const [d, w] = near[i] || [99]; if (w) { U.uWin.value[i].set(w.x + w.dx * .5, w.z, w.y + w.dy * .5, Math.max(0, Math.min(1, (edge - d) / 2))); U.uWinTo.value[i].set(w.dx, w.dy, w.lean); } else U.uWin.value[i].w = 0; }
+}
 /** Which way the stairs at (x, y) of a floor run into the wall: [dx, dy, up], or null. map: a floor that has been drawn. */
 export function stairSide(map, x, y) { const p = plans.get(map); for (const s of p ? SIDES : []) { const a = p.alcove.get((y + s[1]) * p.s + x + s[0]); if (a && a[0] === s) return [...s, a[1]]; } return null; }
 /** Height of the floor at (x, y): sunk in passages, raised on the dais. */
@@ -103,6 +118,12 @@ export function wall(d, x, y, tone) {
     const room = at(p, p.room, fx, fy), base = at(p, p.lift, fx, fy), roof = room ? H : LOW, r = hashc(x * 3 + dx, y * 3 + dy, 21), c4 = ((dx ? y : x) % 4 + 4) % 4, torch = terr(fx, fy).key === 'torch';
     /** A block on this face: a = along the wall, z0 = foot, w wide, h high, t thick. */
     const slab = (m, a, z0, w, h, t, c = col()) => W.put(m, x, y, x + dx * (.5 + t / 2 - .04) + (dx ? 0 : a), base + z0 + h / 2, y + dy * (.5 + t / 2 - .04) + (dx ? a : 0), w, h, t, dx ? Math.PI / 2 : 0, c);
+    const win = p.windows.get(y * p.s + x);
+    if (win && win.dx === dx && win.dy === dy) {
+      slab(W.shape('pane', block, glow), 0, win.z - .45, .8, .9, .06, C.setRGB(1.5, 1.45, 1.3));
+      for (const a of [-.135, .135]) slab(box, a, win.z - .5, .06, 1, .12, col(.3)); slab(box, 0, win.z - .08, .85, .06, .12, col(.3));
+      for (const a of [-.46, .46]) slab(box, a, win.z - .55, .14, 1.1, .16, col(1.1)); slab(rail, 0, win.z - .6, 1.06, .14, .24, col(1.15)); slab(rail, 0, win.z + .44, 1.06, .16, .2, col(1.15));
+    }
     if (style === 'cave') {
       const b = stone('blob', blob, d.key), w = .9 + .5 * r, far = room && !torch;
       slab(b, .3 * (r - .5), roof * (.12 * r - .12) - .3, w, roof * .78, far ? .75 : .3, col(.9)); slab(b, .5 * (.5 - r), -.25, w * .8, .5 + .5 * r, far ? .8 : .35, col(.85));

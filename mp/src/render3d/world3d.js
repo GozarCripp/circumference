@@ -18,8 +18,11 @@ import { cardMesh, photograph, CARDED } from './cards3d.js';
 import { treeMesh, TREE_KINDS, DEAD_KINDS } from './trees3d.js';
 import { initParts, lay, start, partsDone, clearParts, changedAt, updateParts } from './parts3d.js';
 import { ease } from './monmotion.js';
+import { shards } from './fracture3d.js';
+import { look, halfView, SLACK } from './cull3d.js';
 
 const DRAW_R = 44, REBUILD = 6, PROP_FAR = 34, LOW_FAR = 24, GRASS_R = 20;
+const SPAN = 2 * DRAW_R + 3;                         // tiles across the maps kept of the land around you
 const CAP = 8192, PROP_CAP = 2048, GRASS_CAP = 6600;
 const ZG = 0.11, ZS = 0.24, WALL_H = 1.9;           // world units per height unit: ground, solid columns; wall height
 export const PX = 26;                                // art pixels per world unit
@@ -34,12 +37,21 @@ const flat = (n, y, w = 1) => new THREE.PlaneGeometry(w, w, n, n).rotateX(-Math.
 let scene = null;
 const meshes = new Map(), props = new Map();         // terrain key / art sprite -> { mesh, n, tiles }
 const boxGeo = new THREE.BoxGeometry(1, 1, 1), lavaGeo = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);   // wider than its tile: the bank is cut in the shader
-export function initWorld3d(s, gl) { scene = s; photograph(gl); initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor, part: lay }); initParts({ model: propFor, shape: id => meshes.get('#' + id), beam: () => meshFor('beam'), extra }); U.uLit.value = litTex; }
+export function initWorld3d(s, gl) { scene = s; photograph(gl); initFire(s); initDungeon3d({ shape, put, emit, burn, model: propFor, part: lay }); initParts({ model: propFor, shape: id => meshes.get('#' + id), beam: () => meshFor('beam'), extra, shards: broken }); U.uLit.value = litTex; }
 /** An instanced mesh of its own for a shape used only in dungeons (dungeon3d.js). */
 function shape(id, geo, mat) {
   let m = meshes.get('#' + id);
   if (!m) { const mesh = new THREE.InstancedMesh(geo(), mat(), PROP_CAP); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; scene.add(mesh); meshes.set('#' + id, m = batch(mesh, PROP_CAP)); }
   return m;
+}
+/** The shards batch m breaks into: [{ m: a small batch, mid, r }]. */
+function broken(m) {
+  const g = m.mesh.geometry; if (m.broken && m.broken.of === g) return m.broken;
+  m.broken = shards(g, 2, 4, 2).map(({ geo, mid }) => {
+    const mesh = new THREE.InstancedMesh(geo, m.mesh.material, 32), b = batch(mesh, 32); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; scene.add(mesh); props.set('shard' + mesh.id, b);
+    geo.computeBoundingSphere(); return { m: b, mid, r: geo.boundingSphere.radius };
+  });
+  m.broken.of = g; return m.broken;
 }
 function put(m, x, y, px, h, py, sx, sy, sz, turn, col) { if (m.n >= m.cap) return; M4.compose(V3.set(px, h, py), QY.setFromAxisAngle(UP, turn), SC.set(sx, sy, sz)); add(m, x, y, col); }
 
@@ -110,7 +122,7 @@ function propFor(key, kind) {
 /** A batch whose copies can come and go softly: each carries a mark, 1 coming, -1 going, 0 neither (mats.js, fade). */
 function plants(mesh) {
   mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.geometry.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(PROP_CAP), 1)); scene.add(mesh);
-  return Object.assign(batch(mesh, PROP_CAP), { marks: new Float32Array(PROP_CAP), keep: 0, some: false, had: false });
+  return Object.assign(batch(mesh, PROP_CAP), { marks: new Float32Array(PROP_CAP), now: { mat: new Float32Array(PROP_CAP * 16), col: new Float32Array(PROP_CAP * 3), marks: new Float32Array(PROP_CAP) }, keep: 0, some: false, had: false });
 }
 
 // ---- grass and flowers: small cards scattered on living ground near the hero ---------------------------------------
@@ -129,31 +141,67 @@ function initGrass() {
   grass = batch(mesh, GRASS_CAP);
 }
 
-/** An instanced mesh with a back buffer: the next version is written to mat/col/next while the old one stays on screen. */
-const batch = (mesh, cap) => ({ mesh, cap, n: 0, shown: 0, more: 0, mat: new Float32Array(cap * 16), col: new Float32Array(cap * 3), next: new Int32Array(cap * 2), tiles: new Int32Array(cap * 2) });
+/** An instanced mesh with two more buffers: the land as it is (now) and the next version, being built (mat, col, next). What can be seen of `now` is copied to the mesh: `drawn` copies, on the tiles in `at`. */
+const batch = (mesh, cap) => { const f = k => new Float32Array(cap * k), i = k => new Int32Array(cap * k); return { mesh, cap, n: 0, shown: 0, drawn: 0, more: 0, stale: true, mat: f(16), col: f(3), next: i(2), now: { mat: f(16), col: f(3) }, tiles: i(2), at: i(2), from: i(1) }; };
 function flush(m) {
-  const { mesh } = m, put = (attr, src, k) => { attr.array.set(src.subarray(0, m.n * k)); attr.clearUpdateRanges(); attr.addUpdateRange(0, m.n * k); attr.needsUpdate = true; };
-  if (m.marks && (m.some || m.had)) mark(m, m.n, Math.max(m.n, m.shown));
-  mesh.count = m.shown = m.n; m.more = 0; mesh.visible = m.n > 0; mesh.boundingSphere = null;
-  [m.tiles, m.next] = [m.next, m.tiles];
-  if (m.n) { put(mesh.instanceMatrix, m.mat, 16); put(mesh.instanceColor, m.col, 3); }
+  m.shown = m.n; m.stale = true;
+  [m.tiles, m.next] = [m.next, m.tiles]; [m.now.mat, m.mat] = [m.mat, m.now.mat]; [m.now.col, m.col] = [m.col, m.now.col];
+  if (m.marks) { [m.now.marks, m.marks] = [m.marks, m.now.marks]; m.had = m.some; }
 }
-function mark(m, n, high) { const a = m.mesh.geometry.attributes.aFade; a.array.set(m.marks.subarray(0, n)); a.array.fill(0, n); a.clearUpdateRanges(); a.addUpdateRange(0, high); a.needsUpdate = true; m.had = n > 0 && m.some; }
+
+// ---- only what can be seen is drawn (cull3d.js) ------------------------------------------------------------------------------
+const bare = () => ({ x: 0, y: 0, span: SPAN, top: new Float32Array(SPAN * SPAN).fill(-99), wide: new Float32Array(SPAN * SPAN), rock: new Float32Array(SPAN * SPAN).fill(-99) }), sight = new Uint8Array(SPAN * SPAN), was = { x: 1e9, y: 0, z: 0, yaw: 0, half: 0, sun: 0 };
+let seenLand = null, nextLand = bare(), sure = false;                         // heights of the land on screen, and of the one being built
+/** How high tile (x, y) reaches, and what it hides. */
+function height(o, d, x, y) {
+  const solid = d.kind === 'solid', z = solid ? solidTop(d, x, y) : standY(x, y), wood = /^[db]?tree$/.test(d.key), gate = d.dd || d.key === 'portal' || d.key === 'up' || d.key === 'down';
+  nextLand.top[o] = z + (gate ? 40 : wood ? 9 : G.dg ? 4 : d.kind === 'prop' ? 3.2 : solid ? .6 : 1);
+  nextLand.wide[o] = gate ? 3 : wood ? 4 : 1.3;
+  nextLand.rock[o] = !solid || (G.dg && !massive(x, y)) ? -99 : ROCKY(d.key) ? z * .7 : z - .1;
+}
+/** Leaves out of every batch what this camera cannot see. sun: the way its light comes from, if it casts shadows. */
+export function cullWorld(camera, safe, sun, now) {
+  const p = camera.position, r = camera.rotation, half = halfView(r.x, camera.fov, camera.aspect), s = sun ? sun.x + sun.y * 3 + sun.z * 7 : 0;
+  const moved = Math.hypot(p.x - was.x, p.y - was.z, p.z - was.y) > SLACK.move * .9 || Math.abs(r.y - was.yaw) + Math.abs(half - was.half) > SLACK.turn * .9 || Math.abs(s - was.sun) > .02;
+  if (seenLand && (moved || !sure)) {
+    Object.assign(was, { x: p.x, y: p.z, z: p.y, yaw: r.y, half, sun: s }); sure = true;
+    look(seenLand, { ...was, safe }, { x: U.uHero.value.x, y: U.uHero.value.y, bend: U.uCurve.value }, sun && { x: -sun.x / sun.y, y: -sun.z / sun.y }, sight);
+    for (const m of meshes.values()) sift(m); for (const m of props.values()) sift(m); sift(grass);
+  } else for (const l of [meshes, props]) for (const m of l.values()) if (m.stale) sift(m);
+  moveParts(now);
+}
+function sift(m) {
+  const { mesh, now, tiles, at, from } = m, all = mesh.userData.key === 'beam', casts = mesh.castShadow, mats = mesh.instanceMatrix, cols = mesh.instanceColor, c = DRAW_R + 1; let n = 0, same = !m.stale;
+  for (let i = 0; i < m.shown; i++) {
+    const v = sight[(tiles[2 * i + 1] - seenLand.y + c) * SPAN + tiles[2 * i] - seenLand.x + c];
+    if (!all && v !== 1 && !(v && casts)) continue;
+    if (from[n] !== i || n >= m.drawn) same = false; from[n++] = i;
+  }
+  if (same && n === m.drawn) return;
+  m.stale = false; m.drawn = n; mesh.count = n; mesh.visible = n > 0; mesh.boundingSphere = null;
+  const M = mats.array, C = cols.array, a = m.marks && mesh.geometry.attributes.aFade;
+  for (let k = 0; k < n; k++) {
+    const i = from[k]; let q = i * 16, w = k * 16; for (const e = q + 16; q < e;) M[w++] = now.mat[q++];
+    C[k * 3] = now.col[i * 3]; C[k * 3 + 1] = now.col[i * 3 + 1]; C[k * 3 + 2] = now.col[i * 3 + 2]; at[2 * k] = tiles[2 * i]; at[2 * k + 1] = tiles[2 * i + 1];
+    if (a) a.array[k] = m.had ? now.marks[i] : 0;
+  }
+  for (const [t, k] of [[mats, 16], [cols, 3], ...(a ? [[a, 1]] : [])]) { t.clearUpdateRanges(); if (n) { t.addUpdateRange(0, n * k); t.needsUpdate = true; } }
+}
 
 // ---- things that move (parts3d.js): copies added after the built ones, written anew each frame -----------------------------
 const live = new Set();
 function extra(m, x, y, mat, col) {
-  const i = m.shown + m.more; if (i >= m.cap) return;
+  const i = m.drawn + m.more; if (i >= m.cap) return;
   mat.toArray(m.mesh.instanceMatrix.array, i * 16); col.toArray(m.mesh.instanceColor.array, i * 3);
-  m.tiles[2 * i] = x; m.tiles[2 * i + 1] = y; m.more++; live.add(m);
+  m.at[2 * i] = x; m.at[2 * i + 1] = y; m.more++; live.add(m);
 }
 function moveParts(now) {
   for (const m of live) m.more = 0;
   updateParts(now);
   for (const m of live) {
-    m.mesh.count = m.shown + m.more; m.mesh.visible = m.mesh.count > 0;
+    m.mesh.count = m.drawn + m.more; m.mesh.visible = m.mesh.count > 0;
     if (!m.more) { live.delete(m); continue; }
-    for (const [a, k] of [[m.mesh.instanceMatrix, 16], [m.mesh.instanceColor, 3]]) { a.addUpdateRange(m.shown * k, m.more * k); a.needsUpdate = true; }
+    for (const [a, k] of [[m.mesh.instanceMatrix, 16], [m.mesh.instanceColor, 3]]) { a.addUpdateRange(m.drawn * k, m.more * k); a.needsUpdate = true; }
   }
 }
 /** Takes what stands on tile (x, y) out of the land at once, both what is on screen and what is being built. Returns the pieces. */
@@ -161,9 +209,9 @@ function take(x, y, from) {
   const of = [];
   for (const [key, m] of [...props, ...meshes]) {
     const mid = meshes.get(key) === m; if (mid && key !== from && key !== '~' + from) continue;
-    for (const [mat, col, tiles, n, attr] of [[m.mesh.instanceMatrix.array, m.mesh.instanceColor.array, m.tiles, m.shown, m.mesh.instanceMatrix], [m.mat, m.col, m.next, work ? m.n : 0]]) for (let i = 0; i < n; i++) {
+    for (const [mat, col, tiles, n, up] of [[m.now.mat, m.now.col, m.tiles, m.shown, true], [m.mat, m.col, m.next, work ? m.n : 0]]) for (let i = 0; i < n; i++) {
       if (tiles[2 * i] !== x || tiles[2 * i + 1] !== y) continue;
-      if (attr) { of.push({ m, mid, mat: new THREE.Matrix4().fromArray(mat, i * 16), col: new THREE.Color().fromArray(col, i * 3) }); attr.addUpdateRange(i * 16, 16); attr.needsUpdate = true; }
+      if (up) { of.push({ m, mid, mat: new THREE.Matrix4().fromArray(mat, i * 16), col: new THREE.Color().fromArray(col, i * 3) }); m.stale = true; }
       if (mid) { mat[i * 16 + 5] = 1; mat[i * 16 + 13] = -.5; } else mat.fill(0, i * 16, i * 16 + 15);          // a wall leaves its foot, or there would be a hole until the ground is built
     }
   }
@@ -175,6 +223,7 @@ export function changed(e) {
   const { x, y, from, to } = e; changedAt(x, y);
   if (to === 'trapd') start('spikes', x, y, x, standY(x, y), y);
   if (G.dg || !/^(tree|dtree|cactus|rock|srock|wall|pillar)$/.test(from)) return;
+  if (seenLand) { const o = (y - seenLand.y + DRAW_R + 1) * SPAN + x - seenLand.x + DRAW_R + 1; if (o >= 0 && o < seenLand.rock.length) seenLand.rock[o] = -99; sure = false; }           // you can see past it now
   const of = take(x, y, from), dx = x - G.P.x, dy = y - G.P.y, L = Math.hypot(dx, dy) || 1;
   if (of.length) start(/tree|cactus/.test(from) ? 'topple' : 'crack', x, y, x, standY(x, y), y, { of, dx: dx / L, dy: dy / L || +!dx });
 }
@@ -190,6 +239,11 @@ function reveal(tiles, atOnce) {
     const o = litAt(x + a, y + b); if (lit[o] || rising.has(o) || ((a || b) && (isSeen(x + a, y + b) || !/solid|none/.test(terr(x + a, y + b).kind)))) continue;
     if (atOnce) lit[o] = 255; else rising.set(o, clock + 45 * Math.min(12, Math.hypot(x - cx, y - cy)));
   }
+}
+/** Out of doors the same map says how much of each tile lies under leaves (mats.js: the light that falls between them). */
+function shade() {
+  lit.fill(0); for (const [x, y] of woods) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const o = litAt(x + a, y + b); lit[o] = Math.min(255, lit[o] + 170 * Math.max(0, 1 - Math.hypot(a, b) / 2.9)); }
+  litTex.needsUpdate = true;
 }
 function lift(now) {
   clock = now; if (!rising.size) return;
@@ -262,13 +316,13 @@ function solidTop(d, x, y) {
 /** What a tile's ground is made of. */
 const under = (d, x, y) => (d.hot ? 'lava' : ROCKY(d.key) ? BIOME_GROUND[biome(x, y)] : d.kind === 'solid' ? (G.dg ? groundKey(x, y) : 'dirt') : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.key === 'vent' ? groundKey(x, y) : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
 let work = null, built = '', cx = 0, cy = 0, grassAt = '', grassX = 0, grassY = 0;
-const SPAN = 2 * DRAW_R + 3, tall = new Uint8Array(SPAN * SPAN), pools = new Uint8Array(SPAN * SPAN);     // pools: 0 dry, 1 shallow, 2 deep
-let lamps = [], fires = [], shown = [];                            // lights and flames found while building; they change over with the meshes
+const tall = new Uint8Array(SPAN * SPAN), pools = new Uint8Array(SPAN * SPAN);     // pools: 0 dry, 1 shallow, 2 deep
+let lamps = [], fires = [], shown = [], woods = [];                            // lights and flames found while building; they change over with the meshes
 const emit = (...a) => lamps.push(a), burn = (...a) => fires.push(a);
 export const invalidate = (now) => { built = ''; if (now === true) { work = null; clearParts(); } };
 
 /** Rebuild when needed: a few rows a frame while the old land stays up (all at once for the first look at a place). */
-export function updateWorld(px, py, artVer, now) { land(px, py, artVer); grow(px, py); lift(now); settle(now); moveParts(now); }
+export function updateWorld(px, py, artVer, now) { land(px, py, artVer); grow(px, py); lift(now); settle(now); }
 function land(px, py, artVer) {
   let seen = 0; if (G.dg) for (const s of G.seen) seen += s;                     // a change to a tile arrives as 'terrain'
   const P = G.P, sig = [G.dg ? G.dg.k + G.dg.i + '|' + seen : 'ow', artVer, P.camp ? P.camp.x + ',' + P.camp.y : ''].join('|');
@@ -291,7 +345,7 @@ function settle(now) {
   if (!inT) return;
   const k = U.uIn.value = Math.min(1, Math.max(0, (now - inT) / FADE)); if (k < 1) return;
   inT = 0; oldX = upX; oldY = upY;
-  for (const m of props.values()) if (m.had) { const high = m.shown; m.shown = m.keep; m.mesh.count = m.shown + m.more; m.mesh.visible = m.mesh.count > 0; mark(m, 0, high); }
+  for (const m of props.values()) if (m.had) { m.shown = m.keep; m.had = false; m.stale = true; }
 }
 function* build(jump) {
   const P = G.P;
@@ -299,7 +353,7 @@ function* build(jump) {
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) { m.n = 0; m.some = false; }
   const same = cx === upX && cy === upY, ox = jump || G.dg ? cx : same ? oldX : upX, oy = jump || G.dg ? cy : same ? oldY : upY, going = [], fine = (density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR) ** 2, cards = CARD[density < .5 ? 2 : density < 1 ? 1 : 0] ** 2, level = q => (q > cards ? 2 : q > fine ? 1 : 0);
-  tall.fill(0); pools.fill(0); lamps = []; fires = []; shown = [];
+  nextLand.top.fill(-99); nextLand.rock.fill(-99); nextLand.x = cx; nextLand.y = cy; tall.fill(0); pools.fill(0); lamps = []; fires = []; shown = []; woods = [];
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : under(d, cx + x, cy + y), wade(d) / 2); if (!G.dg) pools[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = wade(d); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
   yield;
@@ -309,6 +363,7 @@ function* build(jump) {
     const d = terr(x, y);
     if (d.kind === 'none') continue;
     if (G.dg) shown.push([x, y]);
+    height((j + DRAW_R + 1) * SPAN + i + DRAW_R + 1, d, x, y);
     if (G.dg && (d.hot || d.kind === 'liquid')) floor(d, x, y, 1);                // the arch over a pool
     if (d.hot) { lava(d.key, x, y); continue; }
     const edge = !G.dg && shore(x, y);
@@ -330,6 +385,7 @@ function* build(jump) {
     if (d.key === 'up' || d.key === 'down' || d.key === 'torch') continue;
     if (d.kind !== 'prop') continue;
     const wood = /^[db]?tree$/.test(d.key), far = (wood ? R : d.tall ? PROP_FAR : LOW_FAR) ** 2, was = (x - ox) ** 2 + (y - oy) ** 2, put = wood ? tree : prop, plain = wood ? level(dd) : CARDED.test(d.key) && dd > cards ? 2 : 0, plainWas = wood ? level(was) : CARDED.test(d.key) && was > cards ? 2 : 0;
+    if (d.key === 'tree') woods.push([x, y]);
     if (dd <= far) { coming = was <= far && plain === plainWas ? 0 : 1; put(d.key, x, y, top, plain); coming = 0; }
     if (was <= far && (wood || plain !== plainWas || density >= .5) && (dd > far || plain !== plainWas)) going.push([put, d.key, x, y, top, plainWas]);
   } }
@@ -338,9 +394,10 @@ function* build(jump) {
   for (const m of props.values()) m.keep = m.n;
   coming = -1; for (const [put, ...a] of going) put(...a); coming = 0;                // last in their batches, so they can be let go of without a rebuild
   for (const m of [...meshes.values(), ...props.values()]) flush(m);
+  [seenLand, nextLand] = [nextLand, seenLand || bare()]; sure = false;
   if (jump || G.dg) { inT = 0; U.uIn.value = 1; oldX = cx; oldY = cy; } else if (!same) { inT = clock; U.uIn.value = 0; oldX = ox; oldY = oy; }
   upX = cx; upY = cy;
-  splatDone(); partsDone(); reveal(shown, jump);
+  splatDone(); partsDone(); reveal(shown, jump); if (!G.dg) shade();
   clearEmitters(); for (const l of lamps) light(...l); setFires(fires);
 }
 // ---- the water's edge: every tile within a step of the line is a bent patch of ground with water over it, and the line is where the two meet ----
@@ -430,10 +487,10 @@ function grow(px, py) {
     for (let q = 0; q < n && grass.n < grass.cap; q++) {
       const a = hashc(x, y, 50 + q), b = hashc(x, y, 70 + q), f = k === 'grass' && hashc(x, y, 90 + q) > .93, s = .7 + .8 * hashc(x, y, 110 + q);
       M4.compose(V3.set(x + w * (a - .5), z, y + w * (b - .5)), QY.setFromAxisAngle(UP, a * 9), SC.set(s, f ? s * 1.25 : s, s));
-      add(grass, 0, 0, COL.set(f ? FLOWER[Math.floor(b * 5)] : cols[Math.floor(b * cols.length)]));
+      add(grass, x, y, COL.set(f ? FLOWER[Math.floor(b * 5)] : cols[Math.floor(b * cols.length)]));
     }
   }
-  flush(grass);
+  flush(grass); sure = false;
 }
 
 /** Solid height at a point, for the camera: walls, rocks, or the ground itself. */
@@ -443,6 +500,6 @@ export function coverAt(x, y) { const tx = Math.round(x), ty = Math.round(y), d 
 export function pickWorld(ray) {
   const all = [...meshes.values(), ...props.values()].filter(m => m.mesh.count && m.mesh.userData.key !== 'beam');
   for (const m of all) m.mesh.computeBoundingSphere();
-  for (const h of ray.intersectObjects(all.map(m => m.mesh), false)) { const m = all.find(a => a.mesh === h.object); return { x: m.tiles[2 * h.instanceId], y: m.tiles[2 * h.instanceId + 1] }; }
+  for (const h of ray.intersectObjects(all.map(m => m.mesh), false)) { const m = all.find(a => a.mesh === h.object); return { x: m.at[2 * h.instanceId], y: m.at[2 * h.instanceId + 1] }; }
   return null;
 }
