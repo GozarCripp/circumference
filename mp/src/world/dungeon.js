@@ -365,15 +365,16 @@ function genTyped(i, t) {
   if (ways.length) { const [x, y, a, b, n] = pick(ways); for (let k = 1; k < n - 1; k++) for (const e of [0, 1]) g[y + b * k + a * e][x + a * k + b * e] = 'vent'; }
 
   // ---- torches: by every door, then along the walls with dark between, and never fewer than one to 60 tiles --------------------
-  const lit = [], light = (x, y, gap) => { if (!plain(x, y) || used.has(x + ',' + y) || lit.some(p => near(x, y, p, gap - 1))) return; g[y][x] = 'torch'; lit.push([x, y]); };
+  const murk = t.biome === 1, lit = [], light = (x, y, gap) => { if (!plain(x, y) || used.has(x + ',' + y) || lit.some(p => near(x, y, p, gap - 1))) return; g[y][x] = 'torch'; lit.push([x, y]); };
   if (arena) {
     for (const [x, y] of cells) if (inArena(x, y) && walls(x, y).length && (x - arena.x) % 5 === 0 && (y - arena.y) % 5 === 0) light(x, y, 1);   // braziers all round
+    if (murk) for (const a of [5, arena.w - 6]) for (const b of [5, arena.h - 6]) light(arena.x + a, arena.y + b, 1);      // and four out on the floor: low, and nothing to bump into
   }
   const wall1 = cells.filter(([x, y]) => walls(x, y).length === 1 && !inArena(x, y)).sort(() => Math.random() - .5);
   const byDoor = ([x, y]) => { const [[a, b]] = walls(x, y); return [1, -1].some(k => passage(x + a + b * k, y + b + a * k)); };
   for (const p of wall1) if (room[p[1] * s + p[0]] && byDoor(p)) light(p[0], p[1], 4);
-  for (const [x, y] of wall1) light(x, y, room[y * s + x] ? 6 : 8);
-  for (const gap of [4, 2]) for (const [x, y] of [...wall1, ...cells]) if (lit.length * 60 < cells.length) light(x, y, gap);
+  for (const [x, y] of wall1) light(x, y, (room[y * s + x] ? 6 : 8) - 2 * murk);       // dark timber drinks the light, so the swamp hangs its torches closer
+  for (const gap of [4, 2]) for (const [x, y] of [...wall1, ...cells]) if (lit.length * (murk ? 40 : 60) < cells.length) light(x, y, gap);
 
   // ---- inhabitants ----------------------------------------------------------------------------------------------------
   const spots = cells.filter(([x, y]) => dist[y * s + x] >= 4 && plain(x, y) && !inArena(x, y) && !used.has(x + ',' + y));

@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Holding spells last in 3D** (owner; they were counted in turns of a quarter second): root and Paperwork hold 2 s, 1.25 s on a boss; Mesmerize 6 s (boss 1.25 s); Feign Death 5 s. 2.5D is as it was. **Swamp dungeons have more light** (owner): torches hang closer, and four braziers stand in the boss's hall.
 - 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Swamp stair doors** (owner): a toad over the door drooling dull green slime, frogs, a salamander on each post, green-grey bronze. **Sand in desert dungeons** is greyer and darker, so it no longer glares beside a torch; the desert outside is as it was.
 - 2026-12-31 · `main` · Published the themed stair doors, the softer glow, the green minimap marks, High graphics on tablets, and no more locked doors or keys (owner's OK).
 - 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Themed stair doors, sculpted like the hero** (owner): a jaguar in feathers (jungle), two zweihanders and a great helm (castle), rough old stonework under a rockslide (mountains), Horus, Ramses, a sphinx and the Eye of Ra (desert), heads on spikes at a members-only club (hell). Their glow is 30% lower. **No more locked doors and keys**: 8 dungeons lost that twist and got a new line of text; old saves get plain floor there.

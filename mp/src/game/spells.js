@@ -7,6 +7,8 @@ import { WS } from '../core/config.js';
 import * as world from '../world/world.js';
 import * as monsters from './monsters.js';
 import * as combat from './combat.js';
+import { SOULS } from './souls.js';
+import { seatOf } from './players.js';
 
 export const MAX_SPELLS = 4;
 
@@ -19,7 +21,7 @@ export const SPELLS = {
     desc: 'Ranged fire damage. May set the target alight, as previously discussed.',
     cast: 'You hurl a firebolt at the {m}. "No worries if not," you add.' },
   root: { id: 'root', name: 'Root: Per My Last Email', cost: 3, target: 'enemy', range: 6, weight: 4,
-    desc: 'The target cannot move for 4 turns. It can still hit whatever stands next to it.',
+    desc: 'The target cannot move for a while. It can still hit whatever stands next to it.',
     cast: 'The {m} is rooted to the spot, rereading something it should have read the first time.' },
   mez: { id: 'mez', name: 'Mesmerize: Terms and Conditions', cost: 5, target: 'enemy', range: 6, weight: 3,
     desc: 'The target stops everything to read, until something hurts it. Bosses skim.',
@@ -31,12 +33,15 @@ export const SPELLS = {
     desc: 'For 40 turns you move with the grim speed of someone who is late. Enemies act half as often.',
     cast: 'You are filled with the urgency of a person with a connection to make.' },
   feign: { id: 'feign', name: 'Feign Death (Out of Office)', cost: 4, target: 'self', weight: 3,
-    desc: 'You collapse convincingly. Enemies lose interest for 6 turns, or until you do anything interesting.',
+    desc: 'You collapse convincingly. Enemies lose interest for a while, or until you do anything interesting.',
     cast: 'You drop to the ground and set an auto-reply.' },
   gate: { id: 'gate', name: 'Gate (Return to Sender)', cost: 8, target: 'self', weight: 2,
     desc: 'Returns you to where you first woke up. Pyramids have no forwarding address.',
     cast: 'The universe misplaces you briefly, then finds you back where you started.' },
 };
+
+/** How long a spell holds m, in ticks: longer for a 3D hero, who has no turns to spend it in. */
+const hold = (id, m, turns) => (seatOf(G.P).souls ? SOULS.hold[id][m.boss ? 1 : 0] : turns);
 
 export const SPELL_IDS = Object.keys(SPELLS);
 
@@ -177,17 +182,17 @@ export function castSpell(id, target) {
         return true;
       }
       case 'root':
-        m.root = m.boss ? 2 : 4; emit('status', { mon: m, kind: 'root' }); break;
+        m.root = hold(id, m, m.boss ? 2 : 4); emit('status', { mon: m, kind: 'root' }); break;
       case 'mez':
-        m.mez = m.boss ? 2 : 12; emit('status', { mon: m, kind: 'mez' }); break;
+        m.mez = hold(id, m, m.boss ? 2 : 12); emit('status', { mon: m, kind: 'mez' }); break;
       case 'paper':
-        for (const a of adjacent()) { a.stun = 2; emit('status', { mon: a, kind: 'stun' }); }
+        for (const a of adjacent()) { a.stun = hold(id, a, 2); emit('status', { mon: a, kind: 'stun' }); }
         emit('status', { mon: null, kind: 'paper' });
         break;
       case 'sow':
         P.buffs.haste = 40; emit('status', { mon: null, kind: 'haste' }); break;
       case 'feign': {
-        P.buffs.feign = 6;
+        P.buffs.feign = seatOf(P).souls ? SOULS.feign : 6;
         let slept = 0;
         for (const a of G.mons) {
           if (!a.awake || !world.isVis(a.x, a.y)) continue;

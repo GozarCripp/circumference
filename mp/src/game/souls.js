@@ -11,6 +11,7 @@ export const SOULS = {
   big: 4,                            // the wind-up of every big attack: 1 second
   cue: 350,                          // ms before the blow that the glow peaks. Roll on the flash, or up to a third of a second after it, and the blow passes through you
   gang: 2,                           // ordinary monsters that may wind up on one hero at once
+  hold: { root: [8, 5], mez: [24, 5], paper: [8, 5] }, feign: 20,      // ticks a spell holds a monster, and a boss: 2 s and 1.25 s (mesmerize 6 s; feign death 5 s)
   execBoss: 2,                       // an execution's multiplier on a boss
 };
 const move = (name, wind, reach, power, rest, all) => ({ name, wind, reach, power, rest, all: !!all });
