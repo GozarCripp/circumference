@@ -8,7 +8,7 @@ import { WS } from '../core/config.js';
 import { TERRAIN, BIOME_GROUND } from '../data/terrain.js';
 import { terr, isSeen, heightAt, elevAt, groundKey, biome, fbm, los } from '../world/world.js';
 import { U, patch, crisp, hashc } from './mats.js';
-import { landMaterial, shoreMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm, shine } from './land.js';
+import { indoors, landMaterial, shoreMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm, shine } from './land.js';
 import { ROCKY, rockGeometry } from './rocks3d.js';
 import { emit as light, clearEmitters, bake, baked } from './lights3d.js';
 import { propKind, propMesh, propShape } from './props3d.js';
@@ -359,7 +359,7 @@ function* build(jump) {
   for (const m of props.values()) { m.n = 0; m.some = false; }
   const same = cx === upX && cy === upY, ox = jump || G.dg ? cx : same ? oldX : upX, oy = jump || G.dg ? cy : same ? oldY : upY, going = [], fine = (density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR) ** 2, cards = CARD[density < .5 ? 2 : density < 1 ? 1 : 0] ** 2, level = q => (q > cards ? 2 : q > fine ? 1 : 0);
   nextLand.top.fill(-99); nextLand.rock.fill(-99); nextLand.x = cx; nextLand.y = cy; tall.fill(0); pools.fill(0); lamps = []; fires = []; shown = []; woods = [];
-  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : under(d, cx + x, cy + y), wade(d) / 2); if (!G.dg) pools[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = wade(d); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
+  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : G.dg ? indoors(under(d, cx + x, cy + y)) : under(d, cx + x, cy + y), wade(d) / 2); if (!G.dg) pools[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = wade(d); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
   for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
   yield;
   for (let j = -R; j <= R; j++) { if (j % 3 === 0) yield; for (let i = -R; i <= R; i++) {

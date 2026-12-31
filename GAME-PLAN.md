@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Swamp stair doors** (owner): a toad over the door drooling dull green slime, frogs, a salamander on each post, green-grey bronze. **Sand in desert dungeons** is greyer and darker, so it no longer glares beside a torch; the desert outside is as it was.
 - 2026-12-31 · `main` · Published the themed stair doors, the softer glow, the green minimap marks, High graphics on tablets, and no more locked doors or keys (owner's OK).
 - 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Themed stair doors, sculpted like the hero** (owner): a jaguar in feathers (jungle), two zweihanders and a great helm (castle), rough old stonework under a rockslide (mountains), Horus, Ramses, a sphinx and the Eye of Ra (desert), heads on spikes at a members-only club (hell). Their glow is 30% lower. **No more locked doors and keys**: 8 dungeons lost that twist and got a new line of text; old saves get plain floor there.
 - 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Doors between dungeon floors stand out** (owner): a heavy frame of pale stone round the stairs, white light that spills over the floor, a bright green mark on the minimap (2.5D too). Tablets start on High graphics (owner: the iPad runs it comfortably); phones stay on Medium.

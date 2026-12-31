@@ -6,8 +6,8 @@ import { TERRAIN } from '../data/terrain.js';
 import { U, patch, hashc } from './mats.js';
 
 const N = 128, MAP = 128;                              // texels per layer (two tiles wide); tiles across the splat map
-export const LAYERS = ['', 'dirt', 'bed', 'silt', 'lava', ...Object.values(TERRAIN).filter(d => d.kind === 'ground' || d.kind === 'solid').map(d => d.key), 'reed', 'tree', 'dtree'];
-const OWN = { dirt: '#6b5238', bed: '#a89a6c', silt: '#4c4a34', lava: '#4a3030', hwall: '#544040', hfloor: '#665250', jwall: '#77806c', jfloor: '#72775c', pwall: '#c2b08e', pfloor: '#94815f' };
+export const LAYERS = ['', 'dirt', 'bed', 'silt', 'lava', ...Object.values(TERRAIN).filter(d => d.kind === 'ground' || d.kind === 'solid').map(d => d.key), 'reed', 'tree', 'dtree', 'dsand'];
+const OWN = { dirt: '#6b5238', bed: '#a89a6c', silt: '#4c4a34', lava: '#4a3030', hwall: '#544040', hfloor: '#665250', jwall: '#77806c', jfloor: '#72775c', pwall: '#c2b08e', pfloor: '#94815f', dsand: '#8f8a78' };
 const MOSS = { jwall: .7, swall: .7, wall: .75, cwall: .45, mwall: .25, rock: .3, pyr: .06, pwall: .05, srock: .04, crag: .55, basalt: 0 };          // for natural rock (rocks3d.js): how strongly its layers show
 const WET = { mud: 1, stone: .8, rubble: .5, grass: .3, jfloor: .6, ice: 1, pfloor: .35, dirt: .5 };
 const layer = k => Math.max(0, LAYERS.indexOf(k));
@@ -60,6 +60,8 @@ function make() {
   U.uTex.value = t; U.uMap.value = mapTex;
 }
 const mod = v => ((v % MAP) + MAP) % MAP;
+/** Sand under a roof is greyer and darker ('dsand'): the desert's own, made for daylight, glares beside a torch. */
+export const indoors = key => (key === 'sand' ? 'dsand' : key);
 /** Tell the splat map what covers tile (x, y), and outdoors how deep it lies under water (0..1); shown after splatDone(). */
 export function splat(x, y, key, deep = 0) { const o = (mod(y) * MAP + mod(x)) * 4; map[o] = layer(key); map[o + 1] = (WET[key] || 0) * 255; map[o + 2] = 0; map[o + 3] = deep * 255; }
 /** How hot tile (x, y) looks (0..1), and for lava which way it flows. */

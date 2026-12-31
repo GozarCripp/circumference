@@ -49,7 +49,9 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N21. (first step: a third fewer triangles on Low; needs the owner's phone to confirm) Low graphics still lags in the browser on phones (owner, 2026-12-29): find what costs the most and cut it
 - [x] N22. Boss rooms 21 x 21, nothing standing in them; the boss is always in view in there and the lock-on holds (owner, 2026-12-29)
 - [x] N23. 3D: anyone standing on ground you can see is drawn; no more invisible sneaks; rushes, Formers and swarm arrivals start further off (owner, 2026-12-29)
-- [ ] N33. Swamp stair doors: still the plain pale frame, waiting for the owner's idea. Also ask: pale sand in some desert dungeons (e.g. the Mirage Mall) glares beside a torch on High; it is so in the live game
+- [x] N33. Swamp stair doors: frogs, slime-green ooze (not glowing), a salamander, a green-grey bronze tone; and desert dungeon sand that glares beside a torch: turn it down (owner, 2026-12-31) (on the branch)
+- [ ] N34. Root and the other timed effects were counted in turns and last half a second in 3D: a root should hold about 2 s, about 1.2 s on a boss (owner, 2026-12-31)
+- [ ] N35. The swamp dungeon with Big Bubba Lacoste is too dark: add torches or lamps (owner, 2026-12-31)
 - [x] N32. No locked doors and no keys in dungeons: just doors to walk through (owner, 2026-12-30) (live since 2026-12-31)
 - [x] N31. Themed stair doors, sculpted like the hero (owner, 2026-12-30): jungle Aztec jaguar; castle zweihanders and a flat-topped great helm; mountains rough Moria stonework and rockslide; desert pharaoh, sphinx, Eye of Ra, Horus; hell skulls, fire, heads on spikes, rich members-only club. Swamp: no idea given yet (live since 2026-12-31)
 - [x] N30. The doors between dungeon floors (the stairs only, not the openings between rooms): whitish glow outwards, prominent frames, bright green on the minimap (owner, 2026-12-30); an iPad starts on High graphics (live since 2026-12-31)
