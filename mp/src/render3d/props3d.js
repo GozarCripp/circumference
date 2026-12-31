@@ -3,6 +3,7 @@
 // Red above 1.4 glows (embers). Heights are in world units: a wall is 1.9, the hero about 1.4.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { patch, hashc } from './mats.js';
+import { PSX } from './psx.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = new THREE.Color(), TAU = Math.PI * 2;
 /** A model under construction. */
@@ -15,7 +16,7 @@ function model(seed) {
     rnd,
     /** Tube through points [x, y, z, radius]; `rib(angle)` shapes its cross-section, `top(angle)` lifts its last ring. */
     tube(pts, c, { sides = 10, rib = () => 1, shade = () => 1, top = () => 0 } = {}) {
-      if (plain) sides = Math.max(Math.min(sides, 5), sides >> 1);
+      if (PSX) sides = Math.max(Math.min(sides, 4), sides >> 2); else if (plain) sides = Math.max(Math.min(sides, 5), sides >> 1);
       const P = pts.map(p => V(p[0], p[1], p[2])), at = pos.length / 3; let s = V(1, 0, 0);
       P.forEach((p, i) => {
         const d = P[Math.min(i + 1, P.length - 1)].clone().sub(P[Math.max(0, i - 1)]).normalize();
@@ -34,7 +35,7 @@ function model(seed) {
       return m;
     },
     box: (c, x, y, z, w, h, d, r) => m.put(new THREE.BoxGeometry(w, h, d), c, x, y, z, { r }),
-    ball: (c, x, y, z, w, h, d, r) => m.put(new THREE.SphereGeometry(.5, plain ? 7 : 12, plain ? 5 : 8), c, x, y, z, { r, s: [w, h, d] }),
+    ball: (c, x, y, z, w, h, d, r) => m.put(new THREE.SphereGeometry(.5, PSX ? 5 : plain ? 7 : 12, PSX ? 3 : plain ? 5 : 8), c, x, y, z, { r, s: [w, h, d] }),
     /** A pointed leaf along an arc: from (x, y, z) in direction a, `len` long, rising then drooping. */
     leaf(c, x, y, z, a, len, wide, rise, droop, tip = c) {
       const at = pos.length / 3, S = plain ? (len < .2 ? 1 : 3) : len < .2 ? 2 : 5, dx = Math.cos(a), dz = Math.sin(a);
@@ -82,7 +83,13 @@ const MAKE = {
     return m.done();
   },
   bush(v) {
-    const m = model(v * 3 + 3); for (let i = 0; i < (plain ? 11 : 15); i++) {
+    const m = model(v * 3 + 3);
+    if (PSX) {                                         // seven broad leaves in place of hundreds of small ones
+      for (let i = 0; i < 7; i++) m.leaf('#2f7030', 0, 0, 0, i * 2.4 + m.rnd(-.2, .2), m.rnd(.32, .55), .1, m.rnd(.3, .6), m.rnd(.2, .45), '#79b84a');
+      if (v === 1) for (let i = 0; i < 4; i++) m.put(new THREE.OctahedronGeometry(.05), '#ff7ac0', m.rnd(-.25, .25), m.rnd(.2, .32), m.rnd(-.25, .25));
+      return m.done();
+    }
+    for (let i = 0; i < (plain ? 11 : 15); i++) {
       const Q = plain ? 6 : 8, a = i * 2.4 + m.rnd(-.2, .2), L = m.rnd(.32, .55), up = m.rnd(.3, .6), dr = m.rnd(.2, .45);
       for (let q = 1; q < Q; q++) { const t = q / Q, x = Math.cos(a) * L * t, z = Math.sin(a) * L * t, y = up * t - dr * t * t; for (const s of [-1, 1]) m.leaf('#2f7030', x, y, z, a + s * 1.05, .17 * (1 - t * .75), plain ? .036 : .024, .02, .03, '#79b84a'); }
       m.leaf('#3a6a2c', 0, 0, 0, a, L, .008, up, dr);
@@ -91,7 +98,13 @@ const MAKE = {
     return m.done();
   },
   reed(v) {
-    const m = model(v * 3 + 4); for (let i = 0; i < (plain ? 10 : 16); i++) m.leaf('#5c7a34', m.rnd(-.22, .22), 0, m.rnd(-.22, .22), m.rnd(0, 6.28), m.rnd(.1, .3), .018, m.rnd(.6, 1.15), m.rnd(0, .25), '#a3b654');
+    const m = model(v * 3 + 4);
+    if (PSX) {
+      for (let i = 0; i < 6; i++) m.leaf('#5c7a34', m.rnd(-.22, .22), 0, m.rnd(-.22, .22), m.rnd(0, 6.28), m.rnd(.1, .3), .035, m.rnd(.6, 1.15), m.rnd(0, .25), '#a3b654');
+      for (let i = 0; i < 2 + v % 2; i++) { const x = m.rnd(-.2, .2), z = m.rnd(-.2, .2), h = m.rnd(.8, 1.1); m.box('#8a9a4a', x, h / 2, z, .02, h, .02).box('#5e3a20', x, h + .08, z, .06, .18, .06); }
+      return m.done();
+    }
+    for (let i = 0; i < (plain ? 10 : 16); i++) m.leaf('#5c7a34', m.rnd(-.22, .22), 0, m.rnd(-.22, .22), m.rnd(0, 6.28), m.rnd(.1, .3), .018, m.rnd(.6, 1.15), m.rnd(0, .25), '#a3b654');
     for (let i = 0; i < 3 + v % 2; i++) { const x = m.rnd(-.2, .2), z = m.rnd(-.2, .2), h = m.rnd(.8, 1.1), k = m.rnd(-.06, .06); m.tube([[x, 0, z, .012], [x + k, h, z, .009]], '#8a9a4a', { sides: 5 }).tube([[x + k, h - .02, z, .01], [x + k, h, z, .034], [x + k, h + .16, z, .034], [x + k, h + .18, z, .008], [x + k, h + .26, z, .004]], '#5e3a20', { sides: 8 }); }
     return m.done();
   },

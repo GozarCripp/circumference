@@ -9,6 +9,7 @@ import { standY } from './world3d.js';
 import { c as hero } from './control.js';
 import { splash } from './gore.js';
 import { play } from '../audio/sfx.js';
+import { PSX } from './psx.js';
 
 const S = (o) => ({ sz: 1, spd: 3.6, gait: 'run', herd: 1, ear: 0, tail: .5, legs: 1, ...o });
 const KIND = {
@@ -31,7 +32,7 @@ export const setLife = k => { amount = k; };
 
 /** A block with its edges rounded off: limbs and bodies, not bricks. */
 function soft() {
-  const g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), p = g.attributes.position, nor = g.attributes.normal;
+  const g = new THREE.BoxGeometry(1, 1, 1, ...(PSX ? [2, 1, 2] : [4, 4, 4])), p = g.attributes.position, nor = g.attributes.normal;
   for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); Z.copy(V).normalize(); nor.setXYZ(i, Z.x, Z.y, Z.z); V.lerp(Z.multiplyScalar(.62), .7); p.setXYZ(i, V.x, V.y, V.z); }
   return g;
 }

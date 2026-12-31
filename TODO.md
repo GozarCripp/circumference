@@ -53,7 +53,8 @@ How: Fable plans, Opus 5.6 agents build.
   - [x] PSX look, first pass (`?view=3d&look=psx`); console test program (`handheld/`, `sh handheld/build.sh`); autosave stall
   - [ ] Owner: clone the card (guide them step by step on Windows), run `circ-info.sh` then `circ-test.sh`, send `circ-info.txt` and `circ-test.txt`
   - [x] Low-poly hero (983 triangles unarmoured) and weapons: `node handheld/shrink.mjs`. Owner likes the PSX look; paper is only the style, no story reason
-  - [ ] Low-poly trees, ground and plants (now most of the 190,000 to 400,000 triangles; goal 25,000), then one boss; spread out land generation; bake tool for sprites and sound
+  - [x] Low-poly trees, plants, rocks, pillars and wildlife: 9,000 to 30,000 triangles in view across the six biomes (one spot each; goal 25,000). Owner: the PSX look plays well on the iPad (2026-12-31)
+  - [ ] One boss (waiting on the owner: Old Deductible the jaguar, or Kevin the mosquito); the console renderer must skip what is behind the camera, or it draws three to four times as much; spread out land generation; bake tool for sprites and sound
   - [x] Private iPad copy of the PSX look: https://claude.ai/artifact/YMjwVMytJo9PhFjaUZSgLq (owner only; `python3 handheld/ipad.py` stages an update)
   - [ ] The demo boss is the jungle one. After the demo: port the **whole** game, everything low-poly or paper cutout (owner, 2026-12-29)
 - [ ] N19. Privacy: repo to private (owner, in GitHub settings; may take the live site down on a free plan, then it needs another home). First names out of the files, `TODO.md` no longer on the site: done
