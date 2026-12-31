@@ -540,8 +540,6 @@ function revealPyramids(r) {
 }
 export const isVis = (x, y) => { const i = seenIdx(x, y); return i >= 0 && G.vis[i] === 1; };
 export const isSeen = (x, y) => { const i = seenIdx(x, y); return i >= 0 && G.seen[i] === 1; };
-/** Does the 3D view draw this ground? Then whatever stands on it is drawn too, behind a tree or far off included. */
-export const drawn = (x, y) => !G.dg || isSeen(x, y);
 
 // ---- pathfinding (classic BFS, 8-way, from the player) ----------------------------------------------------
 const BOX = 40, BW = 2 * BOX + 1, BN = BW * BW;

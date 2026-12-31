@@ -180,11 +180,6 @@ function plainFloor(i, t) {
 export const ARENA = 21;
 
 const dig = (u, s, r, v = 0) => { for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (x > 0 && y > 0 && x < s - 1 && y < s - 1) u[y * s + x] = v; };
-/** Free-standing columns, `inset` tiles in from the walls and never closer than four apart: a hall, not a hole. */
-function columns(u, s, { x, y, w, h }, inset = 2) {
-  const at = n => { const span = n - 1 - 2 * inset, k = Math.max(1, span >> 2); return Array.from({ length: k + 1 }, (_, j) => inset + Math.round(j * span / k)); };
-  for (const j of [inset, h - 1 - inset]) for (const i of at(w)) u[(y + j) * s + x + i] = 1;
-}
 /** Fill the corners of a room back in: three tiles of rock in each. */
 const roundOff = (u, s, { x, y, w, h }) => { for (const [i, a] of [[x, 1], [x + w - 1, -1]]) for (const [j, b] of [[y, 1], [y + h - 1, -1]]) u[j * s + i] = u[j * s + i + a] = u[(j + b) * s + i] = 1; };
 
@@ -242,9 +237,7 @@ function carve(t, i, top) {
     dig(u, s, r);
     if (c === boss) continue;
     if (caves || (r.w > 7 && r.h > 7 && !R(4))) roundOff(u, s, r);
-    else if (r.w > 8 && r.h > 8 && R(3)) columns(u, s, r);
   }
-  if (great >= 0) columns(u, s, { x: 1, y: Y.at[great], w: X.end - 1, h: Y.size[great] });
   const a = top ? room.get(boss) : null;
   if (great < 0 || R(2)) return { u, a, s };
   const v = new Uint8Array(s * s);                                                     // stand the hall the other way
@@ -252,15 +245,13 @@ function carve(t, i, top) {
   return { u: v, a: a && { x: a.y, y: a.x, w: a.w, h: a.h }, s };
 }
 
-/** Which floor tiles are room and which are passage. solid(x, y): is it wall? Returns { room, column }: room 1 = part of an open 4 x 4
- *  (0 on a floor tile = a passage, up to three tiles wide), column 1 = a wall tile standing on its own. The 3D view builds high and low from the same answer. */
+/** Which floor tiles are room and which are passage. solid(x, y): is it wall? Returns a map: 1 = part of an open 4 x 4,
+ *  0 on a floor tile = a passage, up to three tiles wide. The 3D view builds high and low from the same answer. */
 export function rooms(s, solid) {
-  const room = new Uint8Array(s * s), column = new Uint8Array(s * s), out = (x, y) => x < 0 || y < 0 || x >= s || y >= s || solid(x, y);
-  const all = (x, y, ok) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (!ok(x + a, y + b, a || b)) return false; return true; };
-  for (let y = 1; y < s - 1; y++) for (let x = 1; x < s - 1; x++) if (solid(x, y) && all(x, y, (a, b, side) => !side || !out(a, b))) column[y * s + x] = 1;
+  const room = new Uint8Array(s * s);
   const four = [0, 1, 2, 3].flatMap(b => [0, 1, 2, 3].map(a => b * s + a));
-  for (let y = 1; y < s - 4; y++) for (let x = 1; x < s - 4; x++) if (four.every(k => { k += y * s + x; return column[k] || !solid(k % s, k / s | 0); })) for (const k of four) room[y * s + x + k] = 1;
-  return { room, column };
+  for (let y = 1; y < s - 4; y++) for (let x = 1; x < s - 4; x++) if (four.every(k => { k += y * s + x; return !solid(k % s, k / s | 0); })) for (const k of four) room[y * s + x + k] = 1;
+  return room;
 }
 
 /** 8-way BFS distances over a walk predicate, from (x, y). -1 = unreachable. */
@@ -304,8 +295,8 @@ function genTyped(i, t) {
 
   // stairs stand against a wall in a room, clear of its doors; the way on is as far from the way back as the floor allows.
   // On the last floor the chest stands at the back of the arena, and the way in is as far from it as possible.
-  const open = (x, y) => !u[y * s + x], { room, column } = rooms(s, (x, y) => !open(x, y)), SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const passage = (x, y) => open(x, y) && !room[y * s + x], walls = (x, y) => SIDES.filter(([a, b]) => !open(x + a, y + b) && !column[(y + b) * s + x + a]);
+  const open = (x, y) => !u[y * s + x], room = rooms(s, (x, y) => !open(x, y)), SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const passage = (x, y) => open(x, y) && !room[y * s + x], walls = (x, y) => SIDES.filter(([a, b]) => !open(x + a, y + b));
   const inArena = (x, y) => arena && x >= arena.x && y >= arena.y && x < arena.x + arena.w && y < arena.y + arena.h;
   let halls = cells.filter(([x, y]) => room[y * s + x] && !inArena(x, y) && walls(x, y).length === 1 && !SIDES.some(([a, b]) => passage(x + a, y + b)));
   if (halls.length < 2) halls = cells.filter(([x, y]) => !inArena(x, y));

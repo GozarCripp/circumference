@@ -14,6 +14,7 @@ import { SAVE_KEY, OLD_SAVE_KEY, VERSION, WS } from '../core/config.js';
 import { rleBits, unrleBits } from '../core/util.js';
 import * as world from '../world/world.js';
 import { DTYPE } from '../data/dungeons.js';
+import { TERRAIN } from '../data/terrain.js';
 
 const SAVE_V = 1;
 const EVERY_TURNS = 40;      // throttle: save after this many turns ...
@@ -284,6 +285,8 @@ function unpackPyr(pd) {
       });
     } else map = unpackMap(f.map, f.s);
     const bare = (DTYPE[D.type] || DTYPE.pyramid).floor; for (const row of map) for (let x = 0; x < f.s; x++) if (/^d(lock|open|key)$/.test(row[x])) row[x] = bare;      // saves from before 2026-12-30 had locked doors
+    const wall = (x, y) => !map[y] || !map[y][x] || /solid|none/.test((TERRAIN[map[y][x]] || {}).kind);                    // and pillars: a wall tile with nothing but floor round it
+    for (let y = 1; y < f.s - 1; y++) for (let x = 1; x < f.s - 1; x++) if (wall(x, y) && ![-1, 0, 1].some(b => [-1, 0, 1].some(a => (a || b) && wall(x + a, y + b)))) map[y][x] = bare;
     const fl = { s: f.s, map, down: f.down, up: f.up, mons: f.mons, items: pairsToMap(f.items), seen };
     if (f.looted) fl.looted = 1;
     if (isNum(f.cap)) fl.cap = f.cap;

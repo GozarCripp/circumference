@@ -6,7 +6,7 @@ import { G } from '../core/state.js';
 import { on } from '../core/bus.js';
 import { WS } from '../core/config.js';
 import { TERRAIN, BIOME_GROUND } from '../data/terrain.js';
-import { terr, isSeen, heightAt, elevAt, groundKey, biome, fbm, los } from '../world/world.js';
+import { terr, heightAt, elevAt, groundKey, biome, fbm, los } from '../world/world.js';
 import { U, patch, crisp, hashc } from './mats.js';
 import { indoors, landMaterial, shoreMaterial, lavaMaterial, rockMaterial, splat, splatDone, warm, shine } from './land.js';
 import { ROCKY, rockGeometry } from './rocks3d.js';
@@ -233,26 +233,13 @@ export function changed(e) {
   if (of.length) start(/tree|cactus/.test(from) ? 'topple' : 'crack', x, y, x, standY(x, y), y, { of, dx: dx / L, dy: dy / L || +!dx });
 }
 
-// ---- the dark over a dungeon floor you have not seen: each tile comes up out of it when its floor is first drawn ----------
-const LIT = 128, lit = new Uint8Array(LIT * LIT), litTex = new THREE.DataTexture(lit, LIT, LIT, THREE.RedFormat), rising = new Map(), litAt = (x, y) => (y & LIT - 1) * LIT + (x & LIT - 1);
+// ---- the shade under trees ----------------------------------------------------------------------------------------------------
+const LIT = 128, lit = new Uint8Array(LIT * LIT), litTex = new THREE.DataTexture(lit, LIT, LIT, THREE.RedFormat), litAt = (x, y) => (y & LIT - 1) * LIT + (x & LIT - 1);
 litTex.magFilter = litTex.minFilter = THREE.LinearFilter; litTex.wrapS = litTex.wrapT = THREE.RepeatWrapping; litTex.needsUpdate = true;
 let clock = 0;
-/** Tiles the finished build shows. Solid ones nobody has seen come up with their neighbours, or the edge of a wall would stay dark. */
-function reveal(tiles, atOnce) {
-  if (atOnce) { rising.clear(); lit.fill(0); litTex.needsUpdate = true; }
-  for (const [x, y] of tiles) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-    const o = litAt(x + a, y + b); if (lit[o] || rising.has(o) || ((a || b) && (isSeen(x + a, y + b) || !/solid|none/.test(terr(x + a, y + b).kind)))) continue;
-    if (atOnce) lit[o] = 255; else rising.set(o, clock + 45 * Math.min(12, Math.hypot(x - cx, y - cy)));
-  }
-}
-/** Out of doors the same map says how much of each tile lies under leaves (mats.js: the light that falls between them). */
+/** Out of doors a small map says how much of each tile lies under leaves (mats.js: the light that falls between them). */
 function shade() {
   lit.fill(0); for (const [x, y] of woods) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const o = litAt(x + a, y + b); lit[o] = Math.min(255, lit[o] + 170 * Math.max(0, 1 - Math.hypot(a, b) / 2.9)); }
-  litTex.needsUpdate = true;
-}
-function lift(now) {
-  clock = now; if (!rising.size) return;
-  for (const [o, t0] of rising) { const k = ease(0, 700, now - t0); lit[o] = 255 * k; if (k === 1) rising.delete(o); }
   litTex.needsUpdate = true;
 }
 
@@ -305,7 +292,6 @@ function entrance(d, x, y, top, vis) {
 function beam(x, y, top, color, h) { box('beam', x, y, x, y, top, 1, h, 1, true, BEAM_COL.set(color || '#ffe27a')); }
 /** Surface height (world units) a creature stands on at tile (x, y). */
 export function standY(x, y) {
-  if (G.dg && !isSeen(x, y)) return 0;
   const d = terr(x, y);
   if (d.kind === 'liquid') return -0.12;
   if (d.kind === 'solid') return solidTop(d, x, y);
@@ -322,16 +308,16 @@ function solidTop(d, x, y) {
 const under = (d, x, y) => (d.hot ? 'lava' : ROCKY(d.key) ? BIOME_GROUND[biome(x, y)] : d.kind === 'solid' ? (G.dg ? groundKey(x, y) : 'dirt') : d.kind === 'liquid' ? (d.key === 'bogw' ? 'silt' : 'bed') : d.kind === 'none' ? '' : d.key === 'vent' ? groundKey(x, y) : d.kind === 'prop' ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : d.key);
 let work = null, built = '', cx = 0, cy = 0, grassAt = '', grassX = 0, grassY = 0;
 const tall = new Uint8Array(SPAN * SPAN), pools = new Uint8Array(SPAN * SPAN);     // pools: 0 dry, 1 shallow, 2 deep
-let lamps = [], fires = [], shown = [], woods = [];                            // lights and flames found while building; they change over with the meshes
+let lamps = [], fires = [], woods = [];                            // lights and flames found while building; they change over with the meshes
 const emit = (...a) => lamps.push(a), burn = (...a) => fires.push(a);
 export const invalidate = (now) => { built = ''; if (now === true) { work = null; clearParts(); } };
 
 /** Rebuild when needed: a few rows a frame while the old land stays up (all at once for the first look at a place). */
-export function updateWorld(px, py, artVer, now) { land(px, py, artVer); grow(px, py); lift(now); settle(now); }
+export function updateWorld(px, py, artVer, now) { clock = now; land(px, py, artVer); grow(px, py); settle(now); }
 function land(px, py, artVer) {
-  let seen = 0; if (G.dg) for (const s of G.seen) seen += s;                     // a change to a tile arrives as 'terrain'
-  const P = G.P, sig = [G.dg ? G.dg.k + G.dg.i + '|' + seen : 'ow', artVer, P.camp ? P.camp.x + ',' + P.camp.y : ''].join('|');
-  if (sig === built && Math.max(Math.abs(px - cx), Math.abs(py - cy)) < (G.dg ? 1 : REBUILD) && !work) return;
+  if (G.dg) px = py = G.dg.floors[G.dg.i].s >> 1;                                // the whole floor, once; a change to a tile arrives as 'terrain'
+  const P = G.P, sig = [G.dg ? G.dg.k + G.dg.i : 'ow', artVer, P.camp ? P.camp.x + ',' + P.camp.y : ''].join('|');
+  if (sig === built && Math.max(Math.abs(px - cx), Math.abs(py - cy)) < REBUILD && !work) return;
   if (!work) {
     const place = sig.split('|')[0], jump = place !== placeWas || Math.max(Math.abs(px - cx), Math.abs(py - cy)) > REBUILD * 3;
     built = sig; cx = px; cy = py; placeWas = place; if (jump) clearParts(); work = build(jump);
@@ -352,23 +338,25 @@ function settle(now) {
   inT = 0; oldX = upX; oldY = upY;
   for (const m of props.values()) if (m.had) { m.shown = m.keep; m.had = false; m.stale = true; }
 }
+/** Rock with only rock round it: nothing of it shows. */
+const buried = (x, y) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (!/solid|none/.test(terr(x + a, y + b).kind)) return false; return true; };
 function* build(jump) {
   const P = G.P;
-  const R = G.dg ? 21 : VIEW_FAR, sideR = R + 1;
+  const R = G.dg ? G.dg.floors[G.dg.i].s + 1 >> 1 : VIEW_FAR, sideR = R + 1;
   for (const m of meshes.values()) m.n = 0;
   for (const m of props.values()) { m.n = 0; m.some = false; }
   const same = cx === upX && cy === upY, ox = jump || G.dg ? cx : same ? oldX : upX, oy = jump || G.dg ? cy : same ? oldY : upY, going = [], fine = (density < .5 ? 0 : density < 1 ? TREE_NEAR_MED : TREE_NEAR) ** 2, cards = CARD[density < .5 ? 2 : density < 1 ? 1 : 0] ** 2, level = q => (q > cards ? 2 : q > fine ? 1 : 0);
-  nextLand.top.fill(-99); nextLand.rock.fill(-99); nextLand.x = cx; nextLand.y = cy; tall.fill(0); pools.fill(0); lamps = []; fires = []; shown = []; woods = [];
-  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && (!isSeen(cx + x, cy + y) || massive(cx + x, cy + y)) ? '' : G.dg ? indoors(under(d, cx + x, cy + y)) : under(d, cx + x, cy + y), wade(d) / 2); if (!G.dg) pools[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = wade(d); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
-  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot && !(G.dg && !isSeen(cx + x, cy + y))) melt(cx + x, cy + y);
+  nextLand.top.fill(-99); nextLand.rock.fill(-99); nextLand.x = cx; nextLand.y = cy; tall.fill(0); pools.fill(0); lamps = []; fires = []; woods = [];
+  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) { const d = terr(cx + x, cy + y); if (d.kind === 'solid' || d.tall) tall[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = d.kind === 'solid' ? 2 : 1; splat(cx + x, cy + y, G.dg && massive(cx + x, cy + y) ? '' : G.dg ? indoors(under(d, cx + x, cy + y)) : under(d, cx + x, cy + y), wade(d) / 2); if (!G.dg) pools[(y + DRAW_R + 1) * SPAN + x + DRAW_R + 1] = wade(d); if (G.dg) shine(cx + x, cy + y, torchlight(cx + x, cy + y)); if (d.key === 'crust') warm(cx + x, cy + y, .3); }
+  for (let y = -sideR; y <= sideR; y++) for (let x = -sideR; x <= sideR; x++) if (terr(cx + x, cy + y).hot) melt(cx + x, cy + y);
   yield;
   for (let j = -R; j <= R; j++) { if (j % 3 === 0) yield; for (let i = -R; i <= R; i++) {
     const dd = i * i + j * j, x = cx + i, y = cy + j;
-    if (G.dg ? !isSeen(x, y) : dd > R * R) continue;
+    if (!G.dg && dd > R * R) continue;
     const d = terr(x, y);
     if (d.kind === 'none') continue;
-    if (G.dg) shown.push([x, y]);
     height((j + DRAW_R + 1) * SPAN + i + DRAW_R + 1, d, x, y);
+    if (G.dg && d.kind === 'solid' && buried(x, y)) continue;
     if (G.dg && (d.hot || d.kind === 'liquid')) floor(d, x, y, 1);                // the arch over a pool
     if (d.hot) { lava(d.key, x, y); continue; }
     const edge = !G.dg && shore(x, y);
@@ -389,7 +377,7 @@ function* build(jump) {
     if (d.key === 'portal') { beam(x, y, top, d.color, 3); continue; }
     if (d.key === 'up' || d.key === 'down' || d.key === 'torch') continue;
     if (d.kind !== 'prop') continue;
-    const wood = /^[db]?tree$/.test(d.key), far = (wood ? R : d.tall ? PROP_FAR : LOW_FAR) ** 2, was = (x - ox) ** 2 + (y - oy) ** 2, put = wood ? tree : prop, plain = wood ? level(dd) : CARDED.test(d.key) && dd > cards ? 2 : 0, plainWas = wood ? level(was) : CARDED.test(d.key) && was > cards ? 2 : 0;
+    const wood = /^[db]?tree$/.test(d.key), far = G.dg ? 1e9 : (wood ? R : d.tall ? PROP_FAR : LOW_FAR) ** 2, was = (x - ox) ** 2 + (y - oy) ** 2, put = wood ? tree : prop, plain = wood ? level(dd) : CARDED.test(d.key) && dd > cards ? 2 : 0, plainWas = wood ? level(was) : CARDED.test(d.key) && was > cards ? 2 : 0;
     if (d.key === 'tree') woods.push([x, y]);
     if (dd <= far) { coming = was <= far && plain === plainWas ? 0 : 1; put(d.key, x, y, top, plain); coming = 0; }
     if (was <= far && (wood || plain !== plainWas || density >= .5) && (dd > far || plain !== plainWas)) going.push([put, d.key, x, y, top, plainWas]);
@@ -402,7 +390,7 @@ function* build(jump) {
   [seenLand, nextLand] = [nextLand, seenLand || bare()]; sure = false;
   if (jump || G.dg) { inT = 0; U.uIn.value = 1; oldX = cx; oldY = cy; } else if (!same) { inT = clock; U.uIn.value = 0; oldX = ox; oldY = oy; }
   upX = cx; upY = cy;
-  splatDone(); partsDone(); reveal(shown, jump); if (!G.dg) shade();
+  splatDone(); partsDone(); if (!G.dg) shade();
   clearEmitters(); for (const l of lamps) light(...l); if (G.dg) bake(los); setFires(fires);
 }
 // ---- the water's edge: every tile within a step of the line is a bent patch of ground with water over it, and the line is where the two meet ----
@@ -484,7 +472,7 @@ function grow(px, py) {
   grassAt = at; grassX = px; grassY = py; grass.n = 0;
   if (density > 0) for (let j = -GRASS_R; j <= GRASS_R; j++) for (let i = -GRASS_R; i <= GRASS_R; i++) {
     if (i * i + j * j > GRASS_R * GRASS_R) continue;
-    const x = px + i, y = py + j; if (G.dg && !isSeen(x, y)) continue;
+    const x = px + i, y = py + j;
     const d = terr(x, y), k = d.kind === 'ground' ? d.key : d.kind === 'prop' && !d.dd ? (d.ground === 'auto' ? groundKey(x, y) : d.ground) : '';
     const cols = GRASSY[k]; if (!cols) continue;
     const z = Math.max(0, heightAt(x, y)) * ZG, n = Math.round(LUSH[k] * density * (.3 + 1.4 * hashc(x, y, 41))), w = !G.dg && nearWater(x, y) ? .5 : .96;          // on a bank, blades keep to the level middle of the tile
@@ -498,7 +486,7 @@ function grow(px, py) {
 }
 
 /** Solid height at a point, for the camera: walls, rocks, or the ground itself. */
-export function coverAt(x, y) { const tx = Math.round(x), ty = Math.round(y), d = terr(tx, ty); return d.kind === 'solid' ? (G.dg ? wallTop(tx, ty, true) : solidTop(d, tx, ty)) : d.kind === 'none' ? WALL_H : standY(tx, ty); }
+export function coverAt(x, y) { const tx = Math.round(x), ty = Math.round(y), d = terr(tx, ty); return d.kind === 'solid' ? (G.dg ? wallTop(tx, ty) : solidTop(d, tx, ty)) : d.kind === 'none' ? WALL_H : standY(tx, ty); }
 
 /** Tile hit by a ray (phones: tap to inspect). */
 export function pickWorld(ray) {

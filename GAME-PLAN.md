@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeons are drawn whole** (owner: enemies stood against black): a 3D floor is built once when you come in, not tile by tile as it is discovered; only the minimap still fills in. **No more pillars** in any room; old saves lose theirs. Every room is seen as far as a boss's hall was.
 - 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Holding spells last in 3D** (owner; they were counted in turns of a quarter second): root and Paperwork hold 2 s, 1.25 s on a boss; Mesmerize 6 s (boss 1.25 s); Feign Death 5 s. 2.5D is as it was. **Swamp dungeons have more light** (owner): torches hang closer, and four braziers stand in the boss's hall.
 - 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Swamp stair doors** (owner): a toad over the door drooling dull green slime, frogs, a salamander on each post, green-grey bronze. **Sand in desert dungeons** is greyer and darker, so it no longer glares beside a torch; the desert outside is as it was.
 - 2026-12-31 · `main` · Published the themed stair doors, the softer glow, the green minimap marks, High graphics on tablets, and no more locked doors or keys (owner's OK).

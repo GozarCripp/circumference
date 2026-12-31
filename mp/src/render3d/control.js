@@ -17,7 +17,7 @@ import { spells } from './sparks3d.js';
 import { shown } from '../game/monsters.js';
 import { seatOf } from '../game/players.js';
 import { isKnown, potCount, potColor } from '../game/potions.js';
-import { blocks, climbable, drawn, isDeep, monAt, npcAt, terr } from '../world/world.js';
+import { blocks, climbable, isDeep, monAt, npcAt, terr } from '../world/world.js';
 import { panelOpen } from '../ui/dom.js';
 import { titleVisible } from '../ui/title.js';
 import * as popup from '../ui/popup.js';
@@ -134,7 +134,7 @@ export function press(what) {
 }
 
 const autoOn = () => !(G.opts && G.opts.target === false);
-const gone = (m, r) => !G.mons.includes(m) || !drawn(m.x, m.y) || Math.hypot(m.x - c.x, m.y - c.y) > r;
+const gone = (m, r) => !G.mons.includes(m) || Math.hypot(m.x - c.x, m.y - c.y) > r;
 /** Everything awake and in sight that could be faced, as target.js wants it. */
 const foes = t => G.mons.filter(m => m.awake && m.atk && (shown(m) || m === c.lock)).map(m => { const o = wounds.get(m), dx = m.x - c.x, dy = m.y - c.y; return { m, d: Math.hypot(dx, dy), off: Math.abs(wrap(angle(dx, dy) - c.yaw)), hurt: o ? fade(o.n, t - o.t) : 0, boss: !!m.boss, winding: m.wu > 0, current: m === c.lock }; });
 /** The game faces whoever matters most; Lock overrules it, and sprinting away from ordinary monsters shakes it off. */
