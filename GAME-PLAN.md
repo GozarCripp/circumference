@@ -198,6 +198,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
 - 2026-12-31 · `gozarbloode/keen-galileo-w21tpn` · **The owner's own drawings** (owner: "ready for art"): a private page with 311 cards sorted by biome and distance from home, two drawing ideas on each (one by Fable, one by Opus), photo or on-page drawing, paper cut away in the browser (`docs/art/`).
+  - One snap sends a drawing and brings up the next card; one button tells Claude (owner: "one click snap, boom, submit"). Drawings become rigged 3D models: T-pose for two legs, side view for animals (owner).
   - Each of the 79 dungeon bosses gets its own picture slot (`enemy/dboss-<dungeon id>`); until drawn it looks like its biome's boss, as before.
   - Drawings are sharp in the 3D view (they were shrunk to 32 x 40 first). `test/art.mjs`.
 - 2026-12-31 · `main` · Published the themed stair doors, the softer glow, the green minimap marks, High graphics on tablets, and no more locked doors or keys (owner's OK).

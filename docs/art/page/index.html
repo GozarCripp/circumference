@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Draw the planet</title>
-<meta name="claude:search" content="A drawing checklist for the game Circumference: every mob, rare giant, boss, character and weapon as a card, sorted by biome and by how far from home it lives. Tap a card, read what to draw, photograph a paper drawing or sketch on the page, and send the cut-out to the game. Looks like coloured cards of pixel sprites on a flat biome colour. Also known as an art tracker, asset list or sprite submission board.">
+<meta name="claude:search" content="A drawing checklist for the game Circumference: every mob, rare giant, boss, character and weapon as a card, sorted by biome and by how far from home it lives. Tap a card, read what to draw, photograph a paper drawing in one tap, which sends it to the game and brings up the next card, or sketch on the page. Looks like coloured cards of pixel sprites on a flat biome colour. Also known as an art tracker, asset list or sprite submission board.">
 <link href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#23683a;--deep:#174a29;--ink:#1d1c22;--mid:#5b5966;--sun:#ffd84a}
@@ -27,9 +27,11 @@ main{max-width:1240px;margin:auto;padding:16px 20px 60px}
 label.tick{display:flex;gap:8px;align-items:center;min-height:44px}input[type=checkbox]{width:22px;height:22px;accent-color:var(--sun)}
 h2{font-size:34px;margin:34px 0 4px}h3{font-size:23px;margin:18px 0 10px}h3 small{font:400 15px 'Nunito Sans',sans-serif;opacity:.9;margin-left:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.card{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 12px;text-align:left;justify-items:start;align-items:start;align-content:start;padding:12px;border-radius:12px;font-weight:400;line-height:1.35}
+.card{display:grid;grid-template-columns:84px minmax(0,1fr);grid-template-rows:1fr auto;gap:4px 12px;text-align:left;justify-items:start;padding:12px;border-radius:12px;line-height:1.35;background:#fff;color:var(--ink)}
 .card b{font-size:16px}.card p{margin:0;font-size:14px;color:var(--mid)}.card .pic{grid-row:span 3}
 .card em{font-style:normal;font-weight:700;font-size:13px;padding:2px 8px;border-radius:6px;background:var(--sun)}.card em.live{background:#1f8f4d;color:#fff}
+.snap{grid-column:1/-1;width:100%;margin-top:6px;background:var(--sun)}.card>button{all:unset;cursor:pointer;display:grid;grid-template-columns:subgrid;grid-column:1/-1;gap:4px 12px;align-items:start;align-content:start}.card>button:focus-visible{outline:3px solid #2b5fd0;outline-offset:2px;border-radius:8px}
+#toast{position:fixed;z-index:9;left:12px;right:12px;bottom:16px;max-width:560px;margin:auto;background:var(--ink);color:#fff;border-radius:14px;padding:10px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px #0008}#toast img,#toast canvas{width:52px;height:58px;object-fit:contain;background:#e9e4f2;border-radius:6px}#toast span{flex:1}
 .pic{width:84px;height:94px;border-radius:8px;background:#e9e4f2;display:grid;place-items:center;overflow:hidden}
 .pic img{width:100%;height:100%;object-fit:contain}
 .look{width:64px;height:72px;background-image:url(looks.png);image-rendering:pixelated}
@@ -55,7 +57,7 @@ input[type=range]{width:100%;height:44px;accent-color:#2b5fd0}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<header><h1>Draw the planet</h1><div id="count" role="status">Loading the list…</div><div id="bar"><i></i></div></header>
+<header><h1>Draw the planet</h1><div id="count" role="status">Loading the list…</div><button id="tell" class="go" hidden></button><div id="bar"><i></i></div></header>
 <nav aria-label="Biomes"><div id="tabs"></div></nav>
 <main>
 <div class="tools"><input id="q" type="search" placeholder="Search everything" aria-label="Search everything"><label class="tick"><input id="hide" type="checkbox"> Hide the ones I have drawn</label></div>
@@ -69,7 +71,7 @@ input[type=range]{width:100%;height:44px;accent-color:#2b5fd0}
   <div class="who"><div class="pic" id="dpic"></div><div><p id="dwhere"></p><p id="dsub"></p><p id="dsays"></p></div></div>
   <div class="two" id="ideas"></div>
   <p id="tip" style="margin:0"></p>
-  <div class="row"><label class="pick go">Take or choose a photo<input id="file" type="file" accept="image/*"></label><button id="draw">Draw it here</button></div>
+  <div class="row"><label class="pick go">Snap it<input id="snap" type="file" accept="image/*" capture="environment"></label><label class="pick">Choose a photo<input id="file" type="file" accept="image/*"></label><button id="draw">Draw on screen</button><button id="skip">Skip to the next one</button></div>
  </section>
  <section id="s-pad" hidden class="in" style="padding:0">
   <div class="row" id="inks"></div>
@@ -84,21 +86,22 @@ input[type=range]{width:100%;height:44px;accent-color:#2b5fd0}
   <label>Anything I should know? Fixes, colours, a new name<textarea id="note" maxlength="1000"></textarea></label>
   <div class="row"><button id="send" class="go">Send it to the game</button><button id="again">Try another picture</button></div>
  </section>
- <section id="s-sent" hidden class="in" style="padding:0"><h2 id="sentmsg" style="margin:0"></h2><p style="margin:0">Tell Claude “pull my drawings” in the chat when you want them put in the game.</p><div class="row"><button id="next" class="go"></button></div></section>
-</div></dialog>
+ </div></dialog>
+<div id="toast" role="status" hidden></div>
 <script type="module">
 const $=i=>document.getElementById(i),h=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter(x=>x!=null));return e};
 const HUES={Jungle:['#23683a','#174a29'],Swamp:['#5a5f22','#3e4215'],Castle:['#565a78','#3b3e57'],Mountains:['#2d6f9c','#1d4d6e'],Desert:['#a8621a','#7c4510'],Hellscape:['#a52a1c','#74190f'],'Ridges and water':['#17707a','#0e4d55'],People:['#7f3b77','#5a2654'],Loot:['#4a4e57','#31343b']};
 const BIOMES=Object.keys(HUES),key=id=>id.replace('/','__');
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
-let cards=[],done=new Map(),biome=BIOMES[0],cur=null,db=null,assets=null,ready=false;
+let cards=[],done=new Map(),biome=BIOMES[0],cur=null,db=null,assets=null;
+const linked=Promise.all(['db','assets'].map(n=>Promise.resolve(window.claude?.use(n)).catch(()=>null))).then(x=>{[db,assets]=x});
 
 // ---- the list ----
-const pic=c=>{const d=done.get(c.id),p=h('div',{className:'pic'});p.append(d?.art?h('img',{src:'/_blob/'+encodeURIComponent(d.art),alt:'',loading:'lazy'}):look(c));return p};
+const pic=c=>{const d=done.get(c.id),p=h('div',{className:'pic'});p.append(d?.art||d?.photo?h('img',{src:'/_blob/'+encodeURIComponent(d.art||d.photo),alt:'',loading:'lazy'}):look(c));return p};
 const look=c=>{const e=h('div',{className:'look'});e.style.backgroundPosition=`-${c.i%20*64}px -${Math.floor(c.i/20)*72}px`;return e};
-const drawn=c=>done.has(c.id);
+const going=new Map(),drawn=c=>done.has(c.id)||going.has(c.id);
 function tally(){
-  const n=cards.filter(drawn).length;$('count').textContent=`${n} of ${cards.length} drawn`;$('bar').firstChild.style.width=100*n/(cards.length||1)+'%';
+  const n=cards.filter(drawn).length;$('count').textContent=`${n} of ${cards.length} drawn`;const wait=[...done.values()].filter(d=>d.status!=='live').length;$('tell').hidden=!wait;$('tell').textContent=`Tell Claude: ${wait} ready`;$('bar').firstChild.style.width=100*n/(cards.length||1)+'%';
   $('tabs').replaceChildren(...BIOMES.map(b=>{const L=cards.filter(c=>c.biome===b),t=h('button',{onclick(){$('q').value='';location.hash=b.toLowerCase().replaceAll(' ','-')}},b,h('small',{},`${L.filter(drawn).length}/${L.length}`));t.setAttribute('aria-current',b===biome);return t}));
 }
 function list(){
@@ -110,22 +113,24 @@ function list(){
   if(!L.length)$('list').append(h('h2',{},cards.length?(q?'Nothing by that name.':'All drawn. Go outside.'):''));
 }
 function card(c){
-  const d=done.get(c.id),idea=(c.i%2?c.opus:c.fable)||c.fable||c.opus;
-  return h('button',{className:'card',onclick:()=>open(c)},pic(c),h('b',{},c.name),h('p',{},c.group==='Mobs'?idea?.draw||c.where:c.hood===c.group||c.group==='Biome boss'?idea?.draw||c.where:`${c.hood}. ${idea?.draw||''}`),d?h('em',{className:d.status==='live'?'live':''},d.status==='live'?'In the game':'Sent'):null);
+  const d=going.has(c.id)?{status:'sent'}:done.get(c.id),idea=(c.i%2?c.opus:c.fable)||c.fable||c.opus;
+  const f=h('input',{type:'file',accept:'image/*',onchange:e=>take(e.target,c)});f.setAttribute('capture','environment');
+  return h('div',{className:'card'},h('button',{onclick:()=>open(c)},pic(c),h('b',{},c.name),h('p',{},c.group==='Mobs'?idea?.draw||c.where:c.hood===c.group||c.group==='Biome boss'?idea?.draw||c.where:`${c.hood}. ${idea?.draw||''}`),d?h('em',{className:d.status==='live'?'live':''},d.status==='live'?'In the game':'Sent'):null),h('label',{className:'pick snap'},d?'Snap it again':'Snap it',f));
 }
 const refresh=()=>{tally();list()};
 const route=()=>{const b=BIOMES.find(b=>'#'+b.toLowerCase().replaceAll(' ','-')===location.hash);if(b)biome=b;refresh()};
 addEventListener('hashchange',()=>{route();scrollTo(0,0)});$('q').oninput=list;$('hide').onchange=list;
 
 // ---- one card ----
-const show=s=>{for(const k of['brief','pad','cut','sent'])$('s-'+k).hidden=k!==s;$('msg').textContent='';$('dlg').scrollTop=0};
+const show=s=>{for(const k of['brief','pad','cut'])$('s-'+k).hidden=k!==s;$('msg').textContent='';$('dlg').scrollTop=0};
 function open(c){
   cur=c;src=null;$('dname').textContent=c.name;$('dpic').replaceWith(Object.assign(pic(c),{id:'dpic'}));
   $('dwhere').textContent=[c.biome,c.hood!==c.group?c.hood:'',c.where].filter(Boolean).join(', ')+'.';
   $('dsub').textContent=[c.sub,c.does&&(c.boss?c.does:'In the game: '+c.does)].filter(Boolean).join('. ').replace(/\.\.+/g,'.');$('dsays').textContent=c.says?`“${c.says}”`:'';
   $('ideas').replaceChildren(...[['Fable’s idea',c.fable],['Opus’s idea',c.opus]].filter(x=>x[1]).map(([t,x])=>h('div',{className:'idea'},h('h3',{},t),h('p',{},x.draw),h('p',{},'Your touch: '+x.twist))));
-  $('tip').textContent=(c.group==='Sharks'?'The bottom of your drawing is the waterline. ':c.id.startsWith('item/')?'Draw just the item. ':'Face it to the right, feet at the bottom. ')+'Dark outline, plain white paper, good light. Colour is optional.';
-  $('note').value=store.get('note:'+c.id)||done.get(c.id)?.note||'';$('file').value='';show('brief');if(!$('dlg').open)$('dlg').showModal();
+  const two=/^(biped|knight|caster|skeleton|brute|imp)$/.test(c.body)||c.id.startsWith('npc/'),T='T-pose, facing forward: arms straight out, legs apart',side='Side view, facing right, every leg showing, nothing overlapping';
+  $('tip').textContent=(c.id.startsWith('item/')?'Draw just the item, side on.':c.group==='Sharks'?'The whole shark, side view, facing right.':/^(serpent|fish)$/.test(c.body)?'Side view, facing right, stretched out rather than coiled.':/^(plant|blob|object|elemental|ghost)$/.test(c.body)?'Facing forward, any arms held out clear of the body.':two?T+'.':c.body?side+'.':`On two legs: ${T}. An animal: ${side[0].toLowerCase()+side.slice(1)}.`)+(c.id.startsWith('item/')?'':' Draw anything it holds beside it, not touching. Take the look from the ideas, not the pose.')+' Dark closed outlines, plain white paper.';
+  $('note').value=store.get('note:'+c.id)||done.get(c.id)?.note||'';show('brief');if(!$('dlg').open)$('dlg').showModal();
 }
 $('close').onclick=()=>$('dlg').close();$('note').oninput=()=>store.set('note:'+cur.id,$('note').value);
 
@@ -148,11 +153,19 @@ $('padback').onclick=()=>open(cur);$('paddone').onclick=()=>{const c=h('canvas',
 // ---- cutting the paper away ----
 let src=null,turns=0,flip=false,result=null,from='brief';
 const canvas=(w,h_)=>{const c=h('canvas',{width:w,height:h_});return[c,c.getContext('2d',{willReadFrequently:true})]};
+const shrink=img=>{const W=img.naturalWidth||img.width,H=img.naturalHeight||img.height,k=Math.min(1,1800/Math.max(W,H)),[c,g]=canvas(Math.max(1,W*k|0),Math.max(1,H*k|0));g.fillStyle='#fff';g.clearRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);return c};
 function start(img){
-  const W=img.naturalWidth||img.width,H=img.naturalHeight||img.height,k=Math.min(1,1800/Math.max(W,H)),[c,g]=canvas(Math.max(1,W*k|0),Math.max(1,H*k|0));g.drawImage(img,0,0,c.width,c.height);
-  src=c;turns=0;flip=false;$('flip').setAttribute('aria-pressed',false);$('th').value=15;$("gap").value=6;$('trim').value=0;$('now').replaceChildren(look(cur));show('cut');cut();
+  src=shrink(img);turns=0;flip=false;$('flip').setAttribute('aria-pressed',false);$('th').value=15;$("gap").value=6;$('trim').value=0;$('now').replaceChildren(look(cur));show('cut');cut();
 }
-$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),i=new Image;i.onload=()=>{start(i);URL.revokeObjectURL(u)};i.onerror=()=>{$('msg').textContent='That file would not open as a picture. Try a photo, a PNG or a JPEG.'};i.src=u};
+/** One snap: read it, cut it, send it, and put the next card up without waiting for any of that. */
+function take(input,c){
+  const f=input.files[0];input.value='';if(!f)return;const u=URL.createObjectURL(f),i=new Image,late=$('note').value.trim(),note=cur===c&&$('dlg').open?late:done.get(c.id)?.note||'';
+  going.set(c.id,1);if($('dlg').open)step(c);refresh();toast(c,'Sending '+c.name+'…');
+  i.onerror=()=>{URL.revokeObjectURL(u);going.delete(c.id);refresh();toast(c,c.name+': that file is not a picture. Not sent.')};
+  i.onload=()=>setTimeout(()=>{URL.revokeObjectURL(u);const p=shrink(i);let art=null;try{const o=cutOut(p);art=o&&frame(o,c)}catch{}deliver(c,p,art,note)},60);i.src=u;
+}
+const step=c=>{const L=cards.filter(x=>!drawn(x)),n=L.find(x=>x.i>c.i&&x.biome===c.biome)||L.find(x=>x.biome===c.biome)||L[0];n&&n!==c?open(n):$('dlg').close()};
+for(const k of['snap','file'])$(k).onchange=e=>take(e.target,cur);$('skip').onclick=()=>step(cur);
 /** Grow a mask by r in a square, one axis at a time. */
 function grow(m,w,h,r){if(!r)return m.slice();const a=new Uint8Array(w*h),b=new Uint8Array(w*h);
   for(let y=0;y<h;y++){let last=-1e9;for(let x=0;x<w;x++){if(m[y*w+x])last=x;if(x-last<=r)a[y*w+x]=1}last=1e9;for(let x=w-1;x>=0;x--){if(m[y*w+x])last=x;if(last-x<=r)a[y*w+x]=1}}
@@ -207,21 +220,32 @@ $('flip').onclick=()=>{flip=!flip;$('flip').setAttribute('aria-pressed',flip);cu
 
 // ---- sending ----
 const blob=(c,t,q)=>new Promise((y,n)=>c.toBlob(b=>b?y(b):n(new Error('the picture could not be saved')),t,q));
-$('send').onclick=async()=>{
-  clearTimeout(wait);cut();if(!result)return;const c=cur,b=$('send'),note=$('note').value.trim();b.disabled=true;b.textContent='Sending…';
+let hush;function toast(c,text,pic,...btns){const t=$('toast');clearTimeout(hush);($('dlg').open?$('dlg'):document.body).append(t);t.replaceChildren(...[pic,h('span',{},text),...btns].filter(Boolean));t.hidden=false;if(!btns.length||pic)hush=setTimeout(()=>t.hidden=true,9000)}
+$('dlg').addEventListener('close',()=>document.body.append($('toast')));
+/** Send a drawing. art may be null: the photo is what matters, the cut-out can be redone from it. A failed one stays here behind its button.
+ *  shortcut: an unsent photo lives in this page only, so a reload loses it; keep it in IndexedDB if that ever bites. */
+async function deliver(c,photo,art,note){
+  going.set(c.id,1);
   try{
-    if(!db||!assets)throw new Error(ready?'this page cannot save here. Open it on claude.ai, signed in as its owner':'still connecting, try again in a moment');
-    const art=await assets.upload(await blob(result,'image/png')),[p,g]=canvas(src.width,src.height);g.fillStyle='#fff';g.fillRect(0,0,p.width,p.height);g.drawImage(src,0,0);
-    const photo=await assets.upload(await blob(p,'image/jpeg',.88));
-    const row={id:c.id,name:c.name,art:art.id,photo:photo.id,note,status:'sent',at:new Date().toISOString()};
-    await db.doc('drawings/'+key(c.id)).set(row);done.set(c.id,row);store.set('note:'+c.id,null);store.set('pad:'+c.id,null);refresh();
-    if(cur!==c)return;const L=cards.filter(x=>!drawn(x)),n=L.find(x=>x.i>c.i&&x.biome===c.biome)||L[0];$('sentmsg').textContent=`${c.name}: sent.`;$('next').hidden=!n;if(n){$('next').textContent='Next: '+n.name;$('next').onclick=()=>open(n)}show('sent');
-  }catch(e){$('msg').textContent='Not sent: '+(e?.message||e)+'. Your drawing is still here.';$('dlg').scrollTop=0}
-  finally{b.disabled=false;b.textContent='Send it to the game'}
+    await linked;if(!db||!assets)throw new Error('this page cannot save here. Open it on claude.ai, signed in as its owner');
+    const [p,g]=canvas(photo.width,photo.height);g.fillStyle='#fff';g.fillRect(0,0,p.width,p.height);g.drawImage(photo,0,0);
+    const [a,b]=await Promise.all([art&&blob(art,'image/png').then(x=>assets.upload(x)),blob(p,'image/jpeg',.88).then(x=>assets.upload(x))]);
+    const row={id:c.id,name:c.name,art:a?a.id:null,photo:b.id,note,status:'sent',at:new Date().toISOString()};
+    await db.doc('drawings/'+key(c.id)).set(row);going.delete(c.id);done.set(c.id,row);store.set('note:'+c.id,null);store.set('pad:'+c.id,null);refresh();
+    toast(c,art?`Sent: ${c.name}`:`Sent: ${c.name}. I could not cut the paper away, so Claude will.`,art||h('span',{}),h('button',{onclick(){$('toast').hidden=true;open(c);start(photo)}},'Fix'));
+  }catch(e){going.delete(c.id);refresh();toast(c,`Not sent: ${c.name}. ${e?.message||e}`,null,h('button',{onclick:()=>deliver(c,photo,art,note)},'Try again'))}
+}
+$('send').onclick=()=>{clearTimeout(wait);cut();if(!result)return;const c=cur,a=[c,src,result,$('note').value.trim()];going.set(c.id,1);step(c);deliver(...a)};
+$('tell').onclick=async()=>{
+  const b=$('tell'),say=t=>toast(null,t);b.disabled=true;
+  try{const k=await claude.use('comments');if(!k||await k.canSendToClaude()!=='available')throw 0;
+    await k.sendToClaude({anchor:await k.anchorFor(b),text:'Pull my drawings: '+[...done.values()].filter(d=>d.status!=='live').map(d=>d.name).join(', ').slice(0,3000)});say('Claude has been told. Keep drawing.')}
+  catch{say('Claude could not be reached from here. Say “pull my drawings” in the chat.')}
+  finally{b.disabled=false}
 };
 
 // ---- start ----
 try{cards=(await(await fetch('cards.json')).json()).map((c,i)=>({...c,i}));route()}catch{$('count').textContent='The list did not load. Reload the page.'}
-[db,assets]=await Promise.all(['db','assets'].map(n=>Promise.resolve(window.claude?.use(n)).catch(()=>null)));ready=true;
+await linked;
 db?.collection('drawings').onSnapshot(s=>{done=new Map(s.docs.map(d=>d.data()).filter(d=>d?.id).map(d=>[d.id,d]));refresh()},()=>{$('count').textContent='Your sent drawings could not be loaded. Reload the page.'});
 </script></body></html>
