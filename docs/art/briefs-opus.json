@@ -1,0 +1,1246 @@
+{
+ "enemy/jungle-00": {
+  "draw": "Monkey in a loose necktie and nothing else, one finger raised mid-lecture, a thin book pressed to his chest. The bookmark is on page two.",
+  "twist": "Replace the book's cover drawing with a line going up, then off the cover."
+ },
+ "enemy/jungle-01": {
+  "draw": "Squat tree frog holding up a pill bottle bigger than its head, cheeks puffed in a sales smile. One bicep is enormous, the other is still frog.",
+  "twist": "Give it a second, tiny frog on its back labelled BEFORE."
+ },
+ "enemy/jungle-02": {
+  "draw": "Coiled snake leaning into a studio microphone on a bendy arm, headphones clamped on although it has no ears. Mouth open, eyes shut.",
+  "twist": "Its own tail holds up a sign: ON AIR."
+ },
+ "enemy/jungle-03": {
+  "draw": "Skinny mosquito in mid-hover, six legs all wrapped round one fat briefcase that is dragging it down. The nose is a straight, sharp fountain pen.",
+  "twist": "A drop of red leaks from the briefcase corner."
+ },
+ "enemy/jungle-04": {
+  "draw": "Parrot hunched over a wedding microphone, one wing cupped to its beak as if sharing a secret with 200 guests. Champagne glass in one foot.",
+  "twist": "A torn scrap of bridal veil still caught on its tail."
+ },
+ "enemy/jungle-05": {
+  "draw": "Ant standing upright on its back legs in a tie, pointing in two opposite directions while another arm ticks a clipboard. Tiny coffee in the fourth.",
+  "twist": "The mug says WORLD'S 4,000,000TH BEST BOSS."
+ },
+ "enemy/jungle-06": {
+  "draw": "Round spider with eight absurdly long, shapely legs, posed like a magazine cover: one leg forward, hip out, chin up. Tiny body, huge confidence.",
+  "twist": "Seven plain feet and one very good shoe."
+ },
+ "enemy/jungle-07": {
+  "draw": "Jaguar slumped on its haunches with an open, empty briefcase in front of it, staring into the middle distance. Shirt collar on, no shirt.",
+  "twist": "A few of its spots are shaped like coffee rings."
+ },
+ "enemy/jungle-08": {
+  "draw": "Toucan in full motivational lunge, wings flung wide, headset mic curving along a beak the size of its body. Someone should stop it.",
+  "twist": "Colour the beak like a bar chart that only goes up."
+ },
+ "enemy/jungle-09": {
+  "draw": "Thick vine curled into a question mark, one tendril gripping a clipboard and another ticking the first box. Its roots have not moved.",
+  "twist": "All five years on the chart say GROW."
+ },
+ "enemy/jungle-10": {
+  "draw": "Big friendly fern in a pot, fronds spread for a hug, with a wide toothy mouth in the middle. A lone boot sticks out of the corner of it.",
+  "twist": "A handwritten name badge: HI, I'M DOUG."
+ },
+ "enemy/jungle-11": {
+  "draw": "Huge gorilla sucking in his stomach and holding his breath, water bottle raised as evidence. The belly is escaping under both arms.",
+  "twist": "He stands on a cracked bathroom scale, covering the dial with one foot."
+ },
+ "enemy/jungle-12": {
+  "draw": "Iguana in a wide tie, thumb hooked in his braces, other claw resting on a briefcase. A big ring of keys hangs off his tail and none are labelled.",
+  "twist": "One dead light bulb dangling from his crest."
+ },
+ "enemy/jungle-13": {
+  "draw": "Small kobold cross-legged on a leaf mat, hood up, eyes squeezed shut, trying extremely hard to relax. Teeth gritted, tail rigid.",
+  "twist": "A dagger tucked under the mat, handle showing."
+ },
+ "enemy/jungle-14": {
+  "draw": "Bat standing upright with wings pulled round it like a blanket, staring through thick round glasses. The eyes behind them have been open for years.",
+  "twist": "Draw something tiny reflected in one lens."
+ },
+ "enemy/jungle-15": {
+  "draw": "Hippo as a vast smooth barrel, reading glasses low on the snout, smiling politely with its mouth very slightly open. Two tusks give it away.",
+  "twist": "A small tally of marks scratched on its flank. Lots of fives."
+ },
+ "enemy/jungle-16": {
+  "draw": "Hooded sloth hanging by one arm, reaching for its dagger with the other. It is halfway there. A spider has built a web between hand and hilt.",
+  "twist": "Moss on the hood and a snail on the blade, overtaking."
+ },
+ "enemy/jungle-17": {
+  "draw": "Crocodile upright in a suit and loud tie, arms open like a billboard advert, grinning with far too many teeth. Briefcase clamped in the tail.",
+  "twist": "He wears a neck brace himself, as a sample."
+ },
+ "enemy/jungle-18": {
+  "draw": "Loose heap of leaves in roughly human shape, arms folded, looking away from you. Two dark gaps for eyes and one leaf curled into a frown.",
+  "twist": "One leaf has turned brown and it wants you to notice."
+ },
+ "enemy/jungle-19": {
+  "draw": "Slim figure in frog-print shorts filming with an outstretched phone, other hand holding a blowpipe like a drinking straw. Big smile, dart loaded.",
+  "twist": "A poison bottle posed label-out, as though sponsored."
+ },
+ "enemy/jungle-20": {
+  "draw": "Stooped healer in a towering feathered hat and a doctor's head mirror, leaning on a staff with a rubber glove inflated on top.",
+  "twist": "A framed certificate round the neck with the name left blank."
+ },
+ "enemy/jungle-21": {
+  "draw": "Ape seated in a wizard's trance, coins orbiting his head, eyes gone into two spirals. One fist holds a banana he has forgotten about.",
+  "twist": "One of the orbiting coins has a bite out of it."
+ },
+ "enemy/jungle-22": {
+  "draw": "Massive stone temple guardian behind a shield as big as a door, shoulders sagging, moss on the helmet. A paper visitor badge on the chest: INTERN.",
+  "twist": "He has carved the days worked into the shield. It is full."
+ },
+ "enemy/jungle-23": {
+  "draw": "Huge shaggy yeti sprinting on tiptoe, sweating through white fur, coins spilling out of both armpits. He looks back over his shoulder.",
+  "twist": "Sunglasses and a straw hat, fooling nobody."
+ },
+ "enemy/jungle-24": {
+  "draw": "Vast swollen termite reclining across a boardroom table, tiny crown, tiny head, six arms signing six papers. The table legs are bending.",
+  "twist": "The table has been chewed along one edge. She got bored."
+ },
+ "enemy/swamp-00": {
+  "draw": "Fat bog rat in half-moon glasses lounging back with its feet up on a stack of damp papers. It has not published anything since the flood.",
+  "twist": "Leather elbow patches sewn straight onto the fur."
+ },
+ "enemy/swamp-01": {
+  "draw": "Wobbling moulded pudding on a slipping plate, two uneasy eyes and a mouth asking whether this is all right. A spoon is stuck in its head.",
+  "twist": "Something unidentified floats inside it. Do not say what."
+ },
+ "enemy/swamp-02": {
+  "draw": "Plump leech rearing up with a ring-toothed mouth, one briefcase strapped to its side like a saddlebag. The case is fatter than the leech.",
+  "twist": "FINAL NOTICE stamped on its belly in red."
+ },
+ "enemy/swamp-03": {
+  "draw": "Frog on a lily pad under a single spotlight, gripping a mic stand, other hand tugging an imaginary collar. A tomato is already in the air.",
+  "twist": "One cricket in the front row. The real kind."
+ },
+ "enemy/swamp-04": {
+  "draw": "Snake hopelessly knotted in its own long receipt, clipboard pinned under one coil, forked tongue out in concentration, pencil in the tail.",
+  "twist": "It has listed the mouse it ate as a dependant."
+ },
+ "enemy/swamp-05": {
+  "draw": "Mosquito with chest out and four arms folded, checking a clipboard with the last two. Flat cap, tool belt, and nobody is getting bitten until noon.",
+  "twist": "A picket sign: NO BLOOD, NO PEACE."
+ },
+ "enemy/swamp-06": {
+  "draw": "Enormous ogre, arms spread wide, eyes brimming, lower lip out. A tiny briefcase hangs off one thumb, spilling a thick consent form.",
+  "twist": "The signature line has a tiny X and a heart beside it."
+ },
+ "enemy/swamp-07": {
+  "draw": "Skeleton in a battered top hat, tie and mayor's sash, waving at a crowd that left decades ago. The other hand is out for a handshake.",
+  "twist": "His campaign rosette still says YES."
+ },
+ "enemy/swamp-08": {
+  "draw": "Large alligator in a sun hat and tinted glasses, little claw extended, delicately holding a tall glass with a stick of celery in it.",
+  "twist": "A napkin tucked in at the neck, spotless. Suspicious."
+ },
+ "enemy/swamp-09": {
+  "draw": "Bent old hag with a hooked grin, phone wedged between ear and shoulder, holding a glossy leaflet of a shack on stilts. Wart on the nose, pen on the wart.",
+  "twist": "The leaflet shows blue sky. Everything else drips."
+ },
+ "enemy/swamp-10": {
+  "draw": "Small floating flame with a ghostly tail, winking, two wispy hands making finger guns. It wants to show you something just over there, in the bog.",
+  "twist": "A tiny lapel badge pinned to the fire and curling at the edges."
+ },
+ "enemy/swamp-11": {
+  "draw": "Slab of mud with legs like tree stumps, looking at a clipboard that is slowly sinking into his hand. Expression: a man asked to stay late.",
+  "twist": "GARY pressed into his chest by one finger, the R backwards."
+ },
+ "enemy/swamp-12": {
+  "draw": "Ghostly man floating as if underwater, tie drifting upwards, glasses bubbling, still ticking boxes on a soggy ledger. A fish swims out of his sleeve.",
+  "twist": "An hourglass on his belt, filled with water."
+ },
+ "enemy/swamp-13": {
+  "draw": "Hulking troll wearing half a bridge as a hat, planks and all, jabbing one finger at an unrolled map on a clipboard. The map is upside down.",
+  "twist": "A small orange cone on one horn."
+ },
+ "enemy/swamp-14": {
+  "draw": "Mossy boulder of a creature, fists clenched, brow lowered, steam rising from its ears so slowly that a bird has nested in one.",
+  "twist": "The nest has eggs in it. They hatched last year."
+ },
+ "enemy/swamp-15": {
+  "draw": "Little newt in a hooded robe three sizes too big, reading aloud from a textbook and raising one hand. A single skeletal frog leg has risen in reply.",
+  "twist": "A packed lunch and a bus pass hang from the belt."
+ },
+ "enemy/swamp-16": {
+  "draw": "Whiskered catfish upright on its tail, a phone in each fin and one held in its whiskers. It shows a different smile to every screen.",
+  "twist": "One phone shows a photo of a dolphin."
+ },
+ "enemy/swamp-17": {
+  "draw": "Rumpled man in a crushed witch's hat that clearly isn't his, hugging a bottle, sitting on a suitcase that will not close. One sleeve is still newt-green.",
+  "twist": "A pale ring mark on a finger, glowing slightly."
+ },
+ "enemy/swamp-18": {
+  "draw": "A fallen log lying perfectly still, with moss, a mushroom, two rings of bark that are eyes, and one end full of teeth. It hopes you are tired.",
+  "twist": "Hang a hand-lettered sign on it: LOG."
+ },
+ "enemy/swamp-19": {
+  "draw": "Billowing green cloud with a face, looking at its own hands in horror. It has just understood what it is and where it came from.",
+  "twist": "A wobbly halo, held up by the smell lines."
+ },
+ "enemy/swamp-20": {
+  "draw": "Bedraggled duck in a black hood, one X for an eye, marching with purpose. Under a wing it carries a single stale crust.",
+  "twist": "A trail of bubbles instead of footprints."
+ },
+ "enemy/swamp-21": {
+  "draw": "Scruffy pigeon with a plague doctor's beak strapped over its own beak, whispering behind one wing into a microphone. Eyes darting sideways.",
+  "twist": "Green speech bubble with nothing in it but dots."
+ },
+ "enemy/swamp-22": {
+  "draw": "Lanky tentacled teen slouched in a huge hoodie, eight arms with nothing to do: two in pockets, one scrolling, one holding crisps.",
+  "twist": "A family photo in the pouch: a giant tentacle holding a ship."
+ },
+ "enemy/swamp-23": {
+  "draw": "One tired serpent head on a body with four bandaged neck stumps, briefcase at its side. Reading glasses pushed up, belly resting on the ground.",
+  "twist": "One stump wears a little party hat. It remembers."
+ },
+ "enemy/swamp-24": {
+  "draw": "Towering green jelly king pouring over the edges of a tiny throne, crown sinking into his head. An open briefcase in his hand holds a tiny block of flats, leaking.",
+  "twist": "Draw a small FOR SALE sign sinking inside his belly."
+ },
+ "enemy/castle-00": {
+  "draw": "Hollow man of bones and rag, patting where his pockets would be. The hips are turned out, the jaw hangs, the door behind the eyes is locked.",
+  "twist": "The keys are plainly visible, hooked on his own ribs."
+ },
+ "enemy/castle-01": {
+  "draw": "Hooded man on tiptoe with a dagger behind his back and a briefcase in front, freezing in a pose that hides nothing. Business cards trail behind him.",
+  "twist": "A price list sewn inside his cloak, with a weekday discount."
+ },
+ "enemy/castle-02": {
+  "draw": "Knight behind a shield that is meant to be a circle and has gone egg-shaped. He holds it level like a tabletop, with one goblet on it.",
+  "twist": "A second goblet slides off the low side."
+ },
+ "enemy/castle-03": {
+  "draw": "Plump rat in an enormous mitre that keeps slipping over one eye, paw raised in blessing. His golden crook ends in a wedge of cheese.",
+  "twist": "A stained-glass halo made of cheese rind."
+ },
+ "enemy/castle-04": {
+  "draw": "Stone gargoyle sitting on an upturned bucket, wings folded, flail leaning on the wall, sandwich halfway to its mouth. It will not be getting up.",
+  "twist": "A pigeon on its head, also on break."
+ },
+ "enemy/castle-05": {
+  "draw": "Bony archer counting on his finger bones, bow drawn with the arrow on a string so he can pull it back. A bulging purse swings at the hip.",
+  "twist": "Tiny price tag on every arrow in the quiver."
+ },
+ "enemy/castle-06": {
+  "draw": "Ornate wooden chair with a nervous sweat drop, four slightly bent knees and a plush red seat that is a tongue. The armrests end in fingers.",
+  "twist": "A reserved sign on it. It wrote the sign."
+ },
+ "enemy/castle-07": {
+  "draw": "Empty suit of armour mid-stride, visor open on pure dark, sword held out as if the arm made that decision alone. The left boot is walking away.",
+  "twist": "A lost-property tag tied to the gauntlet."
+ },
+ "enemy/castle-08": {
+  "draw": "Stiff butler in tailcoat and bow tie, chin up, presenting a loaded crossbow on a silver tray. One white glove, one raised eyebrow.",
+  "twist": "The bolt has a folded napkin on the tip."
+ },
+ "enemy/castle-09": {
+  "draw": "Pale ghost shaped like a smeared party photo, grinning, thumbs up, with a terrible haircut it cannot undo. Everything below the waist is regret and mist.",
+  "twist": "A ghostly tattoo with a spelling mistake."
+ },
+ "enemy/castle-10": {
+  "draw": "Ancient wizard, hat on sideways, squinting and pointing right at you, delighted, other hand using his staff upside down. Beard tucked into his belt by mistake.",
+  "twist": "YOUR name on his palm in ink, and nothing else."
+ },
+ "enemy/castle-11": {
+  "draw": "Knight squeezed in beside a snack table, eagerly showing his halberd to a potted plant. The blade has already gone through the chandelier rope.",
+  "twist": "A party hat strapped on top of the helmet."
+ },
+ "enemy/castle-12": {
+  "draw": "Five small bats flying in the exact shape of one big bat, all gripping a single briefcase. The one at the wingtip is not on board.",
+  "twist": "One bat faces backwards."
+ },
+ "enemy/castle-13": {
+  "draw": "Roaring flame wearing a dented saucepan as a helmet and swinging a ladle. In the middle of the fire, a perfectly good oven door.",
+  "twist": "Its eyes are two fried eggs, done differently."
+ },
+ "enemy/castle-14": {
+  "draw": "Broad nun swinging a flail overhead in one hand while reading from a heavily tabbed notebook in the other. She does not look up.",
+  "twist": "Little ticks on the flail ball, one per sinner."
+ },
+ "enemy/castle-15": {
+  "draw": "Jester in full bells and motley sitting very upright, shouting at a microphone, one finger stabbing the air. A mug, some papers, no jokes.",
+  "twist": "Only one bell left on the hat. The others were cancelled."
+ },
+ "enemy/castle-16": {
+  "draw": "Gaunt vampire in a high-collared cape recoiling from a bread roll. He clutches a glass of something red and reads the label through one lifted lip.",
+  "twist": "His fangs are wrapped in a lettuce leaf."
+ },
+ "enemy/castle-17": {
+  "draw": "Tiny fairy in a hard hat and halo, hovering with a tape measure pulled out to three times her height. Clipboard under one arm. She is not pleased with the arch.",
+  "twist": "Her wand is a red FAIL stamp."
+ },
+ "enemy/castle-18": {
+  "draw": "Very big knight with a whole castle door for a shield, hinges, knocker and all. His eyes peer through the letterbox.",
+  "twist": "A worn mat on his feet: NOT WELCOME."
+ },
+ "enemy/castle-19": {
+  "draw": "Small smug dragon asleep-eyed on a pile of coins he did not earn, jumper knotted round his shoulders. A wisp of smoke from one nostril.",
+  "twist": "His claws have never touched stone. Paint them pink and soft."
+ },
+ "enemy/castle-20": {
+  "draw": "Skeletal sorcerer behind a tall stack of forms, hood up, bony finger raised to say one moment. The other hand stamps without looking.",
+  "twist": "A spider web from his elbow to the IN tray only."
+ },
+ "enemy/castle-21": {
+  "draw": "Iron chandelier hanging crooked with narrowed candle-flame eyes, chain wrapped round one fist like a boxer. It has picked its spot to fall.",
+  "twist": "One candle blown out, still smoking. Somebody did that."
+ },
+ "enemy/castle-22": {
+  "draw": "Perfectly round knight in layered, papery plates like an onion, a green sprout on top of the helmet. Two streams of tears spray from the visor.",
+  "twist": "A nearby flower crying too."
+ },
+ "enemy/castle-23": {
+  "draw": "Tall mirror-bright knight in a heroic stance, shield up, sword high, cape of light. The nameplate on his chest simply says STEVE.",
+  "twist": "One supermarket sock showing at the ankle."
+ },
+ "enemy/castle-24": {
+  "draw": "Huge lord wearing three crowns stacked on one helmet, placing a fourth on himself. His cape is so long it is bunched up under his own feet.",
+  "twist": "A medal for each time he promoted himself. Run out of chest."
+ },
+ "enemy/mountain-00": {
+  "draw": "Wiry goat balanced with all four hooves on one tiny point of rock, head lowered, eyes locked on you. Its beard is a clenched fist.",
+  "twist": "A chewed corner of a map hanging from its mouth."
+ },
+ "enemy/mountain-01": {
+  "draw": "Vast woolly yak, fringe over both eyes, holding a clipboard in its mouth and stamping one hoof. The complaint runs off the bottom of the page.",
+  "twist": "Its breath has frozen into a small cloud shaped like a full stop."
+ },
+ "enemy/mountain-02": {
+  "draw": "Eagle in full dive wearing four hats stacked on its head and snatching at a fifth. Bowler, bobble, crown, chef. It looks marvellous.",
+  "twist": "One of the hats still has a tuft of hair in it."
+ },
+ "enemy/mountain-03": {
+  "draw": "Pebble the size of a football with stubby legs, stubby arms and the biggest scowl that will fit. It has put up its fists.",
+  "twist": "A smaller pebble behind it, copying the pose."
+ },
+ "enemy/mountain-04": {
+  "draw": "Grey boulder wearing a false nose, moustache and glasses, frozen mid-tiptoe. One stone leg is in the air and it is hoping you didn't see.",
+  "twist": "The moustache is real moss, slipping."
+ },
+ "enemy/mountain-05": {
+  "draw": "Hulking blue troll with icicles for a beard, pinching his nose as he forces down a bottle of green juice. His stomach growls in jagged lines.",
+  "twist": "A goat shape drawn round his eyes as he looks at you."
+ },
+ "enemy/mountain-06": {
+  "draw": "Swirl of wind in a billowing cape, arms pointing left and right at once, face spinning in the middle. A weathervane is stuck in it, no help at all.",
+  "twist": "A single lost glove going round and round."
+ },
+ "enemy/mountain-07": {
+  "draw": "Tall crystal figure turned three quarters away, arms crossed, gazing at the horizon. There is a warm orange heart deep inside, behind a lot of ice.",
+  "twist": "A tiny flower frozen in its hand, never delivered."
+ },
+ "enemy/mountain-08": {
+  "draw": "Broad hill of a creature sitting cross-legged, palms up, roots growing from its seat into the ground. Eyes closed, grass on the head, utterly calm.",
+  "twist": "A mole asleep in one open palm."
+ },
+ "enemy/mountain-09": {
+  "draw": "Flame in sunglasses and beach sandals, shivering, hugging itself on a patch of melted snow. Its fire has gone small and slightly blue.",
+  "twist": "A road map in its hand, burnt where the answer was."
+ },
+ "enemy/mountain-10": {
+  "draw": "Hooded hermit walking briskly away, looking back at you over his shoulder in despair. Staff in one hand, his whole house on his back.",
+  "twist": "The staff has a KEEP BACK sign at the top."
+ },
+ "enemy/mountain-11": {
+  "draw": "Short dwarf, all beard and helmet lamp, holding up his pan with great pride. It contains one grey stone. The lamp has gone out.",
+  "twist": "He has kissed the stone. Small lip marks."
+ },
+ "enemy/mountain-12": {
+  "draw": "Long white dragon whose wings are two breaking waves of snow, roaring down a slope. Pine trees and one ski poke out of its chest.",
+  "twist": "A tiny snowman riding on the tail, thrilled."
+ },
+ "enemy/mountain-13": {
+  "draw": "Small horned gremlin winding up a throw with a snowball larger than itself, tongue out, one leg in the air. It is going to fall over.",
+  "twist": "A stone just visible inside the snowball. Cheat."
+ },
+ "enemy/mountain-14": {
+  "draw": "Giant bear in a nightcap, one eye open and red, crushing an alarm clock flat in its paw. Fur stuck up on the side it slept on.",
+  "twist": "Pillow crease lines on its cheek."
+ },
+ "enemy/mountain-15": {
+  "draw": "Towering white snowman-ape in a party tie, pressed against nothing, holding a paper cup in both huge hands. He is laughing half a second too late.",
+  "twist": "A name sticker on his fur, upside down."
+ },
+ "enemy/mountain-16": {
+  "draw": "Little cloud-haired sprite with a crooked halo, cheeks puffed, hurling a lightning bolt like a paper dart. Its own hair is standing on end.",
+  "twist": "Wellington boots, one of them smoking."
+ },
+ "enemy/mountain-17": {
+  "draw": "Giant with his eyes shut tight behind tiny glasses, clinging to a mountain peak that comes up to his waist. Knees knocking.",
+  "twist": "A bird sits on his nose to be reassuring."
+ },
+ "enemy/mountain-18": {
+  "draw": "Well-fed ogre in robes, half turned to camera, one hand on a glowing staff and the other presenting his own book. His own face is on the cover.",
+  "twist": "LESSON 1 OF 40 floats over the staff in smoke."
+ },
+ "enemy/mountain-19": {
+  "draw": "Tiny winged fairy, all elbows and icicles, blowing on her hands. Her frown is the largest thing about her and snow falls only on her.",
+  "twist": "A scarf four times her length, trailing off the page."
+ },
+ "enemy/mountain-20": {
+  "draw": "Hooded figure all in white against white: only the eyes, a curved ice dagger and one very red nose are visible. The nose is the problem.",
+  "twist": "Footprints behind him that lead straight to where he is."
+ },
+ "enemy/mountain-21": {
+  "draw": "Serene bald monk in a fallen-back hood, eyes closed, one normal arm and one gigantic, flat, well-used palm. It is already in motion.",
+  "twist": "Fan out five ghost copies of the hand to show the speed."
+ },
+ "enemy/mountain-22": {
+  "draw": "Tall ragged cape standing on a summit with nobody in it, one empty sleeve planting a flag. Two pinprick eyes under the collar.",
+  "twist": "The flag says FIRST. The date is smudged."
+ },
+ "enemy/mountain-23": {
+  "draw": "One colossal toenail rising from the snow like a yellowed cliff, cracked at the edge, with small angry eyes and stubby legs. It has come loose.",
+  "twist": "Tiny climbers roped halfway up, planting a flag."
+ },
+ "enemy/mountain-24": {
+  "draw": "Immense icy dragon asleep on far too few coins, big frosted backside towards you and head turned round to glare. One wing holds an unpaid statement.",
+  "twist": "Knitted socks on the back claws. It is his age."
+ },
+ "enemy/desert-00": {
+  "draw": "Skinny rat in a trench coat held open to show rows of dangling coins, with one eyebrow up. Two of the coins are bottle tops.",
+  "twist": "A pyramid drawn on his palm with himself at the top."
+ },
+ "enemy/desert-01": {
+  "draw": "Lizard folded into an impossible pose, one foot behind its head, sweat dripping, a leaf headband on. It cannot get out of this.",
+  "twist": "Pulled-off tail lying beside it, holding the same pose."
+ },
+ "enemy/desert-02": {
+  "draw": "Hunched vulture on a dead branch, wings clasped behind its back, checking a pocket watch. A napkin is already tied round its neck.",
+  "twist": "A spare chair pulled up with your name on it."
+ },
+ "enemy/desert-03": {
+  "draw": "Snake moving in S-bends through the sand, tie flapping, tail dragging a briefcase. It holds up a sign: PRIME LOCATION, on an empty dune.",
+  "twist": "The tracks behind it spell a dollar sign."
+ },
+ "enemy/desert-04": {
+  "draw": "Skeleton still sitting in a queue pose, chin on one hand, a paper ticket in the other. Cobwebs join him to the ground. Three coins would have covered it.",
+  "twist": "Ticket number 9. A small sign reads NOW SERVING 8."
+ },
+ "enemy/desert-05": {
+  "draw": "Lean coyote standing between two pointing arrows, a paw out each way, briefcase between his feet. Both paws are open and both want something.",
+  "twist": "One ear marked BUY, the other SELL."
+ },
+ "enemy/desert-06": {
+  "draw": "Jackal pouting into a raised phone, ears tilted for the angle, one hind leg popped. Behind it, its shadow just looks tired.",
+  "twist": "A ring light that is clearly the sun on a stick."
+ },
+ "enemy/desert-07": {
+  "draw": "Little scarab straining uphill on its back legs behind a huge ball of stuck-together coins. A bill flutters off the back as it rolls.",
+  "twist": "A crack in the ball, with a button showing. It is mostly buttons."
+ },
+ "enemy/desert-08": {
+  "draw": "Wavering heat-haze person, half see-through, in solid square glasses, leaning in with one finger up. Its feet fade out before they reach the ground.",
+  "twist": "A palm tree and pool visible through its chest."
+ },
+ "enemy/desert-09": {
+  "draw": "Skeleton in a deckchair with a slack bow across his knees, firing arrows at a cactus without looking. The cactus has forty. He sighs.",
+  "twist": "Socks with sandals over bare foot bones."
+ },
+ "enemy/desert-10": {
+  "draw": "Tight spinning cone of sand with horns, a pointed tail and a feather duster in each hand. It is making everything worse.",
+  "twist": "A stolen welcome mat whirling near the bottom."
+ },
+ "enemy/desert-11": {
+  "draw": "Hooded nomad holding a corked empty bottle to the light like fine wine. His coat is hung with thirty more, each with a different label.",
+  "twist": "The most expensive one is slightly open."
+ },
+ "enemy/desert-12": {
+  "draw": "Shuffling mummy unrolling its own bandage to read from it, and the whole length is a handwritten list. The body is thinner where it has been reading.",
+  "twist": "One wrap is replaced with a sticking plaster."
+ },
+ "enemy/desert-13": {
+  "draw": "One small skeleton in a huge plumed helmet, sword forward, shouting orders behind him. Nobody is there. His cape has numbers for a hundred men.",
+  "twist": "Fill the empty rows behind him with sandals."
+ },
+ "enemy/desert-14": {
+  "draw": "An enormous scorpion filling the page edge to edge, claws wide, tail curling out of the top. A very small cactus for scale, looking up.",
+  "twist": "Write BIG on one claw. Then BIG on the other."
+ },
+ "enemy/desert-15": {
+  "draw": "Thin priest with arms raised to a sun halo that has slipped sideways and flickers. An old telephone hangs from his staff, dusty and silent.",
+  "twist": "His sunburn stops exactly at the edge of his beard."
+ },
+ "enemy/desert-16": {
+  "draw": "Slim cobra with its hood spread like a green eyeshade, glasses on, tail tapping sums on a clipboard. A pencil sits behind where an ear would be.",
+  "twist": "The pattern on its hood is a tidy grid with a total at the bottom."
+ },
+ "enemy/desert-17": {
+  "draw": "Gigantic sandworm bursting from the dune with round wet eyes and a ring of teeth, holding out two little arms. It thought you had gone.",
+  "twist": "A chewed teddy bear held in its lower teeth."
+ },
+ "enemy/desert-18": {
+  "draw": "Squared-off giant of mud bricks, one hand holding its own arm, which has come off. It is patting wet mortar onto the shoulder with a trowel.",
+  "twist": "One brick is a different colour and obviously from a castle."
+ },
+ "enemy/desert-19": {
+  "draw": "Hunched figure of pouring sand, drawn entirely in dots, one hand crumbling as it points. A sieve for a face and it is upset about it.",
+  "twist": "A child's flag stuck in the top of the head."
+ },
+ "enemy/desert-20": {
+  "draw": "Grey sunken ghoul floating at knee height with a clipboard, measuring the hair on a cactus with a ruler. Its own robe is a disgrace.",
+  "twist": "A freshly mown square of sand beneath it."
+ },
+ "enemy/desert-21": {
+  "draw": "Stone lion with a smug crowned head, front paws crossed like a chat-show host, glasses halfway down. One paw hides the card with the answer on it.",
+  "twist": "The nose is missing. It says no comment."
+ },
+ "enemy/desert-22": {
+  "draw": "Man in a pharaoh's striped headcloth, short sleeves and a tie, clipboard held out flat, walking sideways like a wall painting because he was told to.",
+  "twist": "Lanyard on a string of blue temple beads."
+ },
+ "enemy/desert-23": {
+  "draw": "Jackal-helmeted guard with a tall shield, chained at the ankle to a very long scroll. He'd like to leave. Clause nine disagrees.",
+  "twist": "A hidden brochure for another tomb behind his shield."
+ },
+ "enemy/desert-24": {
+  "draw": "Skeletal pharaoh in full gold headdress on a throne of overstuffed filing boxes, sweating, which should be impossible. One foot nudges a ledger out of sight.",
+  "twist": "His crook and flail are a pen and a paper shredder's ribbons."
+ },
+ "enemy/hell-00": {
+  "draw": "Leathery sunburnt gull in a sun hat and socks, standing in lava to the knees as if it were a paddling pool. The hat brim is on fire.",
+  "twist": "A strip of white under the watch it is no longer wearing."
+ },
+ "enemy/hell-01": {
+  "draw": "Angry little golf cart with headlight eyes and bumper teeth, a cap on its roof and a flag twice its height. It is up on two wheels.",
+  "twist": "Cover the back in stickers, all of them full of tiny scribble."
+ },
+ "enemy/hell-02": {
+  "draw": "Small red imp holding a fan of paint swatches up to a lava flow, squinting. All the swatches are beige. The clipboard is bigger than its wings.",
+  "twist": "One beige square dabbed on its own horn, to set an example."
+ },
+ "enemy/hell-03": {
+  "draw": "Relaxed man in shorts and a melting visor, sweeping glowing magma with a long skimmer net that has burned down to the hoop. A bottle of cleaner boils on his belt.",
+  "twist": "A rubber duck in the net, somehow fine."
+ },
+ "enemy/hell-04": {
+  "draw": "Thin old man in thick glasses, shorts pulled up to his ribs, nose almost touching a thermostat on a post. He is announcing the number to nobody with one finger up.",
+  "twist": "Wrist, neck and pocket each have a thermometer that disagrees."
+ },
+ "enemy/hell-05": {
+  "draw": "Block of grey cinder blocks with a heavy brow, standing with its arms folded where there was no need for a wall. A weed has grown a moustache on it.",
+  "twist": "One block missing for a mouth, and a letter stuffed in it."
+ },
+ "enemy/hell-06": {
+  "draw": "Scorpion in a green sun visor, both claws cupping a paper plate, tail curled over holding a plastic fork. It is four o'clock and it is first in line.",
+  "twist": "A rolled napkin of stolen bread tucked under one leg."
+ },
+ "enemy/hell-07": {
+  "draw": "Slick orange salamander in a tie, sliding out from under a small house that it carries on its back like a shell. It is smiling at the owner.",
+  "twist": "A tiny face at the window, waving to be let out."
+ },
+ "enemy/hell-08": {
+  "draw": "Sweat-soaked salesman still grinning, tie undone, planted in front of a chair with his arms out so nobody can leave. The clipboard has melted over his hand.",
+  "twist": "Stubble on the right half of his face only. It grew during the talk."
+ },
+ "enemy/hell-09": {
+  "draw": "Bronzed lifeguard high on a scorched ladder chair, cheeks bulging round a whistle, megaphone in one hand, the other up for STOP. His red float has burned to a wire frame.",
+  "twist": "Zinc cream on the nose, bubbling."
+ },
+ "enemy/hell-10": {
+  "draw": "Whirling yellow plasma ball full of holes, with two arms, two paddles and a sweatband. It has stopped mid-rally to point at a line on the ground.",
+  "twist": "Fire shoots out of the holes like a whistle."
+ },
+ "enemy/hell-11": {
+  "draw": "Stone gargoyle peering through blinds that it is holding up itself, binoculars pressed to its glasses, phone already dialling. It lives outdoors.",
+  "twist": "A folding chair worn into its exact shape."
+ },
+ "enemy/hell-12": {
+  "draw": "Vast man in wraparound shades and a spotless cap, standing in the cab of a truck he wears like trousers. In the back: one small bag of shopping.",
+  "twist": "The hitch still has the shop sticker on it."
+ },
+ "enemy/hell-13": {
+  "draw": "Giant black-glass flamingo on one thin leg, a slab of porch roof resting on its back. It has a dead stare and a beak like an axe.",
+  "twist": "One chipped spot shows it was pink underneath."
+ },
+ "enemy/hell-14": {
+  "draw": "Ancient low-burning flame with ember eyebrows and a beard of smoke, wrapped round a stone tablet it will not let go of. The tablet says I CAN.",
+  "twist": "A bent brass plaque pinned to it: EST. BEFORE."
+ },
+ "enemy/hell-15": {
+  "draw": "Man made slowly of the thing he sells: gravel spilling out of cuffs, collar and boots as he waves a clipboard at one dead cactus. He's proud of it.",
+  "twist": "One ear is a small succulent. Do not water it."
+ },
+ "enemy/hell-16": {
+  "draw": "Big sunburnt man with goggles on and hair blown flat backwards, gripping a steering wheel that is not attached to anything. He is leaning into the turn.",
+  "twist": "Sand in his smile and a tyre round his waist."
+ },
+ "enemy/hell-17": {
+  "draw": "Long wyrm made of cracked black road, yellow dashes down its spine, curling round in a perfect cul-de-sac circle. Its eye is a cat's eye.",
+  "twist": "Speed bumps along the back, one with a trapped wheel."
+ },
+ "enemy/hell-18": {
+  "draw": "Old knight in tarnished armour with a rubber stamp for a sword, clipboard on his belt, shield shaped like a shuttered house. DENIED on the breastplate.",
+  "twist": "A PAST CHAIR sash with PAST angrily crossed out."
+ },
+ "enemy/hell-19": {
+  "draw": "Massive man in a polo shirt, golf socks and a crown of little burning house gables, gavel up, belly resting on a podium of lava. The clipboard has a chain on it.",
+  "twist": "His second, third and fourth arms are all voting yes."
+ },
+ "enemy/rare-jungle-0": {
+  "draw": "Colossal mosquito in a stretched dress shirt, belly glowing red, tie flicked over one shoulder. The briefcase swings from a nose as long as a lance.",
+  "twist": "Smaller mosquitoes carry his jacket behind him."
+ },
+ "enemy/rare-jungle-1": {
+  "draw": "Huge scarred old jaguar with one torn ear and a plastered leg, dragging a battered briefcase in its jaws. Claim forms are caught in its claws.",
+  "twist": "Swap its spots for old, stamped VOIDs."
+ },
+ "enemy/rare-swamp-0": {
+  "draw": "Gigantic leech in a pearl necklace, little leeches clinging on, each with a tiny phone. The big one has a handset at its mouth and a briefcase as a handbag.",
+  "twist": "A knitted cosy round the middle. She made it from final demands."
+ },
+ "enemy/rare-swamp-1": {
+  "draw": "Mountain of old mud, hands on hips, tie barely reaching his chest, reeds for a combover. He looks down at a small muddy footprint and shakes his head.",
+  "twist": "GARY SR. on a mug grown into his fist."
+ },
+ "enemy/rare-castle-0": {
+  "draw": "Giant knight in a dented crown and armour patched with sticky tape, shield bearing a house with a stain on the wall. He points at the stain. It was there before.",
+  "twist": "An inventory list flutters from his lance arm."
+ },
+ "enemy/rare-castle-1": {
+  "draw": "Towering robed skeleton in a tall black hat, bringing down a wax seal the size of a cartwheel onto a clipboard. Red wax runs like lava.",
+  "twist": "A small chained pen at the belt that nobody may borrow."
+ },
+ "enemy/rare-mountain-0": {
+  "draw": "Shaggy goat as big as a house in a small bobble hat, chewing a road sign with total calm. Broken goat horns hang off his own like trophies.",
+  "twist": "Other goats' eyes in the dark behind him, far back."
+ },
+ "enemy/rare-mountain-1": {
+  "draw": "Huge monk in a shirt, tie and rolled sleeves, one vast palm drawn back, the other ticking a clipboard. He's on number 614 and he counts properly.",
+  "twist": "A red handprint used as the stamp of approval."
+ },
+ "enemy/rare-desert-0": {
+  "draw": "Even bigger scorpion with reading glasses on a chain, arms folded, claws tucked in, waiting for you to finish. The tail taps the air. She is not angry.",
+  "twist": "A smaller scorpion's crayon drawing held up in one claw."
+ },
+ "enemy/rare-desert-1": {
+  "draw": "Colossal sphinx lying across the only exit, one paw flat on a briefcase, the other sliding a pen towards you. Glasses, big teeth, no blinking.",
+  "twist": "A free toaster balanced on its head as the welcome gift."
+ },
+ "enemy/dboss-ziggurat-wellness": {
+  "draw": "Bearded guru floating cross-legged in white linen, nine smoothies held in a wild fan of straws all leading to his mouth. His sandals are padlocked.",
+  "twist": "The ninth smoothie has a small eye in it."
+ },
+ "enemy/dboss-monkey-exchange": {
+  "draw": "Fat old baboon in a striped trading jacket, screaming into two banana telephones at once while torn slips snow down. One foot is still placing an order.",
+  "twist": "Pinned to his lapel: the last real banana, in a glass case."
+ },
+ "enemy/dboss-termite-hq": {
+  "draw": "Termite with a giant executive hairdo and huge jaws, wedged into a throne of chewed wood, one crown on and another behind her back. ACTING is on the nameplate.",
+  "twist": "A tape measure held up to a portrait of the real queen."
+ },
+ "enemy/dboss-topiary-labyrinth": {
+  "draw": "Hedge clipped into a peacock that has started growing a lion, a dragon and one muscular arm out of its sides. It holds the shears now.",
+  "twist": "A neat label by its roots: SMALL SHRUB."
+ },
+ "enemy/dboss-silent-retreat": {
+  "draw": "Huge sloth monk with a zip across his mouth, holding up a cue card that says SHH. A legal gag order dangles from his neck on a prayer cord.",
+  "twist": "A stack of angrier cue cards behind his back."
+ },
+ "enemy/dboss-frog-pharmacy": {
+  "draw": "Bright spotted poison frog in a lab coat, tongue stuck to the tablet he is counting. One lens of his goggles is fizzing.",
+  "twist": "A diploma on the wall behind him, written in felt pen, still wet."
+ },
+ "enemy/dboss-canopy-towers": {
+  "draw": "Long-necked lemur in a brass-buttoned coat and round cap, bowing with one palm out. His striped tail curls round every room key in the building.",
+  "twist": "A bell on his head, for ringing him."
+ },
+ "enemy/dboss-anaconda-pipeline": {
+  "draw": "Colossal snake threaded through rusty pipes, popping out of three of them at once, a tap handle on the end of her tail. She is swollen with stolen river.",
+  "twist": "A small confused fish looking out of a joint."
+ },
+ "enemy/dboss-jaguar-temple": {
+  "draw": "Heavy jaguar in a leather coat, sitting backwards on a chair, one paw covering a phone. He tips you a nod. He knows a guy, and it might be you.",
+  "twist": "Inside the coat: other animals' spots, for sale."
+ },
+ "enemy/dboss-idol-vault": {
+  "draw": "Tiny old man in huge white gloves, hugging a gold idol bigger than he is. The idol's eyes glow and his have started to match.",
+  "twist": "A pressure plate under one foot. He hasn't moved in years."
+ },
+ "enemy/dboss-mosquito-incubator": {
+  "draw": "Mosquito in a black polo neck standing before a rising graph, wings buzzing, arms wide. His belly is completely empty and he calls it runway.",
+  "twist": "Egg-shaped beanbag behind him, starting to hatch."
+ },
+ "enemy/dboss-cold-plunge-spa": {
+  "draw": "Tall woman of blue ice in a towel turban, cucumber slices frozen over her eyes, stepping out of a tub. An icicle chandelier for a collar of orchids.",
+  "twist": "A guest's hand sticking out of the tub, thumb up."
+ },
+ "enemy/dboss-astrologer-observatory": {
+  "draw": "Wild-haired stargazer spinning on a brass telescope like a merry-go-round horse, robe covered in suns with worried faces. He is going backwards.",
+  "twist": "He is looking through the wrong end. At you."
+ },
+ "enemy/dboss-leafcutter-fulfilment": {
+  "draw": "Muscular ant in a hi-vis vest, carrying a leaf-wrapped parcel on each of six arms and a seventh in her jaws. Whistle, bags under every eye.",
+  "twist": "One parcel is addressed to her, from her. It's a chair."
+ },
+ "enemy/dboss-strangler-fig": {
+  "draw": "Knotted fig tree with a bark face, roots wrapped round six chairs and a ballot box. Every branch is a raised hand voting for itself.",
+  "twist": "One dark empty bulb socket in place of an eye."
+ },
+ "enemy/dboss-croc-firm": {
+  "draw": "Old crocodile in a waterlogged three-piece suit, seaweed for a wig, holding a stopwatch above his open jaws. Each tooth has a small bill on it.",
+  "twist": "A drowned desk lamp on his head, still glowing."
+ },
+ "enemy/dboss-bayou-timeshare": {
+  "draw": "Heron-thin woman in a huge pastel power suit, blocking a doorway with one arm while pointing kindly at the exit. Hair like a cresting wave.",
+  "twist": "Her shoes are swamp roots. She can't leave either."
+ },
+ "enemy/dboss-leech-clinic": {
+  "draw": "Bloated leech in a surgeon's mask cut with a hole for the teeth, stethoscope on its own full belly. It holds out a loyalty card, nine boxes stamped.",
+  "twist": "A jar of lollipops on the head mirror strap. All red."
+ },
+ "enemy/dboss-gator-casino": {
+  "draw": "Barrel-bodied gator in a white suit and string tie, leaning on a roulette wheel. He grins and every tooth is a different dice face.",
+  "twist": "Playing cards tucked under his belly scales. All aces."
+ },
+ "enemy/dboss-bog-archive": {
+  "draw": "Archivist grown over with fur-like mould, toadstools on his shoulders, wringing out a dripping file like a dishcloth. A candle he has refused to light.",
+  "twist": "The mould patch on his chest is shaped like the word NO."
+ },
+ "enemy/dboss-peat-mine": {
+  "draw": "Shapeless foreman of black peat in a cracked yellow helmet, holding up a tunnel roof with one hand and reading the paper with the other.",
+  "twist": "0 DAYS SINCE on a board. The rest has sunk."
+ },
+ "enemy/dboss-frog-choir": {
+  "draw": "Vast bullfrog in tails, throat blown up to a balloon bigger than his body, baton raised. Two small frogs in ruffs hang off it, singing in terror.",
+  "twist": "The buttons on his waistcoat are straining. One is in flight."
+ },
+ "enemy/dboss-granny-hut": {
+  "draw": "Tiny sweet old lady under a mountain of shawls that clink with little bottles, stirring a cauldron with a golf trophy. Her shadow has claws.",
+  "twist": "A cat whose tail is a pump dispenser."
+ },
+ "enemy/dboss-royal-sewer": {
+  "draw": "Slimy nobleman rising from a manhole in a powdered wig of foam, bowing with a plunger as his sceptre. Lace cuffs, all of it brown.",
+  "twist": "A proud chain of office made of lost rings."
+ },
+ "enemy/dboss-drowned-chapel": {
+  "draw": "Long-robed preacher standing waist deep in his own font, holding a collection plate on a fishing rod. Water runs from his sleeves and his eyes.",
+  "twist": "Coins instead of pearls in the clams stuck to him."
+ },
+ "enemy/dboss-bullfrog-gym": {
+  "draw": "Bullfrog with a ridiculous chest and forgotten legs, veins on his neck, screaming encouragement at a barbell stacked with lily pads.",
+  "twist": "A towel round his neck, with a smaller frog drying in it."
+ },
+ "enemy/dboss-heron-hotel": {
+  "draw": "Very tall grey heron in a red bellhop jacket, asleep standing on one leg. Every room key hangs off the raised foot and they do not fit anything.",
+  "twist": "One star pinned on his chest, held on with tape."
+ },
+ "enemy/dboss-small-claims": {
+  "draw": "Huge toad judge sunk to the armpits in a mud bench, wig sliding down one side, gavel raised. Each blow has driven him in deeper.",
+  "twist": "A water line on the wall showing where he was last year."
+ },
+ "enemy/dboss-wisp-showroom": {
+  "draw": "Slim flame in a waistcoat with nine lampshades worn as a tall wobbling hat, all switched off. The only light is a very white smile.",
+  "twist": "Identical framed portraits of himself, month after month."
+ },
+ "enemy/dboss-cryo-bog": {
+  "draw": "Night janitor in a frosted parka, mop frozen solid into its bucket, a rich man in an ice cube strapped to his back like a rucksack.",
+  "twist": "The ice cube has a hot-water bottle in it. Someone will be in trouble."
+ },
+ "enemy/dboss-dungeon-hr": {
+  "draw": "Smiling executioner in a cardigan, black hood still on, offering a box of tissues. The axe behind him has a motivational kitten hanging off it.",
+  "twist": "A mood lanyard with three faces, all the same."
+ },
+ "enemy/dboss-throne-annex": {
+  "draw": "Gangly young man in a crown made from a cut-up family tree, sitting across three folding thrones at once so nobody else can. Ermine made of bath mat.",
+  "twist": "A birthmark he has clearly drawn on himself."
+ },
+ "enemy/dboss-oubliette": {
+  "draw": "Ragged prisoner whose beard fills the floor and has guesses scratched all through it. He clings to the bars of a tiny window labelled WRONG AGAIN.",
+  "twist": "A pet rat wearing the key as a collar. He's never noticed."
+ },
+ "enemy/dboss-jousting-academy": {
+  "draw": "Very short knight on a very tall wooden hobby horse, academic gown over armour, mortarboard on the helmet. The lance bends under its own weight.",
+  "twist": "A stabiliser wheel on each side of the horse."
+ },
+ "enemy/dboss-bell-tower": {
+  "draw": "Hunched ringer clapped inside a huge cracked bell with only his arms, feet and an invoice book sticking out. Everything about him vibrates.",
+  "twist": "A till roll coming out of the bell with each dong."
+ },
+ "enemy/dboss-landlord-crypt": {
+  "draw": "Dried-up lord sitting up in his coffin in a velvet smoking jacket, one hand held out flat for the rent. Moths fly from the other sleeve.",
+  "twist": "TO LET sign nailed on the coffin lid. Cosy, no pets."
+ },
+ "enemy/dboss-armory-outlet": {
+  "draw": "Stout soldier wearing six suits of armour at once, arms stuck out, price tags fluttering from every plate. A sword is marked down four times.",
+  "twist": "The final tag hangs from him: 50% OFF, SOLD AS SEEN."
+ },
+ "enemy/dboss-siege-tunnels": {
+  "draw": "Mud-caked captain bursting out of the ground with a shovel, saluting the wrong way. His helmet has a candle on it and his map is one long scribble.",
+  "twist": "Half his uniform is each army's. He forgot which."
+ },
+ "enemy/dboss-moat-authority": {
+  "draw": "Soggy official in waders to the chin and a chain of office, both arms wrapped round a leaking pipe. Water squirts out from under his hat.",
+  "twist": "A swan standing on him, clearly in charge."
+ },
+ "enemy/dboss-royal-archive": {
+  "draw": "Withered lord with pages for skin and a spine like a book, running a finger along his own ribs to find the reference. Dust puffs from each joint.",
+  "twist": "A red ribbon bookmark coming out of his mouth."
+ },
+ "enemy/dboss-wizard-tower": {
+  "draw": "Round wizard in a dressing gown and medals, robe hem on fire, lecturing with his back to you. His hat has bent under the weight of its own stars.",
+  "twist": "His slippers have tenure too. Tiny tassels on them."
+ },
+ "enemy/dboss-catacomb-kitchens": {
+  "draw": "Sweating chef with a bristling moustache and a cleaver, three rats steering him by his hair from under a towering white hat.",
+  "twist": "The rats wear better hats than he does."
+ },
+ "enemy/dboss-ice-cellar": {
+  "draw": "Blue-lipped man in a tailcoat, wine tasting cup frozen to his tongue, cradling a bottle like a baby. A row of frozen enemies glints in his monocle.",
+  "twist": "His nose icicle has turned burgundy."
+ },
+ "enemy/dboss-tax-keep": {
+  "draw": "Bony man bent double by a coat of a thousand pockets, one gloved finger and thumb extended to take a coin from you. It is always just one more.",
+  "twist": "Fingertips worn into the shape of a coin."
+ },
+ "enemy/dboss-mandatory-fun": {
+  "draw": "Jester with a grin held up by two clothes pegs, dead eyes, firing a confetti cannon at waist height. He is holding a register and you are marked late.",
+  "twist": "The balloon animal on his belt is a shackle."
+ },
+ "enemy/dboss-yeti-pension": {
+  "draw": "Elderly yeti in a pinstripe waistcoat and bow tie, hugging a snow globe with a safe inside. Behind his monocle, one tear has frozen on the way down.",
+  "twist": "A graph shaved into the fur on his chest. It avalanches."
+ },
+ "enemy/dboss-glacier-hotel": {
+  "draw": "Elegant waiter sliding sideways out of control across the page, tray perfectly level, moustache streaming behind him. One raised finger insists all is well.",
+  "twist": "A customer still seated on the tray, reading the menu."
+ },
+ "enemy/dboss-goat-monastery": {
+  "draw": "Goat in saffron robes standing on its back legs on top of a pillar, eyes rolled upwards, half a holy leaflet sticking out of its mouth.",
+  "twist": "Its halo has a bite out of it."
+ },
+ "enemy/dboss-dwarf-mine": {
+  "draw": "Dwarf in a sharp suit with a gold-plaited beard, standing on the shoulders of a smaller dwarf. He's sawing through a pit prop with a golden saw.",
+  "twist": "Every gold tooth has a percentage engraved on it."
+ },
+ "enemy/dboss-doomsday-bunker": {
+  "draw": "Bearded man in a tin helmet and ten layers, arms crossed, wearing a frying pan front and back. He is standing in a doorway holding only the handle.",
+  "twist": "I TOLD YOU knitted on his jumper. He knitted it early."
+ },
+ "enemy/dboss-echo-caverns": {
+  "draw": "Large-eared bat official in a peaked cap, one ear trumpet out to catch sound and a ticket machine whirring at his chest. His mouth repeats itself in rings.",
+  "twist": "Draw his outline three times, fainter each time."
+ },
+ "enemy/dboss-frost-giant-gym": {
+  "draw": "Titanic ice giant with one leg like an oak and one like a twig, spotting a whole glacier for an unseen friend. Tiny shorts, frozen sweat.",
+  "twist": "A mammoth on the kettlebell rack. It works here."
+ },
+ "enemy/dboss-thin-air-oracle": {
+  "draw": "Blue-faced seer on a three-legged stool with her head in a cloud, arms spread, tongue slightly out. The great prophecy above her just says HMM.",
+  "twist": "An oxygen tank next to her with a candle stuck in it."
+ },
+ "enemy/dboss-crystal-labyrinth": {
+  "draw": "Woman grown over with sharp pink crystals like a hedgehog, bracelets to the elbow, reaching out to hug you. Her last client is behind her, all plasters.",
+  "twist": "A crystal on her forehead with a price sticker left on."
+ },
+ "enemy/dboss-meltwater-tunnels": {
+  "draw": "Dripping baron made of melting snow in a fur coat, top hat slumping into his face, pouring himself into a barrel to sell. He's already ankle height.",
+  "twist": "A carrot nose he denies ever having."
+ },
+ "enemy/dboss-sky-tram": {
+  "draw": "Conductor in a moth-eaten coat dangling by a ticket punch from a snapped cable, feet over nothing, still holding out a palm for your ticket.",
+  "twist": "He has punched holes in his own cap out of boredom."
+ },
+ "enemy/dboss-apres-ski": {
+  "draw": "Rosy host in a patterned jumper, ladling steaming wine from a skull-shaped pot. He wears six watches, four pairs of goggles and someone's wedding ring.",
+  "twist": "One jumper reindeer has turned its head to warn you."
+ },
+ "enemy/dboss-wyrm-holiday-home": {
+  "draw": "Thin young ice dragon in a lanyard and scarf, wings tucked in tight, hanging a DEPOSIT WITHHELD sign on its own tail. Holding a scratched mug as proof.",
+  "twist": "A family portrait with a big frosty bottom in the way."
+ },
+ "enemy/dboss-summit-office": {
+  "draw": "Man of living rock behind a desk balanced on the very point of a peak, tie blown straight out sideways. His chair has one leg on the mountain.",
+  "twist": "A snow line across his head, above the eyebrows."
+ },
+ "enemy/dboss-hermit-cave": {
+  "draw": "Furious little man behind a beard like a barricade, with twigs, planks and a doorknob in it, thrusting a painted sign at you: YOU. SPECIFICALLY.",
+  "twist": "The back of the sign says PLEASE STAY, crossed out."
+ },
+ "enemy/dboss-mirage-mall": {
+  "draw": "Wide security guard on a two-wheeled upright scooter that fades to nothing at the wheels, torch raised, one hand on a holster holding a parking ticket.",
+  "twist": "His badge says REAL in quote marks."
+ },
+ "enemy/dboss-scorpion-seminar": {
+  "draw": "Scorpion in a white blazer and headset, six arms flexing round a cheque far too big to be real. Smaller scorpions stand in a triangle on its back.",
+  "twist": "Diamonds on the stinger. Stuck on with glue, one missing."
+ },
+ "enemy/dboss-sphinx-compliance": {
+  "draw": "Pale stone sphinx wedged behind an office counter, one paw on a bell, paper pouring out of its open mouth. A sign on its forehead: CLOSED FOR LUNCH.",
+  "twist": "A pen on a chain, chained to its nose. The nose came off."
+ },
+ "enemy/dboss-oasis-water-rights": {
+  "draw": "Pompous man lounging in a paddling pool in a monocle and full moustache, hugging the only palm tree. A valve wheel turns the drip in his hand on and off.",
+  "twist": "His admiral's hat holds one goldfish, also paying."
+ },
+ "enemy/dboss-sandcastle-casino": {
+  "draw": "Grand young king made of damp sand, all bucket-shaped turrets and swagger, shoving every chip forward. One of his legs is already just a pile.",
+  "twist": "Two more vast stone legs behind him. Family."
+ },
+ "enemy/dboss-mummy-spa": {
+  "draw": "Mummy in a pressed white tunic with a facial mask over the bandages, holding a warm towel in tongs and a long hook behind its back.",
+  "twist": "Jars on a tray labelled YOURS, YOURS and YOURS."
+ },
+ "enemy/dboss-buried-sphinx": {
+  "draw": "Small apologetic sphinx buried to the chin in sand, only its head, one paw and a flask showing. A half-finished riddle card says WHAT HAS FOUR.",
+  "twist": "A traffic cone on its head, put there by the real one."
+ },
+ "enemy/dboss-founder-tomb": {
+  "draw": "Gold-masked mummy stepping out of its sarcophagus in a hoodie, pointing at a pyramid chart with its own face at every level. One toe is on a trapdoor.",
+  "twist": "His heart jar is labelled EQUITY. It is empty."
+ },
+ "enemy/dboss-midnight-bazaar": {
+  "draw": "Grinning trader in total darkness, lit from below by one match, wearing nine mismatched coats and a suitcase for a hat. Someone's name is on every label.",
+  "twist": "One odd sock on each ear. He has every left one."
+ },
+ "enemy/dboss-beetle-bank": {
+  "draw": "Glossy dung beetle in sleeve garters, one foot on an immense brown ball with a vault door set in it. He tips his hat and hopes you have a cold.",
+  "twist": "Three flies circling him, with little deposit slips."
+ },
+ "enemy/dboss-obelisk-mobility": {
+  "draw": "Lean lioness in a sweatband and gold collar, hauling herself up a ladder that she builds from the rungs below. Others hang from the gaps.",
+  "twist": "An alarm clock on each wrist. All set to four in the morning."
+ },
+ "enemy/dboss-glass-labyrinth": {
+  "draw": "Old craftsman fused to clear glass from the neck down, hair in two scorched points, blowing a bubble that contains a small storm. He smells burnt.",
+  "twist": "Two neat holes in the top of his hat, dated."
+ },
+ "enemy/dboss-haunted-caravanserai": {
+  "draw": "See-through merchant on a see-through camel, both checking the time on different sundials. The camel stopped in a hurry and he slid up its neck.",
+  "twist": "A do-not-disturb sign on the camel's tail, three centuries old."
+ },
+ "enemy/dboss-sandworm-leasehold": {
+  "draw": "Heap of hundreds of blobby microbes stacked in a man's shape inside one shirt, arm raised to make a point. A few have fallen out and disagree.",
+  "twist": "A tiny tenant in the collar holding a hot plate."
+ },
+ "enemy/dboss-ember-clubhouse": {
+  "draw": "Tall burnt figure in a dinner jacket, face a smooth glow with no features, one ember finger moving down an open guest book. It has stopped on a line.",
+  "twist": "The wet-looking last name is left blank. Put anything there."
+ },
+ "enemy/dboss-model-home": {
+  "draw": "Woman smooth as a shop dummy, painted smile, plumping a cushion with fingers one joint too long. Her shadow lies in an unmade bed.",
+  "twist": "A paper lemon in the bowl of her palm, with one bite of card gone."
+ },
+ "enemy/dboss-presentation-centre": {
+  "draw": "Man in a suit burned thin, seated backwards on a chair and leaning in, his smile wider than his head. The long pointer in his hand is his finger.",
+  "twist": "A row of empty chairs growing out of his shadow, all leaning in too."
+ },
+ "enemy/dboss-storage-units": {
+  "draw": "Huge shape of stacked iron shutters, each half open on eyes or an old lamp, dragging a tail of padlocks. On its chest a counter with no room for more digits.",
+  "twist": "One shutter holds a child's bicycle, polished."
+ },
+ "enemy/dboss-eighteenth-hole": {
+  "draw": "Grave-tall man in plus fours and a flat cap that hides the eyes, holding the flag from the hole like a scythe. The hole at his feet is not round.",
+  "twist": "Your tee time on his card: a long line of zeros."
+ },
+ "enemy/crest-0": {
+  "draw": "Broad condor banking in a slow curve, wings wider than the page, bald head bent to read a policy held in its talons. Feathery ruff like a judge's collar.",
+  "twist": "A pen tucked in the wing feathers, cap already off."
+ },
+ "enemy/crest-1": {
+  "draw": "Stout little pigeon standing very straight, a single round stone tucked under one wing. It strokes the stone. It is looking at your head.",
+  "twist": "A paper ribbon round the rock with your initials."
+ },
+ "enemy/crest-2": {
+  "draw": "Goat jammed sideways on a ledge half its width, hooves in a neat row, chewing somebody's deeds. It is not moving over.",
+  "twist": "A little doormat under its front hooves."
+ },
+ "enemy/crest-3": {
+  "draw": "Bent old man folded into a crack in the cliff, just his hood, beard and staff poking out. The staff is wedged across like a door bolt.",
+  "twist": "Notches on the staff for each visitor. Two. You are the second."
+ },
+ "enemy/crest-4": {
+  "draw": "Skeleton hanging by three fingers from an overhang, relaxed, other hand waving. A chalk bag at the hip and one leg on back to front.",
+  "twist": "A coil of brand new rope on its shoulder, tag still on."
+ },
+ "enemy/shark-0": {
+  "draw": "Sleek shark rising nose first, nostrils flared like a wine expert, eyes shut in delight. A thin wavy scent line leads straight into its nose.",
+  "twist": "End the scent line in a tiny rolled diploma."
+ },
+ "enemy/shark-1": {
+  "draw": "Enormous pale shark in a crisp white collar and cufflinks on its fins, no shirt between them. The smile has been to a good dentist.",
+  "twist": "A corner office window reflected in one eye."
+ },
+ "enemy/shark-2": {
+  "draw": "Hammerhead with a sticky note on each far-apart eye, trying to look at both. A mug hangs on one side of the head and a desk phone on the other.",
+  "twist": "The two eyes point up and down. Never at the work."
+ },
+ "enemy/shark-3": {
+  "draw": "Heavy shark in a camel coat and gold chain, cracking knuckles that fins do not have. A ledger is clamped in its jaws, soaked and still legible.",
+  "twist": "A gold tooth with the interest rate on it."
+ },
+ "enemy/shark-4": {
+  "draw": "Scruffy striped shark missing half a fin, one eye swollen, mid-leap with its mouth wide open. It has the grin of something that sold the house.",
+  "twist": "One stripe is a bus ticket. One way."
+ },
+ "npc/brenda": {
+  "draw": "Cheerful woman in a cardigan holding out a loincloth on a coat hanger with two fingers, looking politely at the sky. A ring binder thicker than her torso.",
+  "twist": "A visitor sticker ready on her thumb, already saying YOU."
+ },
+ "npc/phil": {
+  "draw": "Crumpled man in a brown suit under an umbrella on a clear day, holding a policy at arm's length as if it might bite. Hard hat, just in case.",
+  "twist": "A second, smaller umbrella over the policy."
+ },
+ "npc/dennis": {
+  "draw": "Pot-bellied man in a vest and a very good hat, standing on a single square of ground with a rope fence round it. Hand out, palm worn shiny.",
+  "twist": "A tiny rent meter on the ground next to your spot."
+ },
+ "npc/crystal": {
+  "draw": "Woman in layered scarves, eyes shut, waving a smoking bundle of twigs an inch from your face. She has crystals on every finger and one in her tea.",
+  "twist": "The smoke forms a small, unimpressed face."
+ },
+ "npc/marguerite": {
+  "draw": "Narrow woman in grey with a towering bun full of pencils, peering through a magnifying glass that makes one eye enormous. The eye is on you.",
+  "twist": "A tag tied to a blade of grass by her foot: 12%."
+ },
+ "npc/gary": {
+  "draw": "Grizzled old hero in half his armour and a pair of slippers, sitting on his shield like a stool. An arrow still sticks out of one knee, with a sock drying on it.",
+  "twist": "A second set of knees on a hook behind him."
+ },
+ "npc/intern": {
+  "draw": "Exhausted youth in an oversized sage's robe, false white beard hanging off one ear, holding two teas. One is for the Sage. It went cold in spring.",
+  "twist": "A yoga mat and pillow strapped on. He lives here now."
+ },
+ "npc/clerk": {
+  "draw": "Pale clerk behind a tiny counter window strapped to his own front, blind half down. A ticket dispenser on top offers a single ticket: 1.",
+  "twist": "A long queue rope around him, with nobody in it."
+ },
+ "npc/deborah": {
+  "draw": "Immaculate woman with a perfectly level smile and head tilted at a caring angle, both hands clasped round a fat file. One seam shows down her neck.",
+  "twist": "A barcode on her wrist, half under the watch strap."
+ },
+ "npc/chad": {
+  "draw": "Young man in a padded gilet and shorts, letting sand run from one fist into the other as though it were gold. Sunburnt everywhere but behind his sunglasses.",
+  "twist": "One grain on a velvet cushion, spotlit."
+ },
+ "npc/tammy": {
+  "draw": "Woman with enormous hair and leopard print, leaning in with both hands full of tiny tubs, a trolley of a thousand more behind her. All teeth, no blinking.",
+  "twist": "A garage door visible in her eyes, unable to shut."
+ },
+ "npc/skye": {
+  "draw": "Young woman posed looking back over one shoulder, hand holding an imaginary phone, hair blown by no wind. A monkey copies her exactly.",
+  "twist": "The flower crown is wilting on the side away from the camera."
+ },
+ "npc/rashid": {
+  "draw": "Wiry courier jogging on the spot in worn-out sandals, a square insulated box on his back taller than he is. His wrist gadget is scolding him.",
+  "twist": "The sandal is mended with a five-star sticker."
+ },
+ "npc/pemberton": {
+  "draw": "Upright lady in pearls and gardening gloves, holding a leaf in front of you with one hand at exactly the right height. Eyes averted, chin high.",
+  "twist": "A flowerbed one tile wide around her shoes, perfect."
+ },
+ "npc/brick": {
+  "draw": "Man with a jaw like a drawer and a polo shirt under great strain, both thumbs pointing at himself. His feet are standing on a small box.",
+  "twist": "A whistle, a medal and a cape corner. Former everything."
+ },
+ "npc/sallow": {
+  "draw": "Tall drooping man the colour of candle wax, long coat, long face, long list trailing to the floor. He holds his hat to his chest as if you had died.",
+  "twist": "His shadow is already standing next to you."
+ },
+ "npc/jasper": {
+  "draw": "Barefoot founder in round glasses presenting one ordinary pebble on his open palm with stage-lighting pride. The other hand is mid-gesture, saying imagine.",
+  "twist": "A cardboard box beside him marked ROCKS 2.0, same rocks."
+ },
+ "npc/duke": {
+  "draw": "Red-faced man in a headset bigger than his skull, elbows wide on a barrel used as a desk, mouth open. One finger is firmly in his own ear.",
+  "twist": "A row of nine hundred tally marks and one lonely thumbs up."
+ },
+ "npc/vivienne": {
+  "draw": "Glamorous woman in heels sinking slowly into bog, sweeping one arm to present it all. Big smile, clipboard under the arm, frog in the handbag.",
+  "twist": "She has staged a skull with a sprig of parsley."
+ },
+ "npc/consultant": {
+  "draw": "Sleek man with no particular face, narrow suit, wheeled case, drawing a circle round the planet on a glass board and then an arrow to nowhere.",
+  "twist": "His shoes have never touched the ground. Leave a gap."
+ },
+ "npc/ambrose": {
+  "draw": "Tonsured monk whose bald patch is a perfect gold coin, hands pressed together round a calculator. His prayer beads get bigger as they go along.",
+  "twist": "A stained-glass percentage sign behind his head."
+ },
+ "npc/warranty": {
+  "draw": "Person in a headset whose curly phone cord wraps round and round you both, smiling, a tape measure across your shoulders. A dented panel stands in for a chest.",
+  "twist": "A small red light on the forehead: LINE BUSY."
+ },
+ "npc/grail": {
+  "draw": "Tanned man in an unbuttoned lab coat, one huge scoop in his fist, exploding in a cloud of his own green powder. Perfect teeth glow through it.",
+  "twist": "FIRST NAME ONLY in tiny print under DOCTOR on the coat."
+ },
+ "npc/dunleavy": {
+  "draw": "Thin officer in a peaked cap crouched to put a ticket under a pebble, tongue out in concentration. A wheel clamp hangs from his belt, unused, polished.",
+  "twist": "He has clamped his own ankle, for practice."
+ },
+ "npc/ombudsman": {
+  "draw": "Kindly old man whose whole torso is a wooden chest of drawers, one open and stuffed with letters. He holds a hand to a very large ear.",
+  "twist": "Moths live in the bottom drawer. It's a good drawer."
+ },
+ "npc/careunit": {
+  "draw": "Boxy beige robot on one wheel with a screen for a face showing a smile that has not finished loading. A phone handset is bolted on where a hand should be.",
+  "twist": "A paper apology taped over the crack in its casing."
+ },
+ "npc/folk-merchant": {
+  "draw": "Stooped peddler under a backpack like a bookcase, full of glowing bottles, one of which has eaten the shelf. He sniffs a cork and his eyebrows are gone.",
+  "twist": "Each finger has turned a different colour from testing."
+ },
+ "npc/folk-gossip": {
+  "draw": "Shawled figure leaning so far in that they are nearly horizontal, hand shielding a huge, delighted mouth. Eyes slide the other way for witnesses.",
+  "twist": "A string of ears for a necklace. Paper ones. Probably."
+ },
+ "npc/folk-pilgrim": {
+  "draw": "Weathered walker with a crooked staff and a shell on the hat, boots worn through so the toes do the walking. He has passed this rock before.",
+  "twist": "A tiny globe on the staff with one dotted line round it."
+ },
+ "npc/folk-tourist": {
+  "draw": "Sunburnt visitor in a loud shirt, camera round the neck, lost behind a fully unfolded map. Only the hat, the knees and a melting ice cream show.",
+  "twist": "The map is of a different planet."
+ },
+ "npc/folk-mlm": {
+  "draw": "Bouncing woman with a starter kit open like a jewel box, arrow-shaped earrings pointing up. A chain of paper people trails from her hand and she needs one more.",
+  "twist": "The last paper person has your haircut, meaning none."
+ },
+ "npc/folk-surveyor": {
+  "draw": "Lean surveyor bent to a brass eyepiece on a tripod, one arm out behind to measure the curve of the ground with a protractor. It's still round.",
+  "twist": "A tiny spirit level balanced on the hat. It's never happy."
+ },
+ "npc/folk-hermit": {
+  "draw": "Hermit sitting inside a barrel with only his eyes, eyebrows and one bony hand out, turning over a sign from GO AWAY to QUIETLY.",
+  "twist": "A second cup set out beside the barrel, dusty."
+ },
+ "npc/folk-flat": {
+  "draw": "Neat missionary in a short-sleeved shirt holding a dinner plate with a tiny landscape painted on it. A ball sits hidden behind his back, looking guilty.",
+  "twist": "His bicycle has square wheels, on principle."
+ },
+ "npc/folk-influencer": {
+  "draw": "Person balancing a breakfast bowl, a yoga pose and a phone on a stick, all in one shaky tower. The smile is only on the side facing the phone.",
+  "twist": "A long evening shadow, to show how late the morning is."
+ },
+ "npc/folk-ghost": {
+  "draw": "See-through hero floating with no trousers, one hand holding a shield in front of the problem, the other pointing at you. An arrow, an axe and a goat horn stick out.",
+  "twist": "Give him a transparent copy of your own starting pose."
+ },
+ "npc/folk-busker": {
+  "draw": "Threadbare musician bent over a one-string lute, foot tapping a tambourine, kazoo on a wire in front of his mouth. Eyes closed. He is about to start again.",
+  "twist": "The hat on the ground has one coin and a polite note."
+ },
+ "npc/folk-coach": {
+  "draw": "Man in a tight tracksuit leaping with a fist in the air, printed smile, laces tied together. Behind the other hand he holds his own self-help book, open.",
+  "twist": "The motivational wristbands go up to his armpit."
+ },
+ "npc/folk-courier": {
+  "draw": "Rider in a dented helmet hidden behind a parcel wider than the path, two legs and one signing pen sticking out. OCCUPANT on the label.",
+  "twist": "The parcel has air holes. Something is looking out of one."
+ },
+ "npc/folk-assessor": {
+  "draw": "Stiff figure in a long buttoned coat, unrolling a tape measure around your outline in the air. A brass abacus hangs where the medals would go.",
+  "twist": "A little stamp mark on every object near them, including a snail."
+ },
+ "item/wep-dagger": {
+  "draw": "Short stubby dagger, point up, with a leather grip and a blade like a sharpened letter opener. A bit of envelope is still stuck to the tip.",
+  "twist": "Scratch a tiny crossed-out name into the handle."
+ },
+ "item/wep-straight-sword": {
+  "draw": "Plain, honest straight sword on the diagonal, simple cross guard, round pommel. The most sensible object in the game, with one notch out of the edge.",
+  "twist": "A price tag string left on the guard, tag gone."
+ },
+ "item/wep-greatsword": {
+  "draw": "Long broad blade on a two-hand grip, guard drooping slightly like tired shoulders. Wide groove down the middle.",
+  "twist": "Engrave the groove with a ruler's markings."
+ },
+ "item/wep-ultra-greatsword": {
+  "draw": "Absurd slab of iron as wide as a door, tapering at the last moment to a point, on a handle far too small for it.",
+  "twist": "Actual hinges down one edge."
+ },
+ "item/wep-curved-sword": {
+  "draw": "Slim blade bent in a clean crescent, small round guard, tassel swinging from the grip. The curve should fill the box corner to corner.",
+  "twist": "Shade the blade so the crescent has a sleepy moon face."
+ },
+ "item/wep-katana": {
+  "draw": "Long, barely curved single edge, square guard, criss-cross wrapped grip. Leave one crisp white line along the edge.",
+  "twist": "The wave pattern on the blade is a stock chart, falling."
+ },
+ "item/wep-curved-greatsword": {
+  "draw": "Heavy moon-shaped blade that gets wider towards the tip, thick wrapped handle, like a slice taken out of something enormous.",
+  "twist": "A bite mark on the inside of the curve."
+ },
+ "item/wep-thrusting-sword": {
+  "draw": "Needle-thin blade, very straight, with a fancy looping cage around the grip. All point and no edge.",
+  "twist": "Spear an olive on the end."
+ },
+ "item/wep-axe": {
+  "draw": "Short wooden handle, one chunky wedge of a head, bright edge. The wood grain has a knot like a surprised eye.",
+  "twist": "A single leaf still growing out of the handle."
+ },
+ "item/wep-greataxe": {
+  "draw": "Tall pole with two huge blades like butterfly wings, bolted on by somebody in a hurry. Top-heavy on purpose.",
+  "twist": "The two sides don't match. One is newer."
+ },
+ "item/wep-hammer": {
+  "draw": "Squat square head on a short grip, corners worn round. One bent nail is still stuck to the face.",
+  "twist": "Paint a tiny bruised thumb on the handle."
+ },
+ "item/wep-great-hammer": {
+  "draw": "A block of stone the size of an anvil on a long shaft with iron bands round it. A crack runs across, held by one staple.",
+  "twist": "The striking face has a smile pressed into it, reversed."
+ },
+ "item/wep-pickaxe": {
+  "draw": "Wide curved pick head, one end pointed and one end flat, on a pale wooden handle. Chips of rock still on the tip.",
+  "twist": "A thin gold fleck on it that turns out to be paint."
+ },
+ "item/wep-spear": {
+  "draw": "Long straight pole corner to corner, leaf-shaped iron tip, wrapped with cord just below. Draw the tip bigger than is true so it reads small.",
+  "twist": "A little flag under the tip that says EXCUSE ME."
+ },
+ "item/wep-halberd": {
+  "draw": "Pole with everything on it: axe blade one side, hook on the other, spike on top. It could not choose.",
+  "twist": "Add one more tool that should not be there, such as a corkscrew."
+ },
+ "item/wep-scythe": {
+  "draw": "Long crooked handle with two grips and one great sweeping blade across the top. A clean, big number seven.",
+  "twist": "A few blades of ordinary grass caught on it. It does lawns."
+ },
+ "item/wep-whip": {
+  "draw": "Braided leather coiled into two loose loops, stiff handle at the bottom, frayed end flicking up. The loops are the whole silhouette.",
+  "twist": "The frayed tip is a tiny hand, pointing."
+ },
+ "item/wep-fist-weapons": {
+  "draw": "One big studded knuckle glove, fist closed, facing right. Four blunt brass knobs and a buckled strap at the wrist.",
+  "twist": "Letters on the four knuckles: a word cut off halfway."
+ },
+ "item/wep-claws": {
+  "draw": "Leather glove with three long curved blades from the knuckles, fanned slightly. Think garden rake with ambitions.",
+  "twist": "One claw has been neatly filed and painted."
+ },
+ "item/wep-twinblade": {
+  "draw": "One handle in the middle, a blade out of each end, leaning like a propeller. Perfectly balanced and a danger to its owner.",
+  "twist": "A plaster wrapped round the middle of the grip."
+ },
+ "item/wep-bow": {
+  "draw": "Simple wooden bow drawn as a wide D, string taut, one arrow resting across it. Leather wrap where the hand goes.",
+  "twist": "The arrow's feathers are a pigeon's. It is unhappy somewhere."
+ },
+ "item/wep-greatbow": {
+  "draw": "Huge thick bow with metal-shod ends and a string like rope, loaded with an arrow the size of a fence post.",
+  "twist": "Stand a normal arrow next to it, embarrassed."
+ },
+ "item/wep-crossbow": {
+  "draw": "Stocky crossbow from the side, wooden stock, short steel arms, bolt loaded, big trigger. Compact T shape.",
+  "twist": "A small note tied on the trigger: DO NOT."
+ },
+ "item/wep-sorcery-staff": {
+  "draw": "Gnarled staff that twists at the top around a glowing blue stone, like roots holding a marble. Two sparks coming off.",
+  "twist": "The stone is a snow globe with weather in it."
+ },
+ "item/wep-pyromancy-flame": {
+  "draw": "A cupped open palm with one fat curling flame sitting in it, orange outside, white inside. No handle, no sleeve, just hand and fire.",
+  "twist": "A marshmallow on the tip of one finger."
+ },
+ "item/gold": {
+  "draw": "Small leaning heap of chunky gold coins, five or six, with one rolling away to the right. Thick edges, bright glint.",
+  "twist": "The face on each coin is looking somewhere else."
+ },
+ "item/scroll": {
+  "draw": "Half-unrolled parchment with curled ends and a red wax seal, a glowing rune in the middle and light spilling from the bottom.",
+  "twist": "Below the rune, a long paragraph of tiny terms and conditions."
+ }
+}

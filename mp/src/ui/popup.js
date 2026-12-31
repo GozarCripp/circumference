@@ -23,7 +23,7 @@ import { gearDesc, defense, potName, potColor, isKnown, POTION_INFO } from '../g
 import { belt, canThrowPoison, throwBlock, potCount } from '../game/potions.js';
 import { run, isRemote } from '../game/verbs.js';
 import { openGear } from './gear.js';
-import { iconURL, itemSpriteId, heroSprite, sprite } from '../art/assets.js';
+import { iconURL, itemSpriteId, monSpriteId, heroSprite, sprite } from '../art/assets.js';
 import { tileToClient, is3d } from '../render/renderer.js';
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -273,7 +273,7 @@ function build() {
   // ---- an enemy ---------------------------------------------------------------------------------------------------
   else if (R.mon) {
     const m = R.mon, c = con(m);
-    icon = safeIcon('enemy/' + (m.rare || m.id));
+    icon = safeIcon(monSpriteId(m));
     name = span((m.rare ? '★ ' : '') + m.name, 'pp-name', c.color);
     sub = `Lv ${Math.max(1, Math.ceil(m.lvl || 1))}${m.boss ? ' · Boss' : ''}${m.rare ? ' · Named rare' : ''}${m.elite ? ' · Elite' : ''} · ${AIDESC[m.ai] || m.ai}`;
     body.push(el('div', { class: 'bar hp hpbar' }, [el('i', { style: { width: Math.max(0, Math.min(100, m.hp / m.max * 100)) + '%' } }), el('b', {}, `HP ${m.hp}/${m.max}`)]));

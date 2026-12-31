@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draw the planet</title>
+<meta name="claude:search" content="A drawing checklist for the game Circumference: every mob, rare giant, boss, character and weapon as a card, sorted by biome and by how far from home it lives. Tap a card, read what to draw, photograph a paper drawing or sketch on the page, and send the cut-out to the game. Looks like coloured cards of pixel sprites on a flat biome colour. Also known as an art tracker, asset list or sprite submission board.">
+<link href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#23683a;--deep:#174a29;--ink:#1d1c22;--mid:#5b5966;--sun:#ffd84a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:light;background:var(--bg);color:#fff;font:16px/1.5 'Nunito Sans',system-ui,sans-serif;overflow-x:clip;transition:background .25s}
+h1,h2,h3{font-family:'Caveat Brush','Comic Sans MS',cursive;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+button,input,textarea{font:inherit}
+button,.pick{min-height:44px;border:0;border-radius:10px;padding:8px 16px;background:#fff;color:var(--ink);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.go{background:var(--sun)}
+header{padding:22px 20px 14px;max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:8px 28px;align-items:end}
+h1{font-size:44px;flex:1 1 260px}
+#count{font-size:17px}
+#bar{flex:1 1 100%;height:10px;border-radius:5px;background:var(--deep);overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--sun)}
+nav{position:sticky;top:0;z-index:2;background:var(--deep)}
+nav>div{max-width:1240px;margin:auto;padding:8px 20px;display:flex;gap:6px;overflow-x:auto}
+nav button{flex:none;background:transparent;color:#fff}nav button[aria-current=true]{background:#fff;color:var(--ink)}nav small{font-weight:400;margin-left:6px;opacity:.85}
+main{max-width:1240px;margin:auto;padding:16px 20px 60px}
+.tools{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.tools input[type=search]{flex:1 1 220px;max-width:420px;min-height:44px;border:0;border-radius:10px;padding:8px 14px;background:#fff;color:var(--ink)}
+label.tick{display:flex;gap:8px;align-items:center;min-height:44px}input[type=checkbox]{width:22px;height:22px;accent-color:var(--sun)}
+h2{font-size:34px;margin:34px 0 4px}h3{font-size:23px;margin:18px 0 10px}h3 small{font:400 15px 'Nunito Sans',sans-serif;opacity:.9;margin-left:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 12px;text-align:left;justify-items:start;align-items:start;align-content:start;padding:12px;border-radius:12px;font-weight:400;line-height:1.35}
+.card b{font-size:16px}.card p{margin:0;font-size:14px;color:var(--mid)}.card .pic{grid-row:span 3}
+.card em{font-style:normal;font-weight:700;font-size:13px;padding:2px 8px;border-radius:6px;background:var(--sun)}.card em.live{background:#1f8f4d;color:#fff}
+.pic{width:84px;height:94px;border-radius:8px;background:#e9e4f2;display:grid;place-items:center;overflow:hidden}
+.pic img{width:100%;height:100%;object-fit:contain}
+.look{width:64px;height:72px;background-image:url(looks.png);image-rendering:pixelated}
+dialog{border:0;padding:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;background:#fff;color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#000a}
+@media(min-width:800px){dialog{margin:auto;width:min(1000px,94vw);height:fit-content;max-height:94vh;border-radius:16px}}
+.top{position:sticky;top:0;background:var(--bg);color:#fff;padding:14px 20px;display:flex;gap:14px;align-items:center;z-index:1}.top h2{font-size:30px;margin:0;flex:1}
+.in{padding:18px 20px 26px;display:grid;gap:16px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.idea{background:#f1eef7;border-radius:12px;padding:14px 16px}.idea h3{margin:0 0 6px;font-size:22px}.idea p{margin:0 0 6px}
+.who{display:flex;gap:16px;align-items:center}.who p{margin:0;color:var(--mid)}.who .pic{flex:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+textarea{width:100%;min-height:76px;border:2px solid #c9c4d6;border-radius:10px;padding:10px;background:#fff;color:var(--ink)}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}.pick:focus-within{outline:3px solid #2b5fd0;outline-offset:2px}
+.in button,.in .pick{background:#e6e2ef}.in .go{background:var(--sun)}
+#pad{width:100%;max-width:min(720px,calc((100vh - 270px)*.89));margin:auto;display:block;border:2px solid #c9c4d6;border-radius:10px;background:#fff;touch-action:none;cursor:crosshair}
+.in .sw{width:44px;min-height:44px;padding:0;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #aaa}.in .sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.in [aria-pressed=true]:not(.sw){background:var(--ink);color:#fff}
+#cut{width:100%;max-height:56vh;object-fit:contain;border-radius:10px;background:repeating-conic-gradient(#d9d3e6 0 25%,#f4f1fa 0 50%) 0/28px 28px}
+.scene{background:var(--bg);border-radius:10px;padding:16px;display:flex;align-items:center;justify-content:center;gap:26px;min-height:190px;color:#fff;text-align:center;font-size:14px}.scene .look{zoom:3}.scene canvas,.scene .look{display:block;margin:0 auto 6px}
+input[type=range]{width:100%;height:44px;accent-color:#2b5fd0}
+#msg:empty{display:none}#msg{margin:0;padding:10px 14px;border-radius:10px;background:#ffe2de;color:#7c1408}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><h1>Draw the planet</h1><div id="count" role="status">Loading the list…</div><div id="bar"><i></i></div></header>
+<nav aria-label="Biomes"><div id="tabs"></div></nav>
+<main>
+<div class="tools"><input id="q" type="search" placeholder="Search everything" aria-label="Search everything"><label class="tick"><input id="hide" type="checkbox"> Hide the ones I have drawn</label></div>
+<div id="list"></div>
+</main>
+<dialog id="dlg" aria-labelledby="dname">
+<div class="top"><h2 id="dname"></h2><button id="close">Close</button></div>
+<div class="in">
+ <p id="msg" role="alert"></p>
+ <section id="s-brief" class="in" style="padding:0">
+  <div class="who"><div class="pic" id="dpic"></div><div><p id="dwhere"></p><p id="dsub"></p><p id="dsays"></p></div></div>
+  <div class="two" id="ideas"></div>
+  <p id="tip" style="margin:0"></p>
+  <div class="row"><label class="pick go">Take or choose a photo<input id="file" type="file" accept="image/*"></label><button id="draw">Draw it here</button></div>
+ </section>
+ <section id="s-pad" hidden class="in" style="padding:0">
+  <div class="row" id="inks"></div>
+  <div class="row"><label style="flex:1 1 180px">Pen size<input id="size" type="range" min="2" max="70" value="9"></label><button id="rub" aria-pressed="false">Eraser</button><button id="undo">Undo</button><button id="wipe">Start over</button><button id="padback">Back</button><button id="paddone" class="go">Use this drawing</button></div>
+  <canvas id="pad" width="1000" height="1125" aria-label="Drawing pad"></canvas>
+ </section>
+ <section id="s-cut" hidden class="in" style="padding:0">
+  <div class="two"><canvas id="cut" aria-label="Your drawing with the paper cut away"></canvas>
+  <div class="scene"><div><div id="now"></div>Now</div><div><canvas id="mini"></canvas>Yours</div></div></div>
+  <div class="two"><label>Paper removal: higher removes more<input id="th" type="range" min="4" max="45" value="15"></label><label>Close gaps in the outline<input id="gap" type="range" min="0" max="20" value="6"></label><label>Trim the photo's edges<input id="trim" type="range" min="0" max="40" value="0"></label></div>
+  <div class="row"><button id="flip" aria-pressed="false">Flip to face right</button><button id="turn">Turn</button></div>
+  <label>Anything I should know? Fixes, colours, a new name<textarea id="note" maxlength="1000"></textarea></label>
+  <div class="row"><button id="send" class="go">Send it to the game</button><button id="again">Try another picture</button></div>
+ </section>
+ <section id="s-sent" hidden class="in" style="padding:0"><h2 id="sentmsg" style="margin:0"></h2><p style="margin:0">Tell Claude “pull my drawings” in the chat when you want them put in the game.</p><div class="row"><button id="next" class="go"></button></div></section>
+</div></dialog>
+<script type="module">
+const $=i=>document.getElementById(i),h=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter(x=>x!=null));return e};
+const HUES={Jungle:['#23683a','#174a29'],Swamp:['#5a5f22','#3e4215'],Castle:['#565a78','#3b3e57'],Mountains:['#2d6f9c','#1d4d6e'],Desert:['#a8621a','#7c4510'],Hellscape:['#a52a1c','#74190f'],'Ridges and water':['#17707a','#0e4d55'],People:['#7f3b77','#5a2654'],Loot:['#4a4e57','#31343b']};
+const BIOMES=Object.keys(HUES),key=id=>id.replace('/','__');
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
+let cards=[],done=new Map(),biome=BIOMES[0],cur=null,db=null,assets=null,ready=false;
+
+// ---- the list ----
+const pic=c=>{const d=done.get(c.id),p=h('div',{className:'pic'});p.append(d?.art?h('img',{src:'/_blob/'+encodeURIComponent(d.art),alt:'',loading:'lazy'}):look(c));return p};
+const look=c=>{const e=h('div',{className:'look'});e.style.backgroundPosition=`-${c.i%20*64}px -${Math.floor(c.i/20)*72}px`;return e};
+const drawn=c=>done.has(c.id);
+function tally(){
+  const n=cards.filter(drawn).length;$('count').textContent=`${n} of ${cards.length} drawn`;$('bar').firstChild.style.width=100*n/(cards.length||1)+'%';
+  $('tabs').replaceChildren(...BIOMES.map(b=>{const L=cards.filter(c=>c.biome===b),t=h('button',{onclick(){$('q').value='';location.hash=b.toLowerCase().replaceAll(' ','-')}},b,h('small',{},`${L.filter(drawn).length}/${L.length}`));t.setAttribute('aria-current',b===biome);return t}));
+}
+function list(){
+  const q=$('q').value.trim().toLowerCase(),hide=$('hide').checked;
+  const L=cards.filter(c=>(q?(c.name+' '+c.hood+' '+c.group+' '+c.biome+' '+(c.sub||'')).toLowerCase().includes(q):c.biome===biome)&&!(hide&&drawn(c)));
+  const [bg,deep]=HUES[biome];document.documentElement.style.setProperty('--bg',bg);document.documentElement.style.setProperty('--deep',deep);
+  const groups=new Map();for(const c of L){const g=(q?c.biome+': ':'')+c.group;if(!groups.has(g))groups.set(g,new Map());const m=groups.get(g),k=c.group==='Mobs'?c.hood:c.group==='Loot'?c.hood:'';m.has(k)?m.get(k).push(c):m.set(k,[c])}
+  $('list').replaceChildren(...[...groups].flatMap(([g,m])=>[h('h2',{},g),...[...m].flatMap(([k,cs])=>[k?h('h3',{},k,h('small',{},cs[0].where)):null,h('div',{className:'grid'},...cs.map(card))])]).filter(Boolean));
+  if(!L.length)$('list').append(h('h2',{},cards.length?(q?'Nothing by that name.':'All drawn. Go outside.'):''));
+}
+function card(c){
+  const d=done.get(c.id),idea=(c.i%2?c.opus:c.fable)||c.fable||c.opus;
+  return h('button',{className:'card',onclick:()=>open(c)},pic(c),h('b',{},c.name),h('p',{},c.group==='Mobs'?idea?.draw||c.where:c.hood===c.group||c.group==='Biome boss'?idea?.draw||c.where:`${c.hood}. ${idea?.draw||''}`),d?h('em',{className:d.status==='live'?'live':''},d.status==='live'?'In the game':'Sent'):null);
+}
+const refresh=()=>{tally();list()};
+const route=()=>{const b=BIOMES.find(b=>'#'+b.toLowerCase().replaceAll(' ','-')===location.hash);if(b)biome=b;refresh()};
+addEventListener('hashchange',()=>{route();scrollTo(0,0)});$('q').oninput=list;$('hide').onchange=list;
+
+// ---- one card ----
+const show=s=>{for(const k of['brief','pad','cut','sent'])$('s-'+k).hidden=k!==s;$('msg').textContent='';$('dlg').scrollTop=0};
+function open(c){
+  cur=c;src=null;$('dname').textContent=c.name;$('dpic').replaceWith(Object.assign(pic(c),{id:'dpic'}));
+  $('dwhere').textContent=[c.biome,c.hood!==c.group?c.hood:'',c.where].filter(Boolean).join(', ')+'.';
+  $('dsub').textContent=[c.sub,c.does&&(c.boss?c.does:'In the game: '+c.does)].filter(Boolean).join('. ').replace(/\.\.+/g,'.');$('dsays').textContent=c.says?`“${c.says}”`:'';
+  $('ideas').replaceChildren(...[['Fable’s idea',c.fable],['Opus’s idea',c.opus]].filter(x=>x[1]).map(([t,x])=>h('div',{className:'idea'},h('h3',{},t),h('p',{},x.draw),h('p',{},'Your touch: '+x.twist))));
+  $('tip').textContent=(c.group==='Sharks'?'The bottom of your drawing is the waterline. ':c.id.startsWith('item/')?'Draw just the item. ':'Face it to the right, feet at the bottom. ')+'Dark outline, plain white paper, good light. Colour is optional.';
+  $('note').value=store.get('note:'+c.id)||done.get(c.id)?.note||'';$('file').value='';show('brief');if(!$('dlg').open)$('dlg').showModal();
+}
+$('close').onclick=()=>$('dlg').close();$('note').oninput=()=>store.set('note:'+cur.id,$('note').value);
+
+// ---- the pad ----
+const pad=$('pad'),pg=pad.getContext('2d',{willReadFrequently:true}),INKS=['#17151c','#7a4a24','#d8342b','#f28a1e','#ffd23f','#3f9b43','#2b6fd0','#7b3fa6','#f08bb4','#f3c79b','#8a8c96','#ffffff'];
+let ink=INKS[0],rub=false,past=[],at=null,pen=false;
+$('inks').append(...INKS.map(c=>{const b=h('button',{className:'sw',onclick(){ink=c;rub=false;marks()}});b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label','Colour '+c);return b}));
+const marks=()=>{for(const b of $('inks').children)b.setAttribute('aria-pressed',!rub&&b.dataset.c===ink);$('rub').setAttribute('aria-pressed',rub)};marks();
+const blank=()=>{pg.globalCompositeOperation='source-over';pg.fillStyle='#fff';pg.fillRect(0,0,pad.width,pad.height)};
+const keep=()=>store.set('pad:'+cur.id,pad.toDataURL('image/png')),save=()=>{past.push(pg.getImageData(0,0,pad.width,pad.height));if(past.length>12)past.shift()};
+$('draw').onclick=()=>{blank();past=[];const o=store.get('pad:'+cur.id),id=cur.id;if(o){const i=new Image;i.onload=()=>{if(cur.id===id)pg.drawImage(i,0,0)};i.src=o}show('pad')};
+const pos=e=>{const r=pad.getBoundingClientRect();return[(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height,e.pointerType==='pen'?.35+e.pressure*1.3:1]};
+const line=(a,b)=>{pg.strokeStyle=rub?'#fff':ink;pg.lineCap='round';pg.lineWidth=$('size').value*(rub?2.5:1)*b[2];pg.beginPath();pg.moveTo(a[0],a[1]);pg.lineTo(b[0]+.01,b[1]);pg.stroke()};
+pad.onpointerdown=e=>{if(e.pointerType==='pen')pen=true;else if(pen&&e.pointerType==='touch')return;if(at||e.button)return;save();pad.setPointerCapture(e.pointerId);at={id:e.pointerId,p:pos(e)};line(at.p,at.p)};   // once a pencil is seen, palms are ignored
+pad.onpointermove=e=>{if(at?.id!==e.pointerId)return;for(const x of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){const p=pos(x);line(at.p,p);at.p=p}};
+pad.onpointerup=pad.onpointercancel=e=>{if(at?.id===e.pointerId){at=null;keep()}};
+$('rub').onclick=()=>{rub=!rub;marks()};$('undo').onclick=()=>{const p=past.pop();if(p){pg.putImageData(p,0,0);keep()}};$('wipe').onclick=()=>{save();blank();keep()};
+$('padback').onclick=()=>open(cur);$('paddone').onclick=()=>{const c=h('canvas',{width:pad.width,height:pad.height});c.getContext('2d').drawImage(pad,0,0);start(c)};
+
+// ---- cutting the paper away ----
+let src=null,turns=0,flip=false,result=null,from='brief';
+const canvas=(w,h_)=>{const c=h('canvas',{width:w,height:h_});return[c,c.getContext('2d',{willReadFrequently:true})]};
+function start(img){
+  const W=img.naturalWidth||img.width,H=img.naturalHeight||img.height,k=Math.min(1,1800/Math.max(W,H)),[c,g]=canvas(Math.max(1,W*k|0),Math.max(1,H*k|0));g.drawImage(img,0,0,c.width,c.height);
+  src=c;turns=0;flip=false;$('flip').setAttribute('aria-pressed',false);$('th').value=15;$("gap").value=6;$('trim').value=0;$('now').replaceChildren(look(cur));show('cut');cut();
+}
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),i=new Image;i.onload=()=>{start(i);URL.revokeObjectURL(u)};i.onerror=()=>{$('msg').textContent='That file would not open as a picture. Try a photo, a PNG or a JPEG.'};i.src=u};
+/** Grow a mask by r in a square, one axis at a time. */
+function grow(m,w,h,r){if(!r)return m.slice();const a=new Uint8Array(w*h),b=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){let last=-1e9;for(let x=0;x<w;x++){if(m[y*w+x])last=x;if(x-last<=r)a[y*w+x]=1}last=1e9;for(let x=w-1;x>=0;x--){if(m[y*w+x])last=x;if(last-x<=r)a[y*w+x]=1}}
+  for(let x=0;x<w;x++){let last=-1e9;for(let y=0;y<h;y++){if(a[y*w+x])last=y;if(y-last<=r)b[y*w+x]=1}last=1e9;for(let y=h-1;y>=0;y--){if(a[y*w+x])last=y;if(last-y<=r)b[y*w+x]=1}}return b}
+/** Picture in, cut-out in: {c: canvas cropped to the subject} or null. Paper is whatever is close to the local paper colour and reachable from the edge. */
+export function cutOut(source,{th=15,gap=6,trim=0,turns=0,flip=false}={}){
+  const tr=trim/100/2,sw=source.width*(1-2*tr),sh=source.height*(1-2*tr),k=Math.min(1,1000/Math.max(sw,sh)),odd=turns%2,w0=Math.max(1,sw*k|0),h0=Math.max(1,sh*k|0),w=odd?h0:w0,H=odd?w0:h0,[c,g]=canvas(w,H);
+  g.translate(w/2,H/2);if(flip)g.scale(-1,1);g.rotate(turns*Math.PI/2);g.drawImage(source,source.width*tr,source.height*tr,sw,sh,-w0/2,-h0/2,w0,h0);
+  const im=g.getImageData(0,0,w,H),d=im.data,n=w*H;let clear=0;for(let i=3;i<d.length;i+=4)if(d[i]<20)clear++;
+  let mask=new Uint8Array(n);
+  if(clear>n*.03){for(let i=0;i<n;i++)mask[i]=d[i*4+3]>60?1:0}                      // already transparent (Procreate and friends)
+  else{
+    const C=32,cw=Math.ceil(w/C),ch=Math.ceil(H/C),bg=new Float32Array(cw*ch*3),lum=new Float32Array(cw*ch);
+    for(let cy=0;cy<ch;cy++)for(let cx=0;cx<cw;cx++){const v=[];for(let y=cy*C;y<Math.min(H,cy*C+C);y+=2)for(let x=cx*C;x<Math.min(w,cx*C+C);x+=2){const i=(y*w+x)*4;v.push([d[i]+d[i+1]+d[i+2],d[i],d[i+1],d[i+2]])}v.sort((a,b)=>a[0]-b[0]);const t=v[v.length*.8|0],q=cy*cw+cx;lum[q]=t[0];bg.set(t.slice(1),q*3)}
+    const med=[...lum].sort((a,b)=>a-b)[cw*ch*.7|0],sat=q=>Math.max(bg[q*3],bg[q*3+1],bg[q*3+2])-Math.min(bg[q*3],bg[q*3+1],bg[q*3+2]),order=[...lum.keys()].sort((a,b)=>Math.abs(lum[a]-med)-Math.abs(lum[b]-med)),paperSat=order.slice(0,Math.max(1,order.length*.3|0)).map(sat).sort((a,b)=>a-b)[order.length*.15|0]||0;
+    let ok=lum.map((l,q)=>l>med*.72&&sat(q)<paperSat+34?1:0);if(!ok.some(Boolean))ok=ok.fill(1);                     // cells that are all colouring-in borrow the paper next door
+    for(let go=1;go;){go=0;const nx=ok.slice();for(let q=0;q<ok.length;q++)if(!ok[q]){let s=0,a=[0,0,0];for(let y=-1;y<2;y++)for(let x=-1;x<2;x++){const X=q%cw+x,Y=(q/cw|0)+y;if(X<0||Y<0||X>=cw||Y>=ch||!ok[Y*cw+X])continue;s++;for(let j=0;j<3;j++)a[j]+=bg[(Y*cw+X)*3+j]}if(s){for(let j=0;j<3;j++)bg[q*3+j]=a[j]/s;nx[q]=1;go=1}}ok=nx}
+    const mark=new Uint8Array(n),T=th/100;
+    for(let y=0;y<H;y++){const fy=Math.min(ch-1,Math.max(0,(y+.5)/C-.5)),y0=fy|0,y1=Math.min(ch-1,y0+1),ty=fy-y0;for(let x=0;x<w;x++){const fx=Math.min(cw-1,Math.max(0,(x+.5)/C-.5)),x0=fx|0,x1=Math.min(cw-1,x0+1),tx=fx-x0,i=(y*w+x)*4;let m=0,hi=-9,lo=9;
+      for(let j=0;j<3;j++){const b=(bg[(y0*cw+x0)*3+j]*(1-tx)+bg[(y0*cw+x1)*3+j]*tx)*(1-ty)+(bg[(y1*cw+x0)*3+j]*(1-tx)+bg[(y1*cw+x1)*3+j]*tx)*ty,r=d[i+j]/Math.max(30,b);m=Math.max(m,1-r);hi=Math.max(hi,r);lo=Math.min(lo,r);d[i+j]=Math.min(255,r*252)}
+      if(m>T||hi-lo>T*.8)mark[y*w+x]=1}}
+    // the table round the paper: one mark that runs along a good part of the photo's edge
+    const table=new Uint8Array(n),seen=new Uint8Array(n);let any=0;
+    for(let s=0;s<n;s++){const x=s%w,y=s/w|0;if((x&&y&&x<w-1&&y<H-1)||!mark[s]||seen[s])continue;const all=[s];seen[s]=1;let e=0;for(let a=0;a<all.length;a++){const i=all[a],X=i%w,Y=i/w|0;if(!X||!Y||X===w-1||Y===H-1)e++;for(const j of[X?i-1:i,X<w-1?i+1:i,Y?i-w:i,Y<H-1?i+w:i])if(mark[j]&&!seen[j]){seen[j]=1;all.push(j)}}
+      if(e>(w+H)*.2){any=1;for(const i of all)table[i]=1}}
+    if(any){const t=grow(table,w,H,5);for(let i=0;i<n;i++)if(t[i])mark[i]=0}
+    const wall=grow(mark,w,H,gap),out=new Uint8Array(n),st=[];const push=i=>{if(!wall[i]&&!out[i]){out[i]=1;st.push(i)}};
+    for(let x=0;x<w;x++){push(x);push(n-1-x)}for(let y=0;y<H;y++){push(y*w);push(y*w+w-1)}
+    while(st.length){const i=st.pop(),x=i%w;if(x)push(i-1);if(x<w-1)push(i+1);if(i>=w)push(i-w);if(i<n-w)push(i+w)}
+    const back=grow(out,w,H,gap+1);for(let i=0;i<n;i++)mask[i]=back[i]&&!mark[i]?0:1;
+  }
+  // keep the drawing: drop specks, and whatever hangs in from the edge of the photo when there is something better
+  const lab=new Int32Array(n),info=[null];for(let s=0;s<n;s++)if(mask[s]&&!lab[s]){const id=info.length,o={n:0,edge:0};info.push(o);const st=[s];lab[s]=id;while(st.length){const i=st.pop(),x=i%w,y=i/w|0;o.n++;if(!x||!y||x===w-1||y===H-1)o.edge=1;const t=j=>{if(mask[j]&&!lab[j]){lab[j]=id;st.push(j)}};if(x)t(i-1);if(x<w-1)t(i+1);if(y)t(i-w);if(y<H-1)t(i+w)}}
+  const inner=info.filter(o=>o&&!o.edge&&o.n>n*.004),pool=inner.length?inner:info.filter(Boolean);if(!pool.length)return null;
+  const big=Math.max(...pool.map(o=>o.n));if(big<n*.0008)return null;
+  let X0=w,Y0=H,X1=-1,Y1=-1;for(let i=0;i<n;i++){const o=info[lab[i]],yes=o&&o.n>=big*.004&&!(inner.length&&o.edge);mask[i]=yes?1:0;if(yes){const x=i%w,y=i/w|0;if(x<X0)X0=x;if(x>X1)X1=x;if(y<Y0)Y0=y;if(y>Y1)Y1=y}}
+  for(let i=0;i<n;i++){const x=i%w;let s=0,q=0;for(const j of[i,x?i-1:i,x<w-1?i+1:i,i>=w?i-w:i,i<n-w?i+w:i]){s+=mask[j];q++}d[i*4+3]=mask[i]?Math.min(d[i*4+3],255*s/q):0}
+  g.setTransform(1,0,0,1,0,0);g.putImageData(im,0,0);const[o,og]=canvas(X1-X0+1,Y1-Y0+1);og.drawImage(c,-X0,-Y0);return o;
+}
+/** The file the game wants: its box at 8x down to the feet, the drawing standing on the bottom edge. */
+export function frame(o,c){
+  const item=c.id.startsWith('item/'),[bw,bh,foot]=item?[128,128,104]:c.boss?[512,576,528]:[256,320,288],f=item||c.group==='Rare giants'?1:c.boss?.92:{s:.62,m:.8,l:.93}[c.size]||.82,k=Math.min((bw-8)*f/o.width,(foot-8)*f/o.height),[r,g]=canvas(bw,foot);
+  g.imageSmoothingQuality='high';g.drawImage(o,(bw-o.width*k)/2,foot-o.height*k,o.width*k,o.height*k);return r;
+}
+function cut(){
+  const o=src&&cutOut(src,{th:+$('th').value,gap:+$('gap').value,trim:+$('trim').value,turns,flip});result=null;$('send').disabled=!o;$('msg').textContent=o?'':'No drawing found on that paper. Lower the paper removal, or try a closer, brighter photo.';
+  const v=$('cut'),m=$('mini');if(!o){v.width=v.height=1;m.width=m.height=1;return}
+  v.width=o.width;v.height=o.height;v.getContext('2d').drawImage(o,0,0);result=frame(o,cur);const z=.375;m.width=result.width*z;m.height=result.height*z;const g=m.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(result,0,0,m.width,m.height);
+}
+let wait;for(const i of['th','gap','trim'])$(i).oninput=()=>{clearTimeout(wait);wait=setTimeout(cut,120)};
+$('flip').onclick=()=>{flip=!flip;$('flip').setAttribute('aria-pressed',flip);cut()};$('turn').onclick=()=>{turns=(turns+1)%4;cut()};$('again').onclick=()=>open(cur);
+
+// ---- sending ----
+const blob=(c,t,q)=>new Promise((y,n)=>c.toBlob(b=>b?y(b):n(new Error('the picture could not be saved')),t,q));
+$('send').onclick=async()=>{
+  clearTimeout(wait);cut();if(!result)return;const c=cur,b=$('send'),note=$('note').value.trim();b.disabled=true;b.textContent='Sending…';
+  try{
+    if(!db||!assets)throw new Error(ready?'this page cannot save here. Open it on claude.ai, signed in as its owner':'still connecting, try again in a moment');
+    const art=await assets.upload(await blob(result,'image/png')),[p,g]=canvas(src.width,src.height);g.fillStyle='#fff';g.fillRect(0,0,p.width,p.height);g.drawImage(src,0,0);
+    const photo=await assets.upload(await blob(p,'image/jpeg',.88));
+    const row={id:c.id,name:c.name,art:art.id,photo:photo.id,note,status:'sent',at:new Date().toISOString()};
+    await db.doc('drawings/'+key(c.id)).set(row);done.set(c.id,row);store.set('note:'+c.id,null);store.set('pad:'+c.id,null);refresh();
+    if(cur!==c)return;const L=cards.filter(x=>!drawn(x)),n=L.find(x=>x.i>c.i&&x.biome===c.biome)||L[0];$('sentmsg').textContent=`${c.name}: sent.`;$('next').hidden=!n;if(n){$('next').textContent='Next: '+n.name;$('next').onclick=()=>open(n)}show('sent');
+  }catch(e){$('msg').textContent='Not sent: '+(e?.message||e)+'. Your drawing is still here.';$('dlg').scrollTop=0}
+  finally{b.disabled=false;b.textContent='Send it to the game'}
+};
+
+// ---- start ----
+try{cards=(await(await fetch('cards.json')).json()).map((c,i)=>({...c,i}));route()}catch{$('count').textContent='The list did not load. Reload the page.'}
+[db,assets]=await Promise.all(['db','assets'].map(n=>Promise.resolve(window.claude?.use(n)).catch(()=>null)));ready=true;
+db?.collection('drawings').onSnapshot(s=>{done=new Map(s.docs.map(d=>d.data()).filter(d=>d?.id).map(d=>[d.id,d]));refresh()},()=>{$('count').textContent='Your sent drawings could not be loaded. Reload the page.'});
+</script></body></html>

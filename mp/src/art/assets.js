@@ -96,7 +96,7 @@ function generate(id, variant) {
     const [cat, name] = splitId(id);
     if (cat === 'tile') return makeTile(name, variant);
     if (cat === 'prop') return makeProp(name, variant);
-    if (cat === 'enemy') return makeEnemy(name);
+    if (cat === 'enemy') return makeEnemy((enemyById(name) || {}).id || name);   // a dungeon boss: its biome's
     if (cat === 'npc') return makeNPC(name);
     if (cat === 'hero') return makeHeroLayer(name);
     if (cat === 'item') return makeItem(name);
@@ -174,6 +174,15 @@ function paintCustom(g, hi, ox, oy, S, flip, smooth) {
   }
 }
 
+/** A hand-drawn sprite at HI times its box, for the 3D view, which gets far closer than one pixel per art pixel. Null for pixel art. */
+const HI = 8;
+export function closeUp(spr) {
+  if (!spr.hi || spr.pixelCrisp || spr.frames > 1) return null;
+  const o = canvas(spr.w * HI, spr.h * HI);
+  paintCustom(o.g, spr.hi, 0, 0, HI, false, true);
+  return o.c;
+}
+
 function installCustom(id, spr) {
   customMap.set(id, spr);
   const [cat] = splitId(id);
@@ -247,8 +256,8 @@ export const gearIconId = g => !g ? 'item/potion' : g.kind === 'wep' ? 'item/wep
 /** Asset id of a ground item ({kind:'potion'|'gold'|'scroll'|'gear', gear?}). */
 export const itemSpriteId = it => !it ? 'item/potion' : it.kind === 'gear' ? gearIconId(it.gear)
   : it.kind === 'potion' ? potSpriteId(it.pot) : 'item/' + it.kind;   // potions: tinted by the run colour (item/potion-<colour key>)
-/** Asset id of a monster: 'enemy/' + (m.rare || m.id). */
-export const monSpriteId = m => 'enemy/' + ((m && (m.rare || m.id)) || '');
+/** Asset id of a monster: a dungeon's boss has its own slot (not the pyramid's: that one is the desert's boss himself). */
+export const monSpriteId = m => 'enemy/' + (!m ? '' : m.dboss && m.dboss !== 'pyramid' ? 'dboss-' + m.dboss : m.rare || m.id || '');
 
 // ---- the hero ------------------------------------------------------------------------------------------------
 /** The hero as currently equipped (composited layers, outlined if all procedural, cached by look). In deep water

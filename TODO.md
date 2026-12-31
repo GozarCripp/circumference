@@ -43,6 +43,7 @@ How: Fable plans, Opus 5.6 agents build.
 - [x] N13. Animation audit: `docs/audits/2026-12-26-animation.md`, 61 findings
 - [x] N15. All 61 animation items (owner: "swarm all 61"): done, merged and tested together and live on `main` with the owner's OK (2026-12-26)
 - [x] N16. Close the known gaps before the owner play-tests: friends' spells and bottles seen in the air, a friend walking into a dungeon, rain under treetops, a sound for boss roars. Live on `main`, waiting for the owner's play test
+- [ ] N34. The owner draws everything by hand (owner, 2026-12-31): a page with a card per mob, boss, rare, NPC and weapon, sorted by biome and by how far out it lives; photo or on-page drawing goes straight to the game. Page: https://claude.ai/artifact/JssYYRqmW32oCVoS5nsx8a. **When the owner says "pull my drawings", follow `docs/art/README.md`.** Page and game slots built; the drawings are the owner's, over time. Not on `main` yet
 - [ ] N17. The game as an app on the owner's iPad, outside the browser (owner's clarified goal, 2026-12-26; the public App Store is on hold, its draft stays in `docs/APP-STORE-PLAN.md`)
 - [x] N18. Co-op: a room's host only gives way to another host in the first 20 s after opening or waking
 - [x] N20. Natural shorelines (curved edge, sloping bank, wet strip, soft foam), no slower on Low than today; before and after pictures

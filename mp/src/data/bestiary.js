@@ -11,6 +11,8 @@
 //   hp, atk  optional: multiply the usual health / damage
 //   size  "s" | "m" | "l"  (bosses are always drawn in the 64x72 boss box regardless)
 
+import { DUNGEONS } from './dungeons.js';
+
 export const ARCHETYPES = ["biped", "knight", "caster", "skeleton", "ghost", "beast", "brute", "bird", "bug", "serpent", "reptile", "dragon", "plant", "blob", "elemental", "object", "fish", "imp", "shark"];
 export const ACCESSORIES = ["hat", "tie", "book", "mic", "briefcase", "crown", "staff", "bow", "sword", "flail", "shield", "halo", "glasses", "phone", "clipboard", "coins", "bottle", "fire", "ice", "leaf", "hood", "cape"];
 
@@ -214,7 +216,10 @@ export const CREST = [
 export const ALL_ENEMIES = BEAST.flat().concat(SHARKS, CREST);
 const BY_ID = new Map(ALL_ENEMIES.map(e => [e.id, e]));
 for (const r of RARES) BY_ID.set(r.id, { ...BEAST[r.b][r.base], ...r, t: r.base, rare: true });
+// a dungeon's boss is its biome's boss under another name, until somebody draws it a face of its own (enemy/dboss-<dungeon id>)
+const DBOSS = DUNGEONS.filter(d => d.id !== 'pyramid').map(d => 'dboss-' + d.id);
+for (const d of DUNGEONS) BY_ID.set('dboss-' + d.id, { ...BEAST[d.biome].at(-1), name: d.boss.name });
 /** Look up an enemy (or rare) record by id ("jungle-00", "shark-2", "rare-swamp-1"). */
 export const enemyById = id => BY_ID.get(id) || null;
 /** All sprite ids the art pipeline must cover. */
-export const ENEMY_IDS = ALL_ENEMIES.map(e => "enemy/" + e.id).concat(RARES.map(r => "enemy/" + r.id));
+export const ENEMY_IDS = ALL_ENEMIES.map(e => "enemy/" + e.id).concat(RARES.map(r => "enemy/" + r.id), DBOSS.map(id => "enemy/" + id));

@@ -3,6 +3,7 @@
 // dungeon) something new comes into sight. Planet curvature is in the shader (mats.js), so a step costs nothing.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { G } from '../core/state.js';
+import { closeUp } from '../art/assets.js';
 import { on } from '../core/bus.js';
 import { WS } from '../core/config.js';
 import { TERRAIN, BIOME_GROUND } from '../data/terrain.js';
@@ -113,7 +114,7 @@ export function cardGeometry(spr, planes = 2, unit = PX) {
   return g;
 }
 const texes = new WeakMap();
-export function texOf(spr) { let t = texes.get(spr); if (!t) texes.set(spr, t = crisp(spr.img)); return t; }
+export function texOf(spr) { let t = texes.get(spr); if (!t) { const big = closeUp(spr); texes.set(spr, t = big ? Object.assign(new THREE.CanvasTexture(big), { colorSpace: THREE.SRGBColorSpace }) : crisp(spr.img)); } return t; }   // a drawing by hand is filtered, pixel art is not
 
 function propFor(key, kind) {
   const id = key + kind; let m = props.get(id);
