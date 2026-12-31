@@ -1,7 +1,10 @@
 // render3d/vista3d.js — the PSX look's painted horizon: one picture wrapped round the hero, as old racing games did it. It is
 // true to the map: each direction shows the next biome that way, larger the nearer it is, over the treeline of the one you are in.
+// The planet's seed shapes the paintings, and every dungeon within reach stands on the horizon where it really is, under its light.
 import * as THREE from '../../../vendor/three.module.min.js';
-import { biome } from '../world/world.js';
+import { biome, siteInfo, SITE } from '../world/world.js';
+import { WS } from '../core/config.js';
+import { TERRAIN, DOOR_KEYS } from '../data/terrain.js';
 import { hashc, crisp, CURVE } from './mats.js';
 
 const W = 2048, H = 192, HOR = 128, SECT = 64, REACH = 260, R = 90, EDGE = 18, STEP = 10, FADE = 1500, TALL = 118;    // HOR: the row at eye level; TALL: how high a painting reaches above it; R: the picture's distance; EDGE: where the land dissolves
@@ -19,7 +22,7 @@ let n = 0, seed = 0; const rnd = (a = 0, b = 1) => a + (b - a) * hashc(n++, seed
 const poly = (g, col, pts) => { g.fillStyle = col; g.beginPath(); for (const [x, y] of pts) g.lineTo(x, TALL - y); g.fill(); };
 /** Draws f at x, and again past the edge, so the picture joins up behind you. */
 const round = (g, x, f) => { for (const o of [-W, 0, W]) { g.save(); g.translate(x + o, 0); f(); g.restore(); } };
-const each = (g, count, f) => { for (let i = 0; i < count; i++) { const at = n; round(g, (i + .5) / count * W + rnd(-.4, .4) * W / count, () => { n = at + 1; f(i); }); } };
+const each = (g, count, f) => { count = Math.round(count * rnd(.8, 1.3)); for (let i = 0; i < count; i++) { const at = n; round(g, (i + .5) / count * W + rnd(-.4, .4) * W / count, () => { n = at + 1; f(i); }); } };
 /** A mountain of n folds: each has a lit side and a dark one; cap: how much of it is snow. */
 function peak(g, h, w, lit, dark, cap) {
   const top = rnd(-.12, .12) * w, L = [], R = [], M = [];
@@ -63,11 +66,49 @@ const PAINT = [
     g.fillStyle = '#ee5a22'; g.fillRect(0, TALL - 3, W, 3);
   },
 ];
-const painted = [];
-const painting = b => { if (!painted[b]) { const c = canvas(W, TALL); n = 0; seed = b + 1; PAINT[b](c.getContext('2d')); painted[b] = c; } return painted[b]; };
+let painted = [];                                      // this planet's six
+const painting = b => { if (!painted[b]) { const c = canvas(W, TALL); n = 0; seed = b + 1 + lastSeed % 1e6 * 7; PAINT[b](c.getContext('2d')); painted[b] = c; } return painted[b]; };
+
+// ---- landmarks: the dungeons themselves, two small cards each (the building, its light), moved every frame so they never drift ----
+const SEEN = 115, MOST = 8, DEEP = 80, UNIT = 12;      // tiles; how many at once; how far off the cards hang; pixels per world unit
+/** The dungeons near tile (x, y), nearest first: { s: the site, dx, dy, d }. */
+export function landmarks(x, y, site) {
+  const out = [], C = Math.floor(x / SITE), D = Math.floor(y / SITE), m = Math.ceil(SEEN / SITE), near = v => ((v + WS / 2) % WS + WS) % WS - WS / 2;
+  for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) { const s = site(C + i, D + j); if (!s) continue; const dx = near(s.px - x), dy = near(s.py - y), d = Math.hypot(dx, dy); if (d < SEEN) out.push({ s, dx, dy, d }); }
+  return out.sort((a, b) => a.d - b.d).slice(0, MOST);
+}
+let plan = null, marks = [], markX = 1e9, markY = 0; const cards = [], looks = new Map();
+/** The real building from the front, drawn from the same plan it is built from: { map, w, h } in world units. */
+function look(s) {
+  const id = s.pyr ? 'pyr' + s.r : DOOR_KEYS[s.b]; if (looks.has(id)) return looks.get(id);
+  const col = k => (k === 'doorway' ? '#0b0614' : (TERRAIN[k] || {}).color || '#888'), boxes = s.pyr ? [...Array.from({ length: s.r + 1 }, (_, i) => ['pwall', 0, i * .72, 2 * (s.r - i) + 1, .72]), ['doorway', 0, 0, 1.2, 1.3]] : plan(id);
+  const w = 2 * Math.ceil(Math.max(...boxes.map(b => Math.abs(b[1]) + b[3] / 2))), h = Math.ceil(Math.max(...boxes.map(b => b[2] + b[4]))), c = canvas(w * UNIT, h * UNIT), g = c.getContext('2d');
+  for (const [k, x, z, bw, bh] of boxes) { const X = Math.round((x - bw / 2 + w / 2) * UNIT), Y = Math.round((h - z - bh) * UNIT), A = Math.round(bw * UNIT), B = Math.round(bh * UNIT); g.fillStyle = col(k); g.fillRect(X, Y, A, B); if (k !== 'doorway') { g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(X, Y, A, 2); g.fillStyle = 'rgba(20,10,40,.3)'; g.fillRect(X + Math.round(A * .62), Y, A - Math.round(A * .62), B); } }
+  const l = { map: crisp(c), w, h }; looks.set(id, l); return l;
+}
+function initMarks(scene) {
+  const c = canvas(8, 64), g = c.getContext('2d'); for (let y = 0; y < 64; y++) for (let x = 0; x < 8; x++) { g.fillStyle = `rgba(255,255,255,${(y / 64) ** 1.3 * [.15, .4, .8, 1][x < 4 ? x : 7 - x]})`; g.fillRect(x, y, 1, 1); }
+  const ray = crisp(c), card = map => { const q = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false, transparent: true, depthWrite: false })); q.center.set(.5, 0); q.visible = false; scene.add(q); return q; };
+  for (let i = 0; i < MOST; i++) { const p = { beam: card(ray), house: card(ray) }; p.beam.renderOrder = .4; p.house.renderOrder = .5; cards.push(p); }
+}
+function moveMarks(x, y, eye, drop, light, hor, veil, edge, fresh) {
+  if (fresh || Math.abs(x - markX) + Math.abs(y - markY) >= 6) { marks = landmarks(x, y, siteInfo); markX = x; markY = y; }
+  cards.forEach((p, i) => {
+    const m = marks[i]; p.beam.visible = p.house.visible = false; if (!m) return;
+    const dx = m.dx + markX - eye.x, dz = m.dy + markY - eye.z, d = Math.hypot(dx, dz), gap = d - (m.s.pyr ? m.s.r : 0);
+    const a = Math.min(1, Math.max(0, (gap - edge + 4) / 4)) * Math.min(1, Math.max(0, (SEEN - d) / 25)) * (1 - veil * .8); if (a <= .01) return;      // the real one takes over where the land begins
+    const l = look(m.s), k = DEEP / d * (1 + Math.min(m.s.pyr ? .5 : 1.6, Math.max(0, (gap - edge) / 30)));                                           // far ones are drawn larger than life, and shrink to true size as you arrive
+    for (const [q, w, h, c] of [[p.beam, 1.1, 14, null], [p.house, l.w, l.h, l.map]]) {
+      q.visible = true; q.position.set(eye.x + dx / d * DEEP, eye.y - drop * DEEP, eye.z + dz / d * DEEP); q.scale.set(w * k, h * k, 1); q.material.opacity = a * (c ? 1 : .55);
+      if (c) { if (q.material.map !== c) q.material.map = c; q.material.color.copy(light).lerp(hor, Math.min(.6, veil + d / SEEN * .3)); } else q.material.color.set((m.s.pyr ? TERRAIN.pdoor : TERRAIN[DOOR_KEYS[m.s.b]]).color);
+    }
+  });
+}
 
 let mesh = null, lastX = 1e9, lastY = 0, lastSeed, own = -1, k = 1; const pages = [];
-export function initVista(scene) {
+/** entrancePlan: world3d.js's, handed over so the two files need not know each other. */
+export function initVista(scene, entrancePlan) {
+  plan = entrancePlan; initMarks(scene);
   for (let i = 0; i < 2; i++) { const t = crisp(canvas(W, H)); t.wrapS = THREE.RepeatWrapping; pages.push(t); }
   const up = R * 2 * Math.PI / W;              // square pixels
   mesh = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H * up, 32, 1, true).translate(0, (HOR - H / 2) * up, 0), new THREE.ShaderMaterial({
@@ -96,11 +137,11 @@ function paint(t, x, y) {
   t.needsUpdate = true;
 }
 
-/** eye: the camera; ground: the height the hero stands at; light, hor: what falls on the land, and its haze; veil: 0..1, how thick the air is; seedNow: which planet. */
-export function updateVista(x, y, eye, ground, dt, out, seedNow, light, hor, veil) {
-  mesh.visible = out; if (!out) return;
+/** eye: the camera; ground: the height the hero stands at; light, hor: what falls on the land, and its haze; veil: 0..1, how thick the air is; edge: where the land is gone; seedNow: which planet. */
+export function updateVista(x, y, eye, ground, dt, out, seedNow, light, hor, veil, edge) {
+  mesh.visible = out; if (!out) { for (const p of cards) p.beam.visible = p.house.visible = false; return; }
   const b = biome(x, y), far = Math.max(Math.abs(x - lastX), Math.abs(y - lastY)), jump = far > 40 || seedNow !== lastSeed;
-  if (jump || (k >= 1 && (far >= 12 || (b !== own && far >= 4)))) { pages.reverse(); paint(pages[1], x, y); lastX = x; lastY = y; lastSeed = seedNow; own = b; k = jump ? 1 : 0; }
+  if (jump || (k >= 1 && (far >= 12 || (b !== own && far >= 4)))) { if (seedNow !== lastSeed) { lastSeed = seedNow; painted = []; } pages.reverse(); paint(pages[1], x, y); lastX = x; lastY = y; own = b; k = jump ? 1 : 0; }
   k = Math.min(1, k + dt / FADE);
-  const u = mesh.material.uniforms; u.a.value = pages[0]; u.b.value = pages[1]; u.k.value = k; u.light.value.copy(light); u.hor.value.copy(hor); u.veil.value = veil; mesh.position.copy(eye); mesh.position.y -= R / EDGE * Math.max(0, eye.y - ground + EDGE * EDGE * CURVE / 2);      // its feet stand where the land ends, not at eye level
+  const u = mesh.material.uniforms; u.a.value = pages[0]; u.b.value = pages[1]; u.k.value = k; u.light.value.copy(light); u.hor.value.copy(hor); u.veil.value = veil; mesh.position.copy(eye); const drop = Math.max(0, eye.y - ground + EDGE * EDGE * CURVE / 2) / EDGE; mesh.position.y -= R * drop; moveMarks(x, y, eye, drop, light, hor, veil, edge, jump);      // its feet stand where the land ends, not at eye level
 }

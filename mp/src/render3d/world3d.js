@@ -229,6 +229,8 @@ const ENTRANCES = {
 };
 const DOORWAY = { ddoor0: [0.55, 0.85, 0.51], ddoor1: [0.45, 0.75, 0.41], ddoor2: [0.8, 1.35, -0.1], ddoor3: [0.7, 0.8, 0.36], ddoor4: [0.55, 0.9, 0.51], ddoor5: [0.75, 1.15, 0.24] };   // width, height, front face (dy)
 const BEAM_COL = new THREE.Color(), WIDE = 1.3, HIGH = 1.5;       // how much bigger than their plans the entrances are built
+/** An entrance seen from the front, back to front, for the far picture of it (vista3d.js): [terrain key, x, height of its foot, width, height]. */
+export const entrancePlan = key => [...ENTRANCES[key]].sort((a, b) => a[2] + a[6] / 2 - b[2] - b[6] / 2).map(([k, dx, , z, w, h]) => [k, dx * WIDE, z * HIGH, w * WIDE, h * HIGH]).concat([['doorway', 0, key === 'ddoor1' ? .15 * HIGH : 0, DOORWAY[key][0] * WIDE, DOORWAY[key][1] * HIGH]]);
 function entrance(d, x, y, top, vis) {
   for (const [k, dx, dy, z0, w, h, dd] of ENTRANCES[d.key]) box(k, x, y, x + dx * WIDE, y + dy * WIDE, top + z0 * HIGH, w * WIDE, h * HIGH, dd * WIDE, vis);
   const [dw, dh, front] = DOORWAY[d.key];
