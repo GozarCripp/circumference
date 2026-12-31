@@ -12,20 +12,10 @@ import { makeTackle } from './rod3d.js';
 import { HIP, THIGH, SHIN, ease as soft, stride, foot, leg, hipTurn, strike, beat, jolt, LASH, LINK, makeLash, stepLash } from './motion.js';
 import { along, point, whirl, blowOf, CASTS } from './blows.js';
 import { puff, DUST } from './shots3d.js';
+import { fetchBin, loadBin } from './bin.js';
 
 // ---- the figure: sculpted in Blender by docs/blender/hero.py, skinned to the joints below ------------------------------
 // If a file cannot load, this module fails to import and the game falls back to the 2.5D view.
-async function fetchBin(name) { const r = await fetch(new URL(`../../assets/${name}.bin`, import.meta.url)); if (!r.ok) throw new Error(name + '.bin ' + r.status); return r.arrayBuffer(); }
-function loadBin(buf, skinned) {
-  const len = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len)));
-  return Object.fromEntries(Object.entries(head.parts).map(([k, p]) => {
-    const at = o => 4 + len + o, g = new THREE.BufferGeometry(), put = (n, A, o, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(new A(buf, at(o), p.v * s), s, norm));
-    put('position', Float32Array, p.pos, 3); put('normal', Int8Array, p.nor, 4, true); put('color', Uint8Array, p.col, 4, true);
-    if (skinned) { put('skinIndex', Uint8Array, p.si, 4); put('skinWeight', Uint8Array, p.sw, 4, true); }
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, at(p.idx), p.i), 1)); g.computeBoundingBox();
-    return [k, g];
-  }));
-}
 const GEOS = loadBin(await fetchBin('hero'), true);
 /** Skin, cloth and armour under real light. kind 0: skin and cloth, in its own colours. 1: an armour shell, where colour alpha says how much of
  *  the material's colour to take. 2: a trim in its own colours, where alpha is glow, and below 0 marks the quality gem. */

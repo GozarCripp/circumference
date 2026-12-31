@@ -447,15 +447,14 @@ function rubble(x, y, z) {
   add(m, x, y, COL.setScalar(1.5 + .5 * hashc(x, y, 68)));
 }
 const cardFor = (id, leafy = false) => props.get(id + 'card') || (props.set(id + 'card', plants(cardMesh(id, leafy, PROP_CAP))), props.get(id + 'card'));
-const BUILT = /^(dlock|dopen|chest|trapd?|pdoor|dkey)$/;          // made by hand: square to the walls, all one size
+const BUILT = /^(chest|trapd?|pdoor)$/;          // made by hand: square to the walls, all one size
 function prop(key, x, y, z, level) {
   const r = hashc(x, y, 33), kind = propKind(key, r); if (kind < 0) return;
   const m = level ? cardFor(key + kind) : propFor(key, kind); if (m.n >= m.cap) return;
-  const built = BUILT.test(key), s = built ? 1 : .85 + .35 * hashc(y, x, 34), turn = !built ? hashc(x, y, 35) * 6.28 : /^d(lock|open)$/.test(key) && !(terr(x - 1, y).kind === 'solid' && terr(x + 1, y).kind === 'solid') ? Math.PI / 2 : 0;
+  const built = BUILT.test(key), s = built ? 1 : .85 + .35 * hashc(y, x, 34), turn = built ? 0 : hashc(x, y, 35) * 6.28;
   M4.compose(V3.set(x, z, y), QY.setFromAxisAngle(UP, turn), SC.setScalar(s));
   add(m, x, y, COL.setScalar(built ? 1 : .85 + .3 * hashc(y, x, 7)));
   if (key === 'chest') { const f = G.dg && G.dg.floors[G.dg.i]; lay('lid', x, y, x, z, y, turn, () => !!f && (!!f.looted || robbed.has(f))); }
-  if (key === 'dlock' || key === 'dopen') lay('leaf', x, y, x, z, y, turn, () => terr(x, y).key === 'dopen');
   if (key === 'trapd') lay('spikes', x, y, x, z, y, turn, () => true);
 }
 const robbed = new WeakSet();                        // a guest in co-op is told of the chest, but not that the floor is looted

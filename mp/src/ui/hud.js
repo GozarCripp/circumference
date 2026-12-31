@@ -487,6 +487,10 @@ function drawMap() {
       ctx.fillRect(i * S, j * S, S, S);
     }
   }
+  if (pyr) for (const [x, y] of [G.dg.floors[G.dg.i].down, G.dg.floors[G.dg.i].up]) {       // the doors to other floors: bright green, over everything around them
+    const i = x - px + MAP_R, j = y - py + MAP_R; if (!/^(up|down)$/.test(world.terrKey(x, y)) || !world.isSeen(x, y) || Math.max(Math.abs(x - px), Math.abs(y - py)) > MAP_R) continue;
+    ctx.fillStyle = '#120826'; ctx.fillRect(i * S - 2, j * S - 2, S + 4, S + 4); ctx.fillStyle = '#39ff14'; ctx.fillRect(i * S - 1, j * S - 1, S + 2, S + 2);
+  }
   // home marker (nearest wrapped image), overworld only
   if (!pyr && G.home) {
     const torusDelta = d => ((d + WS / 2) % WS + WS) % WS - WS / 2;      // signed offset to the nearest wrapped image

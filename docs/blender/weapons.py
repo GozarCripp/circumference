@@ -156,26 +156,10 @@ W['Sorcery Staff'] = cat(rod(-.62, .80, .017, .016, WOOD, bands=0), arc([(0, 0, 
 # Cresset: the iron fire basket of a castle wall, torn off its bracket.
 W['Pyromancy Flame'] = cat(rod(-.16, .34, .015, .017, IRON), rod(-.13, .03, .019, .019, HIDE, bands=7), disc(.35, .045, .010, IRON), [arc([(.04 * math.cos(a), .04 * math.sin(a), .35), (.078 * math.cos(a), .078 * math.sin(a), .42), (.070 * math.cos(a), .070 * math.sin(a), .50), (.088 * math.cos(a), .088 * math.sin(a), .54)], .008, IRON) for a in [math.pi / 3 * i for i in range(6)]], arc([(.076 * math.cos(math.pi / 6 * i), .076 * math.sin(math.pi / 6 * i), .46) for i in range(13)], .007, IRON), lock([(0, 0, .37), (.02, 0, .50), (-.02, .01, .62), (.015, 0, .76)], .070, FIRE, 7, 1), lock([(.02, .02, .37), (.05, .03, .50), (.03, .05, .62)], .045, FIRE, 6, 1), lock([(-.02, -.02, .38), (-.045, -.03, .50), (-.03, -.03, .60)], .045, FIRE, 6, 1), lock([(0, 0, .38), (0, .01, .50), (.01, 0, .60)], .040, EMBER, 6, 1))
 
-head, blob, total = {}, b'', 0
-def push(b):
-    global blob
-    at = len(blob); blob += b + b'\0' * (-len(b) % 4); return at
-for i, (name, parts) in enumerate(W.items()):
-    o = join(parts); o.name = name; me = o.data; me.shade_smooth(); me.set_sharp_from_angle(angle=.62); me.calc_loop_triangles()
-    col = me.color_attributes['Col'].data; seen, P, N, C, T = {}, b'', b'', b'', []
-    for t in me.loop_triangles:
-        for li in t.loops:
-            v = me.loops[li].vertex_index; q = me.corner_normals[li].vector; n = tuple(int(max(-1, min(1, k)) * 127) for k in (q.x, q.z, -q.y)); k = (v, n)
-            if k not in seen:
-                seen[k] = len(seen); c = me.vertices[v].co; P += struct.pack('<3f', c.x, c.z, -c.y); N += struct.pack('<4b', *n, 0); C += bytes(int(max(0, min(1, x)) * 255) for x in col[v].color)
-            T.append(seen[k])
-    assert len(seen) < 65536
-    head[name] = dict(v=len(seen), i=len(T), pos=push(P), nor=push(N), col=push(C), idx=push(struct.pack(f'<{len(T)}H', *T))); total += len(T) // 3
-    o.location = ((i % 13) * .55, 0, -(i // 13) * 2.4)
+total, size = write('weapons', W)
+for i, o in enumerate(bpy.data.objects): o.location = ((i % 13) * .55, 0, -(i // 13) * 2.4)
 mt = bpy.data.materials.new('Paint'); mt.use_nodes = True; nt = mt.node_tree; at = nt.nodes.new('ShaderNodeVertexColor'); at.layer_name = 'Col'; bs = nt.nodes['Principled BSDF']; nt.links.new(at.outputs['Color'], bs.inputs['Base Color']); nt.links.new(at.outputs['Alpha'], bs.inputs['Metallic']); bs.inputs['Roughness'].default_value = .38
 for o in bpy.data.objects: o.data.materials.append(mt)
-j = json.dumps(dict(parts=head), separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
-open(os.path.join(ROOT, 'mp', 'assets', 'weapons.bin'), 'wb').write(struct.pack('<I', len(j)) + j + blob)
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'weapons.blend'), compress=True)
-print(len(W), 'weapons', total, 'tris', len(blob) // 1024, 'KB')
+print(len(W), 'weapons', total, 'tris', size // 1024, 'KB')

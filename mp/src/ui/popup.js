@@ -357,7 +357,7 @@ function build() {
     const k = known ? t.key : '';
     if (k === 'pdoor' || (known && t.dd)) body.push(div('pp-note', siteNote(x, y), { color: '#ffb866' }));
     const fnote = k ? featureNote(k) : '';
-    if (fnote && k !== 'dlock') body.push(div('pp-note', fnote, { color: k === 'chest' || k === 'dkey' ? '#ffe066' : '#ffb866' }));
+    if (fnote) body.push(div('pp-note', fnote, { color: k === 'chest' ? '#ffe066' : '#ffb866' }));
     if (known && t.deep) body.push(div('pp-note', 'Deep. You can swim it. Things live in it.', { color: '#aab4ff' }));
 
     if (!wi && canGo(x, y)) btns.push(button(R.it ? 'Go grab it' : t.deep ? 'Swim here' : 'Walk here', () => { closePop(); run('auto', { kind: 'go', x, y }); }, 'primary wide', { main: true, danger: !!t.deep || k === 'pdoor' || !!t.dd }));

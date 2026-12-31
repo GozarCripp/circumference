@@ -124,3 +124,22 @@ def inflate(o, d, lo, hi, col, fold=0):
     n = obj([o.data.vertices[i].co + o.data.vertices[i].normal * (d + fold * crease(o.data.vertices[i].co)) for i in ids], [tuple(at[i] for i in p.vertices) for p in keep], col)
     for i, q in zip(ids, n.data.color_attributes['Col'].data): s = o.data.color_attributes['Col'].data[i].color[0] / SKIN[0]; s = (.4 + .6 * s) * (1 - (0.35 * (1 - crease(o.data.vertices[i].co)) if fold else 0)); q.color = (col[0] * s, col[1] * s, col[2] * s, col[3])
     return modify(n, ('SMOOTH', dict(factor=.5, iterations=2)))
+def write(file, W, turn=False):
+    """Writes the pieces W (name -> parts) to mp/assets/<file>.bin for render3d/bin.js. turn: they were built facing +y, and are to face +z in the game."""
+    head, blob, total = {}, b'', 0
+    def push(b):
+        nonlocal blob
+        at = len(blob); blob += b + b'\0' * (-len(b) % 4); return at
+    to = (lambda q: (-q.x, q.z, q.y)) if turn else (lambda q: (q.x, q.z, -q.y))
+    for name, parts in W.items():
+        o = join(parts); o.name = name; me = o.data; me.shade_smooth(); me.set_sharp_from_angle(angle=.62); me.calc_loop_triangles()
+        col = me.color_attributes['Col'].data; seen, P, N, C, T = {}, b'', b'', b'', []
+        for t in me.loop_triangles:
+            for li in t.loops:
+                v = me.loops[li].vertex_index; n = tuple(int(max(-1, min(1, k)) * 127) for k in to(me.corner_normals[li].vector)); k = (v, n)
+                if k not in seen: seen[k] = len(seen); P += struct.pack('<3f', *to(me.vertices[v].co)); N += struct.pack('<4b', *n, 0); C += bytes(int(max(0, min(1, x)) * 255) for x in col[v].color)
+                T.append(seen[k])
+        assert len(seen) < 65536
+        head[name] = dict(v=len(seen), i=len(T), pos=push(P), nor=push(N), col=push(C), idx=push(struct.pack(f'<{len(T)}H', *T))); total += len(T) // 3
+    j = json.dumps(dict(parts=head), separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
+    open(os.path.join(ROOT, 'mp', 'assets', file + '.bin'), 'wb').write(struct.pack('<I', len(j)) + j + blob); return total, len(blob)

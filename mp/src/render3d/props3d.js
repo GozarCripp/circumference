@@ -59,8 +59,6 @@ function arm(m, a, y, up, r) {
   const d = [Math.cos(a), Math.sin(a)], p = []; for (let i = 0; i <= 5; i++) { const t = i / 5 * Math.PI / 2; p.push([d[0] * (.14 + .36 * Math.sin(t)), y + .2 * (1 - Math.cos(t)), d[1] * (.14 + .36 * Math.sin(t)), r]); }
   const [x, , z] = p[5]; m.tube([...p, ...dome(x, z, y + .24, y + .2 + up, r)], GREEN, ribbed); spines(m, x, z, y + .3, y + up, r);
 }
-const planks = (m, x0, w, h, z, k) => { for (let i = 0; i < 5; i++) m.box(['#6e4a2c', '#7a5433', '#63422a'][i % 3], x0 + (i + .5) * w / 5, h / 2, z, w / 5 - .012, h, .07); for (const y of [.3, h - .3]) m.box('#33313a', x0 + w / 2, y, z, w + .01, .08, .1); for (const s of [-1, 1]) m.put(new THREE.TorusGeometry(.055, .014, 6, 12), k, x0 + w * .82, h * .48, z + .065 * s); };
-const frame = m => { for (const s of [-1, 1]) m.box('#6a625c', s * .46, .95, 0, .1, 1.9, .24); m.box('#6a625c', 0, 1.83, 0, 1.02, .14, .24); };
 
 const MAKE = {
   cactus(v) {
@@ -105,20 +103,15 @@ const MAKE = {
     for (const x of [-.26, 0, .26]) m.box(G, x, .17, 0, .05, .34, .44);
     m.box('#140d0a', 0, .352, 0, .58, .004, .34); return m.done();                        // the dark inside
   },
-  /** The parts that move (parts3d.js), each built round its hinge: the chest's lid, a door's leaf and lock, the spikes; and dust. */
+  /** The parts that move (parts3d.js), each built round its hinge: the chest's lid, the spikes; and dust. */
   lid() {
     const m = model(16), G = '#c79a3c'; m.put(new THREE.CylinderGeometry(.21, .21, .66, 18, 1, false, 0, Math.PI), '#7d5230', 0, 0, .21, { r: [0, 0, Math.PI / 2] });
     for (const x of [-.26, 0, .26]) m.put(new THREE.CylinderGeometry(.22, .22, .05, 18, 1, false, 0, Math.PI), G, x, 0, .21, { r: [0, 0, Math.PI / 2] });
     for (const s of [-1, 1]) m.box(G, 0, .012, .21 + s * .205, .68, .035, .03).box(G, s * .325, .012, .21, .03, .035, .42);
     return m.box('#e8c25a', 0, -.03, .435, .11, .14, .03).box('#1c1410', 0, -.04, .453, .025, .05, .01).done();
   },
-  leaf() { const m = model(8); planks(m, 0, .82, 1.76, 0, '#d8a93c'); return m.done(); },
-  lock() { return model(7).box('#d8a93c', 0, 0, 0, .14, .14, .05).box('#1c1410', 0, -.01, .03, .03, .06, .01).put(new THREE.TorusGeometry(.045, .012, 6, 12, Math.PI), '#b8bcc4', 0, .07, 0).done(); },
   spikes() { const m = model(11); for (let i = 0; i < 9; i++) m.put(new THREE.ConeGeometry(.04, .42, 7), i % 4 ? '#b8bcc4' : '#8a4a44', (i % 3 - 1) * .26, .22, (Math.floor(i / 3) - 1) * .26); return m.done(); },
   puff() { return model(17).ball('#b9ad9c', 0, 0, 0, 1, .8, 1).done(); },
-  dlock() { const m = model(7); frame(m); return m.done(); },
-  dopen() { return MAKE.dlock(); },
-  dkey() { const m = model(9), G = [1.35, .85, .2]; m.put(new THREE.TorusGeometry(.09, .025, 8, 20), G, 0, .62, 0).box(G, 0, .4, 0, .035, .3, .035).box(G, .05, .3, 0, .08, .035, .03).box(G, .045, .37, 0, .06, .03, .03); return m.done(); },
   trap() { return model(10).box('#a08a62', 0, .008, 0, .84, .03, .84).done(); },
   trapd() { const m = model(11).box('#5a4a36', 0, .008, 0, .84, .03, .84); for (let i = 0; i < 9; i++) m.put(new THREE.CylinderGeometry(.055, .055, .004, 9), '#17100c', (i % 3 - 1) * .26, .025, (Math.floor(i / 3) - 1) * .26); return m.done(); },
   pdoor() {

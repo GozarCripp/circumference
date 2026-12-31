@@ -5,7 +5,7 @@
 // Dungeon: { k, n, d, i, floors:[Floor|null…], type, b, dir, tw:{…twist state}, cl? }
 //   type  dungeon type id (old saves without one are 'pyramid')     b  biome index   dir  +1 up / -1 down
 //   cl    1 once the final chest was opened
-// Floor:   { s, map:string[][], down:[x,y], up:[x,y], mons, items:Map<WK,Item>, seen:Uint8Array(s*s), looted?, keyed?, met? }
+// Floor:   { s, map:string[][], down:[x,y], up:[x,y], mons, items:Map<WK,Item>, seen:Uint8Array(s*s), looted?, met? }
 //   met   1 once the hero has walked into the boss's hall (the last floor's arena: ARENA x ARENA, wide open, no lock)
 //   `down` is always the stairs BACK toward the entrance and `up` the way ON (or the chest on the last floor),
 //   whatever the stair art says: in a descending dungeon the way back is drawn as 'up' and the way on as 'down'.
@@ -13,8 +13,7 @@
 // lists for the floor's. Leaving restores them. Every swap ends with world.calcVis() and emit('floor').
 //
 // Twists (data/dungeons.js TWISTS): dark (vision 4, world.calcVis), flooded (deep pools: monsters cannot follow you
-// in, the water bills you every other turn), locked (the way on is ringed by locked doors; a guarded key on the
-// floor opens them), collapse (a turn budget per visit; at zero you are thrown out hurt and the place rearranges
+// in, the water bills you every other turn), collapse (a turn budget per visit; at zero you are thrown out hurt and the place rearranges
 // itself), swarm (more monsters, and more keep arriving out of sight), cursed (resting heals nothing), hoard (extra
 // loot, extra guards, a richer chest), icy (you slide on ice until something stops you), trapped (hidden spike
 // plates), toll (each staircase onward charges gold, or HP when you are broke).
@@ -134,7 +133,7 @@ export function gotoFloor(i, arrive) {
   const at1 = `${dirOf(D) > 0 ? 'Floor' : 'Level'} ${i + 1} of ${D.n}.`;
   if (i === D.n - 1) say(`${at1} The last one. There is a gate ahead, and it is not shut. Nobody has ever needed it to be.`);
   else if (arrive === 'down' && i > 0) say(`${at1} ${FLOOR_LINES[(i + D.k.length) % FLOOR_LINES.length]}`);
-  if (t.twist === 'locked' && !f.keyed && i > 0 && arrive === 'down') say('The way on is locked. The key is somewhere on this floor.', 'sys');
+
   calcVis();
   emit('floor', { dg: D, i });
 }
@@ -354,24 +353,6 @@ function genTyped(i, t) {
       g[y][x] = 'trap'; k++;
     }
   }
-  let reach = dist;
-  if (tw === 'locked') {
-    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-      const x = onward[0] + a, y = onward[1] + b;
-      if ((a || b) && x > 0 && y > 0 && x < s - 1 && y < s - 1 && !u[y * s + x] && !isStair(x, y)) g[y][x] = 'dlock';
-    }
-    reach = bfs(s, (x, y) => !u[y * s + x] && g[y][x] !== 'dlock', back[0], back[1]);
-    let best = null, bd = -1;
-    const maxd = Math.max(1, far);
-    for (const [x, y] of cells) {
-      const dd = reach[y * s + x];
-      if (dd < 3 || !plain(x, y) || inArena(x, y)) continue;
-      const score = dd >= maxd * .45 ? dd + Math.random() * maxd * .6 : dd * .3;
-      if (score > bd) { bd = score; best = [x, y]; }
-    }
-    if (best) { g[best[1]][best[0]] = 'dkey'; used.add(best + ''); f.key = best; }
-    else for (let b = 0; b < s; b++) for (let a = 0; a < s; a++) if (g[b][a] === 'dlock') g[b][a] = 'dopen';   // nowhere to put a key
-  }
 
   // ---- vents: two rows of grates straight across a big room. They all fire together; there is a way round at each end ----------
   const ways = [];
@@ -395,7 +376,7 @@ function genTyped(i, t) {
   for (const gap of [4, 2]) for (const [x, y] of [...wall1, ...cells]) if (lit.length * 60 < cells.length) light(x, y, gap);
 
   // ---- inhabitants ----------------------------------------------------------------------------------------------------
-  const spots = cells.filter(([x, y]) => reach[y * s + x] >= 4 && plain(x, y) && !inArena(x, y) && !used.has(x + ',' + y));
+  const spots = cells.filter(([x, y]) => dist[y * s + x] >= 4 && plain(x, y) && !inArena(x, y) && !used.has(x + ',' + y));
   const spot = () => {
     for (let k = 0; k < 30 && spots.length; k++) {
       const j = R(spots.length), p = spots[j];
@@ -412,14 +393,6 @@ function genTyped(i, t) {
   const walk2 = (x, y) => { const k = f.map[y] && f.map[y][x]; return !!k && !WALLISH.test(k); };
   nm = spawnCount(nm);                                                            // MULTIPLAYER: 1.3x..3.9x, half-full cap
   for (let k = 0; k < nm; k++) { const p = spot(); const m = p && !crowded(p[0], p[1], f.mons, walk2, 4) && mkMon(p[0], p[1], d); if (m) f.mons.push(m); }
-  if (f.key) {                                                // someone is minding the key
-    for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1]]) {
-      const x = f.key[0] + a, y = f.key[1] + b;
-      if (x > 0 && y > 0 && x < s - 1 && y < s - 1 && plain(x, y) && !inArena(x, y) && !used.has(x + ',' + y)) {
-        used.add(x + ',' + y); const m = mkMon(x, y, d + 15); if (m) f.mons.push(m); break;
-      }
-    }
-  }
   if (top) {
     const m = mkMon(bossAt[0], bossAt[1], d, 24);
     if (m) {
@@ -455,7 +428,6 @@ export function dungeonStep(dx, dy) {
   if (boss) { f.met = 1; say(`${HALL_LINES[t.wall] || HALL_LINES.cwall} ${boss.name} turns round.`, 'bad'); }
   const tk = terrKey(P.x, P.y);
   if (tk === 'trap') guard('trap', springTrap);
-  else if (tk === 'dkey') guard('key', takeKey);
   else if (tk === 'up' || tk === 'down') guard('stairs', () => useStairs(tk));
   else if (tk === 'chest') guard('chest', openChest);
   else if (tk === 'portal') guard('portal', () => gotoFloor(-1));
@@ -480,7 +452,7 @@ function slide(dx, dy) {
     emit('moved', { from, to: { x: nx, y: ny } });
     pickup();
     const k = terrKey(nx, ny);
-    if (k === 'up' || k === 'down' || k === 'chest' || k === 'portal' || k === 'dkey' || k === 'trap') break;
+    if (k === 'up' || k === 'down' || k === 'chest' || k === 'portal' || k === 'trap') break;
   }
   if (n >= 3 && R(3) === 0) say(pick(['You slide. Gracefully, if anyone asks.', 'Physics takes over. Physics has never liked you.', 'You skate the full length of the room on your dignity.']));
 }
@@ -492,17 +464,6 @@ function springTrap() {
   emit('terrain', { x: P.x, y: P.y, from: 'trap', to: 'trapd' });
   hurt({ name: 'a spike trap', col: '#d8d8d8' }, 2 + D.i + Math.floor(D.d / 40),
     pick(['Spikes come up out of the floor, as they had planned to all along.', 'The floor was a lie. The spikes were honest.', 'Click. Spikes. The architect would be thrilled.']), 'trap');
-}
-
-function takeKey() {
-  const P = G.P, f = curFloor(), t = typeOf(G.dg);
-  if (!f) return;
-  f.map[P.y][P.x] = t.twist === 'icy' ? 'ice' : t.floor;
-  let opened = 0;
-  for (const row of f.map) for (let x = 0; x < row.length; x++) if (row[x] === 'dlock') { row[x] = 'dopen'; opened++; }
-  f.keyed = 1;
-  say(opened ? 'You take the key. Somewhere on this floor, a set of locks gives up and swings open.' : 'You take the key. It fits nothing. Very on brand.', 'good');
-  emit('terrain', { x: P.x, y: P.y, from: 'dkey', to: f.map[P.y][P.x] });
 }
 
 /** Stairs: onward (toward the boss) or back (toward the exit), whatever the art. */
@@ -642,7 +603,7 @@ function wayOut(D, f) {
   if (f.pt || G.mons.some(m => m.leash)) return;
   f.pt = 1;
   if (f.map.some(row => row.includes('portal'))) return;
-  const [cx, cy] = f.up, walk = (x, y) => f.map[y][x] === 'dlock' || !blocks(x, y), dist = bfs(f.s, walk, cx, cy), far = bfs(f.s, walk, ...f.down), at = (d, x, y) => d[y * f.s + x];
+  const [cx, cy] = f.up, walk = (x, y) => !blocks(x, y), dist = bfs(f.s, walk, cx, cy), far = bfs(f.s, walk, ...f.down), at = (d, x, y) => d[y * f.s + x];
   const spots = [];
   for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx - 3; x <= cx + 3; x++) if (at(dist, x, y) > 0 && TERRAIN[terrKey(x, y)].kind === 'ground' && free(x, y) && !G.items.has(WK(x, y))) spots.push([x, y]);
   const rank = ([x, y]) => [2, 1, 3].indexOf(at(dist, x, y)) * 1e4 - at(far, x, y);
@@ -687,7 +648,7 @@ function swarmSpawn(D) {
   for (let k = 0; k < 50; k++) {
     const x = 1 + R(f.s - 2), y = 1 + R(f.s - 2), key = f.map[y][x];
     if (key === 'deep' || blocks(x, y) || !free(x, y) || isVis(x, y) || Math.max(Math.abs(x - P.x), Math.abs(y - P.y)) < (isSeen(x, y) ? 16 : 8)) continue;   // the 3D view shows everyone on ground you have seen
-    if (key === 'up' || key === 'down' || key === 'chest' || key === 'portal' || key === 'dkey') continue;
+    if (key === 'up' || key === 'down' || key === 'chest' || key === 'portal') continue;
     const m = mkMon(x, y, depth(D, D.i));
     if (m) {
       G.mons.push(m);
@@ -755,7 +716,7 @@ export function siteNote(x, y) {
   return `${t.name}. ${n} ${n === 1 ? 'floor' : 'floors'} ${t.dir === 'down' ? 'down' : 'up'}.${tw}${D && D.cl ? ' Cleared, by you, allegedly.' : ''} Step in to enter.`;
 }
 
-/** Inspect-popup note for a dungeon-feature tile (stairs, chest, doors, key, traps), or ''. */
+/** Inspect-popup note for a dungeon-feature tile (stairs, chest, traps), or ''. */
 export function featureNote(k) {
   const D = G.dg;
   if (k === 'up' || k === 'down') {
@@ -766,11 +727,6 @@ export function featureNote(k) {
   }
   if (k === 'chest') return 'Step on it. You have earned this, legally speaking.';
   if (k === 'portal') return 'The way out. Step in and you are standing at the entrance, with none of the stairs.';
-  if (k === 'dlock') return 'Locked. The key is somewhere on this floor, being looked after by someone with a grudge.';
-  if (k === 'dopen') return 'Unlocked, and slightly ajar, as if embarrassed.';
-  if (k === 'dkey') return 'A key. Step on it to take it. It opens the locked doors on this floor.';
-  if (k === 'vent') return 'An iron grate. It glows before it breathes fire. Cross while it is dark, or roll through.';
-  if (k === 'torch') return 'A torch, burning steadily. Somebody comes round to see to it.';
   if (k === 'trapd') return 'A sprung spike trap. It has done its job and is now harmless, like most retirees.';
   return '';
 }

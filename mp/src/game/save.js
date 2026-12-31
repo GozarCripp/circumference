@@ -13,6 +13,7 @@ import { onSim as on, emit } from '../core/bus.js';
 import { SAVE_KEY, OLD_SAVE_KEY, VERSION, WS } from '../core/config.js';
 import { rleBits, unrleBits } from '../core/util.js';
 import * as world from '../world/world.js';
+import { DTYPE } from '../data/dungeons.js';
 
 const SAVE_V = 1;
 const EVERY_TURNS = 40;      // throttle: save after this many turns ...
@@ -81,7 +82,6 @@ function packFloor(f, live) {
     s: f.s, pal, map, down: f.down, up: f.up,
     mons: mons || [], items: mapToPairs(items), seen: rleBits(seen || new Uint8Array(0)), looted: f.looted ? 1 : 0,
   };
-  if (f.keyed) out.keyed = 1;
   if (f.cap) out.cap = f.cap;
   if (f.sw) out.sw = 1;
   return out;
@@ -283,9 +283,9 @@ function unpackPyr(pd) {
         return out;
       });
     } else map = unpackMap(f.map, f.s);
+    const bare = (DTYPE[D.type] || DTYPE.pyramid).floor; for (const row of map) for (let x = 0; x < f.s; x++) if (/^d(lock|open|key)$/.test(row[x])) row[x] = bare;      // saves from before 2026-12-30 had locked doors
     const fl = { s: f.s, map, down: f.down, up: f.up, mons: f.mons, items: pairsToMap(f.items), seen };
     if (f.looted) fl.looted = 1;
-    if (f.keyed) fl.keyed = 1;
     if (isNum(f.cap)) fl.cap = f.cap;
     if (f.sw) fl.sw = 1;
     D.floors.push(fl);
