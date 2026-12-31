@@ -30,7 +30,7 @@ h2{font-size:34px;margin:34px 0 4px}h3{font-size:23px;margin:18px 0 10px}h3 smal
 .card{display:grid;grid-template-columns:84px minmax(0,1fr);grid-template-rows:1fr auto;gap:4px 12px;text-align:left;justify-items:start;padding:12px;border-radius:12px;line-height:1.35;background:#fff;color:var(--ink)}
 .card b{font-size:16px}.card p{margin:0;font-size:14px;color:var(--mid)}.card .pic{grid-row:span 3}
 .card em{font-style:normal;font-weight:700;font-size:13px;padding:2px 8px;border-radius:6px;background:var(--sun)}.card em.live{background:#1f8f4d;color:#fff}
-.snap{grid-column:1/-1;width:100%;margin-top:6px;background:var(--sun)}.card>button{all:unset;cursor:pointer;display:grid;grid-template-columns:subgrid;grid-column:1/-1;gap:4px 12px;align-items:start;align-content:start}.card>button:focus-visible{outline:3px solid #2b5fd0;outline-offset:2px;border-radius:8px}
+.snap{grid-column:1/-1;width:100%;margin-top:6px;background:var(--sun)}.card>.fin{background:#1f7a43;color:#fff}.card>button:not(.fin){all:unset;cursor:pointer;display:grid;grid-template-columns:subgrid;grid-column:1/-1;gap:4px 12px;align-items:start;align-content:start}.card>button:focus-visible{outline:3px solid #2b5fd0;outline-offset:2px;border-radius:8px}
 #toast{position:fixed;z-index:9;left:12px;right:12px;bottom:16px;max-width:560px;margin:auto;background:var(--ink);color:#fff;border-radius:14px;padding:10px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px #0008}#toast img,#toast canvas{width:52px;height:58px;object-fit:contain;background:#e9e4f2;border-radius:6px}#toast span{flex:1}
 .pic{width:84px;height:94px;border-radius:8px;background:#e9e4f2;display:grid;place-items:center;overflow:hidden}
 .pic img{width:100%;height:100%;object-fit:contain}
@@ -108,14 +108,14 @@ function list(){
   const q=$('q').value.trim().toLowerCase(),hide=$('hide').checked;
   const L=cards.filter(c=>(q?(c.name+' '+c.hood+' '+c.group+' '+c.biome+' '+(c.sub||'')).toLowerCase().includes(q):c.biome===biome)&&!(hide&&drawn(c)));
   const [bg,deep]=HUES[biome];document.documentElement.style.setProperty('--bg',bg);document.documentElement.style.setProperty('--deep',deep);
-  const groups=new Map();for(const c of L){const g=(q?c.biome+': ':'')+c.group;if(!groups.has(g))groups.set(g,new Map());const m=groups.get(g),k=c.group==='Mobs'?c.hood:c.group==='Loot'?c.hood:'';m.has(k)?m.get(k).push(c):m.set(k,[c])}
+  const groups=new Map();for(const c of [...L.filter(c=>!drawn(c)),...L.filter(drawn)]){const g=drawn(c)?'Finished':(q?c.biome+': ':'')+c.group;if(!groups.has(g))groups.set(g,new Map());const m=groups.get(g),k=drawn(c)?'':c.group==='Mobs'?c.hood:c.group==='Loot'?c.hood:'';m.has(k)?m.get(k).push(c):m.set(k,[c])}
   $('list').replaceChildren(...[...groups].flatMap(([g,m])=>[h('h2',{},g),...[...m].flatMap(([k,cs])=>[k?h('h3',{},k,h('small',{},cs[0].where)):null,h('div',{className:'grid'},...cs.map(card))])]).filter(Boolean));
   if(!L.length)$('list').append(h('h2',{},cards.length?(q?'Nothing by that name.':'All drawn. Go outside.'):''));
 }
 function card(c){
   const d=going.has(c.id)?{status:'sent'}:done.get(c.id),idea=(c.i%2?c.opus:c.fable)||c.fable||c.opus;
   const f=h('input',{type:'file',accept:'image/*',onchange:e=>take(e.target,c)});f.setAttribute('capture','environment');
-  return h('div',{className:'card'},h('button',{onclick:()=>open(c)},pic(c),h('b',{},c.name),h('p',{},c.group==='Mobs'?idea?.draw||c.where:c.hood===c.group||c.group==='Biome boss'?idea?.draw||c.where:`${c.hood}. ${idea?.draw||''}`),d?h('em',{className:d.status==='live'?'live':''},d.status==='live'?'In the game':'Sent'):null),h('label',{className:'pick snap'},d?'Snap it again':'Snap it',f));
+  return h('div',{className:'card'},h('button',{onclick:()=>open(c)},pic(c),h('b',{},c.name),h('p',{},c.group==='Mobs'?idea?.draw||c.where:c.hood===c.group||c.group==='Biome boss'?idea?.draw||c.where:`${c.hood}. ${idea?.draw||''}`),d?.status==='live'?h('em',{className:'live'},'In the game'):null),d?h('button',{className:'snap fin',onclick:()=>open(c)},'Finished'):h('label',{className:'pick snap'},'Snap it',f));
 }
 const refresh=()=>{tally();list()};
 const route=()=>{const b=BIOMES.find(b=>'#'+b.toLowerCase().replaceAll(' ','-')===location.hash);if(b)biome=b;refresh()};
