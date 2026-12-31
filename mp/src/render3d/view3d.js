@@ -19,6 +19,7 @@ import { panelOpen, veil } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { PSX, LINES } from './psx.js';
+import { bossModel, bossMaterial, moveBoss } from './boss3d.js';
 import { initVista, updateVista } from './vista3d.js';
 import { U, CURVE, crisp } from './mats.js';
 import { initWorld3d, updateWorld, invalidate, changed, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR, entrancePlan } from './world3d.js';
@@ -32,7 +33,7 @@ import { ROLLS, loadTier, rollMs } from './roll.js';
 import { stairSide } from './dungeon3d.js';
 import { IN, OUT, PACE, inDoor, onStairs } from './passage.js';
 import { tell, moveOf } from '../game/souls.js';
-import { ease, glide, share, gaitOf, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP } from './monmotion.js';
+import { ease, glide, share, gaitOf, pose, rest, windPose, stagPose, fallPose, noticePose, FALL, LEAP, GAITS } from './monmotion.js';
 import { initShots, updateShots, flushShots, clearShots, shoot, struck, puff, wake, stars, motes, vines, DUST, EMBER } from './shots3d.js';
 import { talkPose, greetPose, idlePose, glance, fearPose, paper, GREET } from './people3d.js';
 import { initLife3d, updateLife, setLife, zooList } from './life3d.js';
@@ -113,7 +114,7 @@ export function init(canvas2d) {
     outOf(m.x, m.y); const r = disp.get(m), a = c.act && c.act.k === 'swing' && c.act.done ? c.act : null, blunt = a && (/hammer|fist|pick/i.test((G.P.wep || {}).type || '') || (G.P.wep || {}).fists);
     // how it dies depends on what killed it: blades cut it in two, heavy blunt blows flatten it, the rest topple
     const how = m.boss ? 'boss' : !bloody() || !a ? 'fall' : blunt ? (a.big ? 'crush' : 'fall') : /thrust|shot|punch/.test(a.style) ? 'fall' : 'cut';
-    ghosts.push({ spr: assets.sprite(assets.monSpriteId(m)), x: r ? r.x : m.x, y: r ? r.y : m.y, h: r?.h ?? c.yaw, up: r ? r.zz - r.z : 0, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how });
+    const spr = lookOf(m); ghosts.push({ spr, x: r ? r.x : m.x, y: r ? r.y : m.y, h: r?.h ?? c.yaw, up: r ? r.zz - r.z : 0, sc: size(m), t0: t(), side: Math.random() < .5 ? -1 : 1, how: spr.model && how === 'cut' ? 'fall' : how });          // models have no halves
     if (a) spill(m, how === 'fall' ? 26 : 70, how === 'crush' ? 1.8 : 1.4);
     react.delete(m); hold(how === 'boss' ? 260 : how === 'fall' ? 90 : 140);
   });
@@ -245,8 +246,18 @@ const size = m => (m.boss ? 1.5 : m.elite ? 1.15 : .95);
 // monsters are drawn in profile looking right, and crossed cards are built half a radian off the axes: this turn lays the
 // first card along the heading, head first, and the second square across it
 const geoOf = (s, crossed) => { const by = geos[+crossed]; let g = by.get(s); if (!g) by.set(s, g = crossed ? cardGeometry(s, 2).rotateY(.5 - Math.PI / 2) : cardGeometry(s, 1)); return g; };
+const big = []; let usedBig = 0;
+/** What a creature is drawn with: its card or, in the PSX look, a boss's own model. */
+const lookOf = m => (PSX && bossModel(m)) || assets.sprite(assets.monSpriteId(m));
+/** A boss's model, placed and lit as its card would be. */
+function bossCard(b, x, y, z, sc, tag, shadow, yaw) {
+  let m = big[usedBig]; if (!m) { m = big[usedBig] = new THREE.Mesh(b.model, bossMaterial()); m.rotation.order = 'YXZ'; m.frustumCulled = false; scene.add(m); }
+  usedBig++; m.geometry = b.model; m.visible = true; m.castShadow = shadow; m.position.set(x, z - curve(x, y), y); m.scale.set(sc, sc, sc); m.rotation.set(0, yaw ?? c.yaw + Math.PI, 0);
+  m.material.emissive.setRGB(1, 1, 1); m.material.emissiveIntensity = 0; m.material.opacity = 1; m.material.alphaTest = .5; m.userData.tile = tag; return m;
+}
 /** One card facing the camera or, given a heading, a crossed pair facing that way. */
 function card(spr, x, y, z, sc, tag, shadow = true, yaw) {
+  if (spr.model) return bossCard(spr, x, y, z, sc, tag, shadow, yaw);
   const geo = geoOf(spr, yaw !== undefined);
   let m = pool[used];
   if (!m) { m = pool[used] = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texOf(spr), emissiveMap: texOf(spr), emissive: 0xffffff, alphaTest: .5, transparent: true })); m.material.shadowSide = THREE.DoubleSide; m.rotation.order = 'YXZ'; scene.add(m); }
@@ -312,7 +323,7 @@ const drops = new Map(), DROP = .95;
 const dropped = (x, y) => drops.set(WK(x, y), { t: 0, x, y, dx: 0, dy: 0 });
 const outOf = (x, y) => { for (const d of drops.values()) if (!d.t && Math.hypot(x - d.x, y - d.y) < 3) { d.dx = x - d.x; d.dy = y - d.y; } };
 function creatures(now, dt) {
-  used = 0;
+  used = usedBig = 0;
   for (const [k, d] of drops) if ((d.t += dt / 1000) > DROP) drops.delete(k);
   G.items.forEach((it, k) => {
     const i = k.indexOf(','); let x = +k.slice(0, i), y = +k.slice(i + 1);
@@ -340,7 +351,7 @@ function creatures(now, dt) {
     r = track(q, now, dt, leap);
     r.a = Math.max(0, Math.min(1, r.a + (see ? dt : -dt) / 260)); if (!r.a) continue;
     nearest(r);
-    const sc = size(q), z = isDeep(q.x, q.y) ? -.35 : standY(q.x, q.y), spr = assets.sprite(assets.monSpriteId(q)), g = r.g || (r.g = gaitOf((enemyById(q.id) || {}).arch, q.ai)), L = Math.hypot(AT.x, AT.y) || 1, ux = -AT.x / L, uy = -AT.y / L;
+    const sc = size(q), z = isDeep(q.x, q.y) ? -.35 : standY(q.x, q.y), spr = lookOf(q), g = r.g || (r.g = spr.model && q.ai !== 'swim' ? GAITS[spr.gait] : gaitOf((enemyById(q.id) || {}).arch, q.ai)), L = Math.hypot(AT.x, AT.y) || 1, ux = -AT.x / L, uy = -AT.y / L;
     const down = q.stag >= G.turn, held = q.stun > 0 || q.mez === true || q.mez > 0, fade = 1 - Math.exp(-dt / 110);
     r.z = r.z === undefined || Math.abs(r.z - z) > 1.5 ? z : r.z + (z - r.z) * (1 - Math.exp(-dt / 70));
     r.stag = down ? r.stag || T : 0; r.stun += ((q.stun > 0 || down ? 1 : 0) - r.stun) * fade; r.mez += ((q.mez === true || q.mez > 0 ? 1 : 0) - r.mez) * fade; r.root += ((q.root > 0 ? 1 : 0) - r.root) * fade;
@@ -371,6 +382,7 @@ function creatures(now, dt) {
     const yaw = heading(q, r, held || down ? 0 : dt) + fin, m = card(spr, r.x + ux * s.push, r.y + uy * s.push, r.zz + go * g.hop * Math.abs(sw), sc, see ? { x: q.x, y: q.y } : null, r.a > .5, yaw);
     m.scale.set(sc * s.sx * (1 - b) * (1 + .2 * beat), sc * s.sy * (1 + b) * (1 - .06 * beat), sc * s.sx * (1 - b));
     m.rotation.x = s.pit + go * (g.lean + g.rock * Math.sin(2 * r.ph)) + .1 * r.mez; m.rotation.z = s.rol + go * g.roll * sw - (g.up || g.roll > .09 ? r.bank : 0) + r.stun * .09 * Math.sin(now / 170) + r.mez * .13 * Math.sin(now / 620) + r.root * go * .06 * Math.sin(now / 50);
+    if (spr.model) moveBoss(m.material.userData.uA, spr.body, now, r.ph, go, wind ? Math.min(1, k) : 0, Math.min(1, Math.max(0, -s.push * 2.2)), r.note && T > r.note && q.boss ? ease(.25, .45, (T - r.note) / 1100) * (1 - ease(.8, 1, (T - r.note) / 1100)) : 0, Math.min(1, limp + (down ? 1 : 0)));
     if (wind) { m.position.x += Math.sin(now / 22) * .02 * k; }
     m.material.opacity = r.a; m.material.alphaTest = Math.max(.02, .5 * r.a);
     if (glow > 0) m.material.emissive.setRGB(1, 1, 1); else if (q.boss || q.elite) { m.material.emissive.set(q.boss ? 0xff4a3a : 0xb060ff); glow = .25 + .12 * Math.sin(now / 300); }
@@ -405,6 +417,7 @@ function creatures(now, dt) {
     }
   }
   for (let i = used; i < pool.length; i++) pool[i].visible = false;
+  for (let i = usedBig; i < big.length; i++) big[i].visible = false;
 }
 
 // ---- shots: the damage is settled in game/, these only cross the gap in time for it ----------------------------------------
@@ -702,7 +715,7 @@ const NDC = new THREE.Vector2();
 export function pickTile(px, py) {
   const r = cv3.getBoundingClientRect(); NDC.set((px - r.left) / r.width * 2 - 1, -((py - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(NDC, camera); ray.far = VIEW_FAR;
-  for (const h of ray.intersectObjects(pool.slice(0, used), false)) if (h.object.userData.tile) return { ...h.object.userData.tile };
+  for (const h of ray.intersectObjects([...pool.slice(0, used), ...big.slice(0, usedBig)], false)) if (h.object.userData.tile) return { ...h.object.userData.tile };
   return pickWorld(ray);
 }
 export function tileToClient(x, y) { const r = cv3.getBoundingClientRect(), p = proj(x, y, standY(x, y) + .5 - curve(x, y)); return p ? { x: r.left + p.x / dpr, y: r.top + p.y / dpr } : { x: r.width / 2, y: r.height * .6 }; }
