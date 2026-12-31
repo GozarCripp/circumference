@@ -19,6 +19,7 @@ import { panelOpen, veil } from '../ui/dom.js';
 import { popOpen } from '../ui/popup.js';
 import { titleVisible } from '../ui/title.js';
 import { PSX, LINES } from './psx.js';
+import { initVista, updateVista } from './vista3d.js';
 import { U, CURVE, crisp } from './mats.js';
 import { initWorld3d, updateWorld, invalidate, changed, setGrass, setReach, standY, coverAt, sideOf, pickWorld, WATER_LAYER, cardGeometry, texOf, PX, VIEW_FAR } from './world3d.js';
 import { makeHero } from './hero3d.js';
@@ -83,7 +84,7 @@ export function init(canvas2d) {
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 90 });
   sun.shadow.bias = -.0012; sun.shadow.normalBias = .03;
   scene.add(hemi, sun, sun.target, torch); for (const o of [hemi, sun, torch, ray]) o.layers.enable(WATER_LAYER);
-  initLights(scene, () => tier !== 'low' && !PSX); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene); initWeather(scene);
+  initLights(scene, () => tier !== 'low' && !PSX); initWorld3d(scene); initLife3d(scene); initDust(); initSky(scene); if (PSX) initVista(scene); initWeather(scene);
   me = makeHero(scene); initGore(scene); initShots(scene);
   reticle = new THREE.Sprite(new THREE.SpriteMaterial({ map: crisp(dot()), fog: false, transparent: true, depthTest: false, depthWrite: false })); reticle.renderOrder = 9; reticle.scale.setScalar(.22); scene.add(reticle);
   control.initControl(canvas2d); initHud3(control); initAmbient(); initSparks(scene, whereAt); setFx3d(spells);
@@ -203,6 +204,7 @@ function updateLight(now, a) {
   }
   scene.fog.color.copy(sky); gl.setClearColor(sky);
   if (!G.dg) paintSky(a, sky, night, hell, W);
+  if (PSX) updateVista(Math.round(c.x), Math.round(c.y), camera.position, camZ, dt, !G.dg, G.seed, COL.copy(tint).multiplyScalar(1 - .72 * night), sky, Math.min(1, .12 + .1 * night + .9 * W.dim));
   torch.position.set(pivot.x + Math.cos(c.yaw) * .7 * c.side + Math.sin(c.yaw) * .7, camZ + 1.65, pivot.y - Math.sin(c.yaw) * .7 * c.side + Math.cos(c.yaw) * .7);   // over the shoulder, so it lights the hero's back too
   U.uSky.value.copy(sky).lerp(zen, .35); U.uZen.value.copy(G.dg ? sky : zen); U.uSun.value.copy(sunDir.y > .02 ? sunDir : moonDir).normalize(); U.uSunCol.value.copy(sun.color).multiplyScalar(G.dg ? .15 : sunDir.y > .02 ? 1 : .35);
   U.uSee.value = Math.max(1.6, camD + .1); U.uOver.value = open; U.uTime.value = now / 1000; U.uHero.value.set(c.x, c.y); air.wind += ((G.dg ? 0 : bio === 3 ? 1.6 : 1) - air.wind) * slow; U.uWind.value = air.wind;

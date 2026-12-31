@@ -2,6 +2,7 @@
 // The strokes are drawn once into a tile whose value says how early each stroke appears; the shader compares that with how
 // dark the sky should be there, so one picture serves every hour. Look and palettes: docs/plans/pencil-sky.html.
 import * as THREE from '../../../vendor/three.module.min.js';
+import { PSX } from './psx.js';
 
 const SKY_D = 100, SLANT = .42;                        // strokes climb to the right
 export const PAPER = new THREE.Color();                // this hour's paper, before hell: the haze leans to it
@@ -124,6 +125,7 @@ export function updateSky(a, eye, out) {
 export function paintSky(a, hor, night, hell, bad) {
   const u = dome.material.uniforms;
   ['paper', 'glow', 'ink1', 'ink2', 'ink3'].forEach((n, j) => u[n].value.copy(hour[j]).lerp(COL.copy(HELL[j]).multiplyScalar(1 - .6 * night), hell));
+  if (PSX) u.paper.value.lerp(u.ink1.value, .6);                                            // a big blue sky, not white paper
   u.hor.value.copy(hor); u.night.value = night * (1 - .85 * hell); u.dark.value = .12 * night + .3 * hell; u.sunD.value = sunDir.y > -.1 ? sunDir : moonDir;
   ['paper', 'glow', 'ink1', 'ink2', 'ink3'].forEach((n, j) => u[n].value.lerp(COL.copy(bad.sky).multiplyScalar(1.1 - .16 * j), Math.min(1, 1.1 * bad.dim)));                  // bad weather greys the pencils, and hides sun, moon and stars
   u.night.value *= 1 - bad.dim; for (const s of [sun, moon, star]) s.material.opacity *= 1 - Math.min(1, bad.dim * 1.6);

@@ -1,6 +1,7 @@
 // render3d/mats.js — shared shader uniforms and the patch every world material goes through:
 //   planet curvature (in the vertex shader, so walking never rebuilds the land), wind sway, water, low mist.
 import * as THREE from '../../../vendor/three.module.min.js';
+import { PSX } from './psx.js';
 import { WS } from '../core/config.js';
 
 export const CURVE = Math.PI / WS;                     // ground at distance d sinks d²/2R below the hero's horizon
@@ -232,7 +233,12 @@ const FOG = `
 #endif
   fogFactor = max(fogFactor, uMist * smoothstep(3., 16., vFogDepth) * (1. - smoothstep(.1, 2.4, vW.y)));   // mist hugs the ground
   if (uPool > .5) fogFactor = mix(1., fogFactor, texture2D(uLit, (vW.xz + .5) / 128.).r);                      // dungeon floor just seen comes up out of the dark (world3d.js)
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+${PSX ? `  if (uPool < .5) {                                    // outdoors the far land dissolves in dots, and the painted horizon (vista3d.js) shows through
+    const int far4[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+    if (smoothstep(.7, 1., (vFogDepth - fogNear) / (fogFar - fogNear)) > (float(far4[(int(gl_FragCoord.y) & 3) * 4 + (int(gl_FragCoord.x) & 3)]) + .5) / 16.) discard;
+    fogFactor *= .45;
+  }
+` : ''}  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
 #endif`;
 
 // flames (colours painted far brighter than white) lick to and fro
