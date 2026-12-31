@@ -85,6 +85,12 @@ const dungeon = (t, k) => { const Q = { k, n: t.floors[0], d: 60, floors: [], i:
   me.spells = ['gate']; me.mp = me.mpMax = 999; me.lvl = 50;
   assert.ok(castSpell('gate')); assert.ok(G.mons.includes(m));
 }
+{ // a root holds two seconds in 3D and 1.25 on a boss; in 2.5D it is still four turns
+  for (const [souls, boss, n] of [[true, false, 8], [true, true, 5], [false, false, 4], [false, true, 2]]) {
+    const [me] = start(), m = mkMon(me.x + 2, me.y, 0); m.hp = m.max = 9999; m.boss = boss; m.awake = true; G.mons.push(m); world.calcVis();
+    seatOf(me).souls = souls; me.spells = ['root']; me.mp = me.mpMax = 99; assert.ok(castSpell('root', m)); assert.equal(m.root, n); seatOf(me).souls = false;
+  }
+}
 { // guests' steps are checked
   const [, pal] = start(), x = pal.x, y = pal.y;
   withPlayer(pal, () => { for (const [a, b] of [[300, 0], ['x', 0], [1.5, 0], [null, 2]]) { seatOf(pal).acted = false; assert.equal(turn.act(a, b), false); } turn.setHeld([40, 0]); });

@@ -22,7 +22,7 @@ function plan() {
   const f = G.dg.floors[G.dg.i]; let p = f && plans.get(f.map);
   if (p || !f) return p;
   const s = f.s, kind = (x, y) => { const d = TERRAIN[f.map[y] && f.map[y][x]]; return d ? d.kind : 'none'; }, solid = (x, y) => /solid|none/.test(kind(x, y));
-  const { room, column } = rooms(s, solid), top = new Float32Array(s * s).fill(LOW), warm = new Float32Array(s * s), lift = new Float32Array(s * s);
+  const room = rooms(s, solid), top = new Float32Array(s * s).fill(LOW), warm = new Float32Array(s * s), lift = new Float32Array(s * s);
   // a wall beside a room is as high as the room
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (x + a >= 0 && x + a < s && room[(y + b) * s + x + a] && !solid(x + a, y + b)) top[y * s + x] = TALL;
   // torchlight, painted onto the tiles it reaches (the four real lights only follow the hero)
@@ -39,16 +39,16 @@ function plan() {
   const dais = chest && [-2, -1, 0, 1, 2].every(b => [-2, -1, 0, 1, 2].every(a => !solid(chest[0] + a, chest[1] + b))) ? chest : null;
   if (dais) for (const [r, h] of DAIS) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (Math.hypot(a, b) <= r) lift[(dais[1] + b) * s + dais[0] + a] = h;
   const alcove = new Map();                                    // wall tile -> the stairs that run into it
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if (f.map[y][x] === 'up' || f.map[y][x] === 'down') { const side = SIDES.find(([a, b]) => solid(x + a, y + b) && !column[(y + b) * s + x + a]); if (side) alcove.set((y + side[1]) * s + x + side[0], [side, f.map[y][x] === 'up']); }
-  p = { s, solid, room, column, top, warm, lift, dais, alcove };
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if (f.map[y][x] === 'up' || f.map[y][x] === 'down') { const side = SIDES.find(([a, b]) => solid(x + a, y + b)); if (side) alcove.set((y + side[1]) * s + x + side[0], [side, f.map[y][x] === 'up']); }
+  p = { s, solid, room, top, warm, lift, dais, alcove };
   plans.set(f.map, p);
   return p;
 }
 const at = (p, a, x, y, no = 0) => (p && x >= 0 && y >= 0 && x < p.s && y < p.s ? a[y * p.s + x] : no);
-/** Height of the wall at (x, y). A free-standing column does not stop the camera: it dissolves instead. */
-export const wallTop = (x, y, forCamera) => { const p = plan(); return p && forCamera && at(p, p.column, x, y) ? 0 : at(p, p && p.top, x, y, LOW); };
-/** Whether (x, y) is rock right through: no column or stairs stand in it. */
-export const massive = (x, y) => { const p = plan(); return !!p && p.solid(x, y) && !at(p, p.column, x, y) && !p.alcove.has(y * p.s + x); };
+/** Height of the wall at (x, y). */
+export const wallTop = (x, y) => { const p = plan(); return at(p, p && p.top, x, y, LOW); };
+/** Whether (x, y) is rock right through: no stairs run into it. */
+export const massive = (x, y) => { const p = plan(); return !!p && p.solid(x, y) && !p.alcove.has(y * p.s + x); };
 /** Which way the stairs at (x, y) of a floor run into the wall: [dx, dy, up], or null. map: a floor that has been drawn. */
 export function stairSide(map, x, y) { const p = plans.get(map); for (const s of p ? SIDES : []) { const a = p.alcove.get((y + s[1]) * p.s + x + s[0]); if (a && a[0] === s) return [...s, a[1]]; } return null; }
 /** Height of the floor at (x, y): sunk in passages, raised on the dais. */
@@ -98,9 +98,8 @@ const YAW = (dx, dy) => Math.atan2(dx, dy);                    // turns +z to fa
 export function wall(d, x, y, tone) {
   const p = plan(), style = STYLE[d.key] || 'castle', H = at(p, p.top, x, y, LOW), box = stone('soft', softBox, d.key), rail = stone('bar', bar, d.key), col = (k = 1) => C.setScalar(tone * k);
   const stair = p.alcove.get(y * p.s + x); if (stair) stairs(box, x, y, ...stair, H, tone);
-  if (at(p, p.column, x, y)) { column(d.key, style, x, y, TALL, tone); return 'floor'; }
   for (const [dx, dy] of SIDES) {
-    const fx = x + dx, fy = y + dy; if (p.solid(fx, fy) || (G.P.x - x) * dx + (G.P.y - y) * dy < -4) continue;      // or it faces away from the hero and the camera behind them
+    const fx = x + dx, fy = y + dy; if (p.solid(fx, fy)) continue;
     if (stair && dx === -stair[0][0] && dy === -stair[0][1]) continue;
     const room = at(p, p.room, fx, fy), base = at(p, p.lift, fx, fy), roof = room ? H : LOW, r = hashc(x * 3 + dx, y * 3 + dy, 21), c4 = ((dx ? y : x) % 4 + 4) % 4, torch = terr(fx, fy).key === 'torch';
     /** A block on this face: a = along the wall, z0 = foot, w wide, h high, t thick. */
@@ -132,18 +131,6 @@ export function wall(d, x, y, tone) {
   if (style === 'cave' && !stair) W.put(stone('block', block, d.key), x, y, x, (H - 1) / 2, y, 1, H + 1, 1, 0, col(.9));
   return stair ? (stair[1] ? 'floor' : 'none') : style === 'cave' ? 'none' : '';
 }
-/** A free-standing column, as high as the walls, in the style of the place. */
-function column(key, style, x, y, H, tone) {
-  const m = stone(style === 'cave' ? 'blob' : 'drum', style === 'cave' ? blob : drum, key), put = (z0, h, w, k = 1, s = m, c) => W.put(s, x, y, x, z0 + h / 2, y, w, h, w, 0, c || C.setScalar(tone * k));
-  if (style === 'cave') { put(-.7, H * .75, 1.15, .9); put(H * .1, H * .8, .62); put(H * .5, H * .75, 1.2, .8); return; }
-  if (style === 'timber') { put(0, H, .34, .9); put(0, .3, .5, .8); for (const [a, b] of SIDES) W.put(m, x, y, x + a * .2, H - .45, y + b * .2, .13, .9, .13, 0, C.setScalar(tone * .8)); put(H - .22, .22, .8, .8); return; }
-  const fat = style === 'tomb' ? .8 : .66;
-  put(0, .16, .98, .95); put(.14, .16, .84); put(.28, H - .7, fat, 1); put(H - .5, .2, fat + .14); put(H - .32, .32, .98, .95);
-  if (style === 'tomb') for (const z of [.75, H - .85]) put(z, .13, fat + .05, 1, m, C.setRGB(...GOLD));
-  if (style === 'hell') for (const z of [.7, 1.5]) put(z, .05, fat + .03, 1, W.shape('seamO', drum, glow), C.setRGB(...EMBER));
-  if (style === 'temple') put(H * .5, .14, fat + .08, 1.1);
-}
-
 /** Everything over and on a floor tile: the arch where a passage meets a room, the dais, what stands on it. */
 export function floor(d, x, y, tone) {
   const p = plan(), key = G.dg.floors[G.dg.i].map[0][0], style = STYLE[key] || 'castle', col = k => C.setScalar(tone * k);
@@ -173,7 +160,7 @@ function torch(p, x, y) {
     const [a, b] = [on.reduce((s, q) => s + q[0], 0) * .12, on.reduce((s, q) => s + q[1], 0) * .12];
     W.put(W.model('torch', 1), x, y, x + a, 0, y + b, 1, 1, 1, 0, C.setScalar(1)); W.burn(x + a, y + b, .8, 'brazier'); W.emit(x, y, 1.5, 'brazier'); return;
   }
-  const [a, b] = on[0], out = at(p, p.column, x + a, y + b) ? .66 : .5, z = at(p, p.lift, x, y);
+  const [a, b] = on[0], out = .5, z = at(p, p.lift, x, y);
   W.put(W.model('torch', 0), x, y, x + a * out, z, y + b * out, 1, 1, 1, YAW(-a, -b), C.setScalar(1));
   W.burn(x + a * (out - .24), y + b * (out - .24), z + 1.52, 'torch');
   W.emit(x + a * (out - .8), y + b * (out - .8), z + 1.8, 'torch');

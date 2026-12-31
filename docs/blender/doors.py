@@ -7,6 +7,7 @@ from kit import *
 rnd = random.Random(5)
 def M(c): return (*c[:3], .5)
 AU, STEELY, IRONY, BRASSY = M((.72, .46, .12)), M((.46, .48, .53)), M((.17, .17, .20)), M((.62, .40, .12))
+KOHL = (.03, .025, .03, 0)
 def cat(*q): return [x for o in q for x in (cat(*o) if isinstance(o, list) else [o])]
 def tint(c, k): return (c[0] * k, c[1] * k, c[2] * k, c[3])
 def slab(c, s, col, b=.02, rot=(0, 0, 0)):
@@ -86,6 +87,45 @@ face = both(lambda s: ball((s * .165, .455, 2.435), (.066, .05, .044), (.03, .02
 plume = cat(*[feather(i / 6 * 1.42, .92 if i % 2 else 1.0 - .1 * (abs(i) == 6), [JADE, CLAY, TURQ][abs(i) % 3], .095, .05 if i % 2 else .09) for i in range(-6, 7)])
 W['0'] = cat(sides(post), [slab((0, .13, 2.07), (1.86, .26, .20), STONE, .03), slab((0, .25, 2.07), (1.80, .04, .06), CLAY, .01)], [slab((x, .27, 2.07), (.07, .05, .13), TURQ, .01) for x in (-.80, -.62, -.44, .44, .62, .80)], plume, [head], face)
 
+# ---- 1 swamp: green bronze gone to verdigris. A great toad over the door lets slime run down round it, frogs sit about, a salamander climbs a post ------------
+BRONZE, TOAD, BELLY, SLIME, NEWT = (.125, .172, .125, 0), (.17, .22, .10, 0), (.40, .40, .25, 0), (.115, .20, .04, .25), (.075, .085, .06, 0)
+def frog(c, k, turn=0, tris=1500, mouth=False):
+    """Squatting, throat out, eyes on top. mouth: wide open."""
+    b = [ell((0, -.02, .17), (.20, .19, .17), (-18, 0, 0)), ell((0, .13, .27), (.18, .15, .105)), ell((0, .15, .17), (.14, .11, .10))] + both(lambda s: ell((s * .11, .13, .365), (.062, .062, .058)))
+    b += both(lambda s: ell((s * .20, -.03, .11), (.085, .16, .10), (0, 0, s * 18))) + both(lambda s: ell((s * .23, .10, .03), (.055, .13, .03), (0, 0, -s * 20))) + both(lambda s: ell((s * .125, .19, .09), (.035, .035, .10))) + both(lambda s: ell((s * .14, .25, .02), (.055, .06, .02)))
+    b += [ell((s * (.14 + a * .038), .30, .014), (.013, .035, .011), (0, 0, -a * 22)) for s in (1, -1) for a in (-1, 0, 1)] + [ell((s * (.23 + a * .035), .225, .016), (.013, .045, .012), (0, 0, -a * 20)) for s in (1, -1) for a in (-1, 0, 1)]
+    r = random.Random(3); o = melt(b, .010, tris, 3, .5); warts = [(r.uniform(-.2, .2), r.uniform(-.2, .1), r.uniform(.1, .36), r.uniform(.016, .03)) for _ in range(26)]
+    def skin(p, q):
+        s = q[0] / SKIN[0]; pale = max(0, min(1, (p.y - .15) / .05)) * max(0, min(1, (.245 - p.z) / .03)) * (abs(p.x) < .13); spot = any((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 < (w * 1.5) ** 2 for x, y, z, w in warts)
+        return tuple((a * (.45 if spot else 1) * (1 - pale) + d * pale) * s for a, d in zip(TOAD[:3], BELLY[:3])) + (0,)
+    paint(o, skin); lip = [(.172 * math.sin(a), .115 + .158 * math.cos(a), .258 + .020 * abs(math.sin(a)) ** 2) for a in [-1.35 + 2.7 * i / 12 for i in range(13)]]
+    out = [o, tube(lip, .009, tint(TOAD, .25), 5)] + both(lambda s: ball((s * .118, .158, .375), (.047, .044, .044), (.52, .36, .05, 0), 14)) + both(lambda s: ell((s * .121, .196, .376), (.026, .010, .009), (0, 0, 0), KOHL, 10, 6))
+    if mouth: out += [ell((0, .235, .235), (.125, .055, .040), (0, 0, 0), (.03, .012, .012, 0), 18, 8)]
+    return [move(q, c, k, turn) for q in out]
+def column(s):
+    x = s * .66; o = [loft([((x, .16, z), r, r * .8) for z, r in ((2.0, .27), (1.93, .29), (1.86, .24), (1.80, .19), (1.2, .175), (.55, .185), (.32, .20), (.26, .27), (.10, .30), (0, .31))], BRONZE, 20)]
+    o += [tube([(x + .205 * math.cos(a + t * 5.2), .16 + .165 * math.sin(a + t * 5.2), .30 + 1.5 * t) for t in [i / 22 for i in range(23)]], .022, tint(BRONZE, 1.35), 6) for a in (0, math.pi)]                              # ropes of root wound round it
+    return [paint(shade(q, 3, .5), lambda p, c: tuple(k * (1 + .7 * max(0, math.sin(p.z * 7 + p.x * 9) * math.sin(p.x * 23 + p.z * 13))) for k in (c[0] * .85, c[1] * 1.05, c[2] * 1.05)) + (0,)) for q in o]
+def drip(x, y, z0, L, r): return [ell((x, y, z0 - L * t), (r * (1 - .62 * t),) * 2 + (L * .16,)) for t in [i / 7 for i in range(8)]] + [ell((x, y, z0 - L), (r * .78, r * .78, r * 1.15))]
+r1 = random.Random(8); runs = [(x, (.40 if abs(x) > .4 else .335) + r1.uniform(-.01, .02), 2.20, L, r) for x, L, r in ((-.86, .62, .055), (-.70, .40, .06), (-.52, .95, .06), (-.43, .78, .05), (-.27, .27, .045), (-.12, .42, .055), (.05, .30, .045), (.20, .36, .055), (.34, .22, .04), (.45, .66, .05), (.60, .35, .05), (.74, .75, .065), (.88, .42, .05))]
+slime = melt(sum([drip(*q) for q in runs], []) + [ell((x, .29, 2.23), (.16, .13, .075)) for x in [-.88 + i * .16 for i in range(12)]] + [ell((x, .27, 2.27), (.13, .13, .05)) for x in (-.6, -.3, 0, .3, .6)] + [ell((q * .07, .40, 2.36), (.085, .05, .13)) for q in (-1, 0, 1)] + [ell((0, .41, 2.26), (.15, .06, .09))], .014, 3400, 5, .7)
+pools = [melt([ell((s * .70, .42, .015), (.34, .26, .035)), ell((s * .95, .52, .01), (.17, .14, .03)), ell((s * .55, .60, .01), (.14, .11, .028)), ell((s * .78, .34, .06), (.12, .08, .09))], .014, 500, 3, .8) for s in (1, -1)]
+for o in [slime] + pools: paint(o, lambda p, q: tuple(k * (.55 + .5 * q[0] / SKIN[0]) for k in SLIME[:3]) + (SLIME[3],))
+def newt(m):
+    """A salamander going up a post (m: 1 or -1, which one)."""
+    climb = [(m * (.66 + .235 * math.cos(a)), .17 + .25 * math.sin(a), z) for a, z in [(-.25, .42), (.15, .52), (.6, .62), (1.05, .73), (1.45, .86), (1.72, 1.00), (1.75, 1.14), (1.58, 1.28), (1.42, 1.42), (1.45, 1.54)]]
+    fat = [.012, .022, .034, .046, .058, .068, .070, .060, .052, .062]
+    def along(t): i = min(len(climb) - 2, int(t)); f = t - i; return Vector(climb[i]).lerp(Vector(climb[i + 1]), f), fat[i] + (fat[i + 1] - fat[i]) * f
+    n = [ell(tuple(along(t)[0]), (along(t)[1],) * 3) for t in [i / 6 for i in range(55)]] + [ell((m * .685, .425, 1.59), (.072, .042, .062))]
+    for t, w in ((4.9, 1), (7.4, 1)):                              # four legs, splayed on the bronze
+        p, _ = along(t)
+        for s in (1, -1): n += [ell((p.x + s * .075, p.y - .012, p.z + .02), (.052, .024, .022), (0, -s * 24, 0)), ell((p.x + s * .125, p.y - .035, p.z + .06), (.021, .021, .042))] + [ell((p.x + s * (.13 + a * .022), p.y - .035, p.z + .105 - abs(a) * .012), (.008, .010, .022), (0, a * 22, 0)) for a in (-1, 0, 1)]
+    n = melt(n, .008, 2600, 3, .6); blots = [(along(t)[0] + Vector((q * .028, .045, 0)), .023) for t, q in ((2.4, 1), (3.2, -1), (4, 1), (4.7, -1), (5.4, 1), (6.1, -1), (6.8, 1), (7.6, -1), (8.4, 1))] + [(Vector((m * .70, .465, 1.61)), .016), (Vector((m * .655, .462, 1.57)), .016)]
+    paint(n, lambda p, q: ((.55, .30, .035, 0) if any((p - b).length < w * 1.35 for b, w in blots) else tuple(k * q[0] / SKIN[0] * 1.1 for k in NEWT[:3]) + (0,)))
+    return [n] + both(lambda e: ball((m * .685 + e * .047, .455, 1.612), .014, KOHL, 8))
+W['1'] = cat(sides(column), [shade(q, 3, .5) for q in (slab((0, .14, 2.08), (1.96, .34, .20), BRONZE, .04), slab((0, .13, 2.24), (2.06, .38, .13), tint(BRONZE, 1.3), .04))], [ball((x, .33, 2.08), (.045, .03, .045), tint(BRONZE, 1.5), 10) for x in (-.36, 0, .36)],
+  frog((0, .10, 2.27), 1.45, 0, 3600, True), frog((-.70, .16, 2.29), .72, 18), frog((.76, .15, 2.29), .55, -24), frog((-.82, .50, .02), .62, 28), [slime], pools, sides(newt))      # one on each post: a torch hangs beside one of them
+
 # ---- 2 castle: a zweihander on either side, pommel down, blade up, and a flat-topped great helm over the door -------------------------------------
 ASHLAR = (.27, .27, .29, 0)
 def zwei():
@@ -126,7 +166,7 @@ slide = [rock((x, y, z), r, tint(GRANITE, .8 + .5 * rnd.random()), i, (1.1, 1, .
 W['3'] = cat(sides(pier), [lintel], runes, slide)
 
 # ---- 4 desert: Ramses on one side and Horus on the other, the Eye of Ra in a winged sun, and a sphinx lying along the top ------------------------
-SAND, LAPIS, REDS, KOHL = (.58, .42, .23, 0), (.035, .10, .36, 0), (.50, .11, .05, 0), (.03, .025, .03, 0)
+SAND, LAPIS, REDS = (.58, .42, .23, 0), (.035, .10, .36, 0), (.50, .11, .05, 0)
 def nemes(c, k, small=False):
     """A pharaoh's head: striped cloth, gold face, false beard, cobra."""
     cloth = melt([ell((0, -.02, .20), (.185, .17, .15))] + both(lambda s: ell((s * .165, .02, .06), (.075, .09, .20), (0, -s * 14, 0))) + both(lambda s: ell((s * .125, .085, -.13), (.055, .05, .15))) + [ell((0, -.07, .02), (.15, .09, .20))], .010, 4200, 2, .8)

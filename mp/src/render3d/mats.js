@@ -263,7 +263,6 @@ const FOG = `
   fogFactor *= .6;                                    // it shines through the haze
 #endif
   fogFactor = max(fogFactor, uMist * smoothstep(3., 16., vFogDepth) * (1. - smoothstep(.1, 2.4, vW.y)));   // mist hugs the ground
-  if (uPool > .5) fogFactor = mix(1., fogFactor, texture2D(uLit, (vW.xz + .5) / 128.).r);                      // dungeon floor just seen comes up out of the dark (world3d.js)
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
 #endif`;
 
