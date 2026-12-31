@@ -30,7 +30,7 @@ for (const s of SHARKS) add('enemy/' + s.id, 'Ridges and water', 'Sharks', s.nam
 for (const n of NPC_POOL) add('npc/' + (n.look || n.id), 'People', 'Quest givers', n.name, { says: n.greet, hood: 'Quest givers', where: n.home ? 'at home, where you start' : n.adjuster ? 'about 15 steps from home' : 'out in the world' });
 for (const f of FOLK) add('npc/' + f.look, 'People', 'Travellers', f.title, { says: f.greet[0], sub: 'goes by ' + f.names.slice(0, 3).join(', '), hood: 'Travellers', where: 'wandering, any biome' });
 for (const w of WEAPONS) add('item/wep-' + slug(w.type), 'Loot', 'Weapons', w.type, { says: '', hood: 'Weapons', where: 'lying on the ground and in your bag' });
-for (const [id, name] of [['gold', 'Gold'], ['scroll', 'Spell scroll']]) add('item/' + id, 'Loot', 'Weapons', name, { says: '', hood: 'Treasure', where: 'lying on the ground' });
+for (const [id, name] of [['gold', 'Gold'], ['scroll', 'Spell scroll']]) add('item/' + id, 'Loot', 'Treasure', name, { says: '', hood: 'Treasure', where: 'lying on the ground' });
 
 // nothing missed, nothing twice, every enemy picture the game asks for is here
 const ids = new Set(out.map(o => o.id));
