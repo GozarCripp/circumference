@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2027-01-01 · `main` · Published attack on Shift, the key menu, movable touch buttons and softer monsters near the start (owner's OK).
 - 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Attack on Shift, sprint on E, and every key can be changed** (Menu, Keys; a taken key swaps). **Touch buttons can be moved and resized** (Menu), upright and sideways apart. **Ordinary monsters within 70 tiles of the start have 30% less health**, back to full by 100 tiles; bosses unchanged (owner).
 - 2026-12-31 · `main` · Published the swamp doors, calmer dungeon sand, longer holding spells, swamp torches, and dungeons drawn whole without pillars (owner's OK, to test).
 - 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Dungeons are drawn whole** (owner: enemies stood against black): a 3D floor is built once when you come in, not tile by tile as it is discovered; only the minimap still fills in. **No more pillars** in any room; old saves lose theirs. Every room is seen as far as a boss's hall was.
