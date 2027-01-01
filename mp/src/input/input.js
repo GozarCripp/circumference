@@ -27,6 +27,7 @@ import * as dom from '../ui/dom.js';
 import * as title from '../ui/title.js';
 import * as gear from '../ui/gear.js';
 import * as panels from '../ui/panels.js';
+import { actionOf } from './keys.js';
 
 const MOVE_SLOP = 10;          // CSS px a pointer may travel and still count as a tap
 const TAP_MAX_MS = 1500;       // longest press that still counts as a tap (or a long press)
@@ -251,7 +252,7 @@ export function initInput(canvas) {
       return;
     }
 
-    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const key = renderer.is3d() ? actionOf(e) : e.key.length === 1 ? e.key.toLowerCase() : e.key;      // 3D: the player picks the keys (Menu, Keys)
 
     if (key === 'Escape') {
       if (popup.popOpen()) popup.closePop(); else panels.closePanels();
@@ -266,12 +267,12 @@ export function initInput(canvas) {
     if (key === 'p' && !G.room) { e.preventDefault(); const p = clock.togglePause(); say(p ? 'Paused. The planet holds its breath, briefly, as a favour.' : 'The planet exhales. Things resume wanting to eat you.', 'sys'); emit('pause', { paused: p }); return; }
 
     if (renderer.is3d() && renderer.key(key, true, e)) { e.preventDefault(); return; }
-    const dir = KEY_DIRS[key] || KEY_DIRS[e.key];
+    const dir = renderer.is3d() ? null : KEY_DIRS[key] || KEY_DIRS[e.key];
     const gem = /^[1-4]$/.test(key) ? +key : 0;
     const verb = dir || gem || ('gjbrkm'.includes(key) && key.length === 1);
     if (!verb) return;
 
-    if (dir && (key.startsWith('Arrow') || key === ' ')) e.preventDefault();
+    if (renderer.is3d() || (dir && (key.startsWith('Arrow') || key === ' '))) e.preventDefault();
     const t = now();
     if (t - lastKey < KEY_THROTTLE) { if (dir) e.preventDefault(); return; }
     lastKey = t;
@@ -299,8 +300,8 @@ export function initInput(canvas) {
 
   // LIVE: releasing a direction key drops any step queued for the next tick (no overshoot)
   document.addEventListener('keyup', guard('keyup', e => {
+    if (renderer.is3d()) { renderer.key(actionOf(e), false, e); return; }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (renderer.is3d()) { renderer.key(key, false, e); return; }
     if (KEY_DIRS[key] || KEY_DIRS[e.key]) verbs.run('held', null);
   }));
 

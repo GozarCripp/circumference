@@ -98,9 +98,10 @@ export function mouseDown(e, canvas) {
 }
 const MOVE = { w: 'f', ArrowUp: 'f', s: 'b', ArrowDown: 'b', a: 'l', ArrowLeft: 'tl', d: 'r', ArrowRight: 'tr' };
 const VERB = { ' ': 'roll', Tab: 'lock', f: 'use', Enter: 'use', q: 'heal', c: 'shoulder' };
-/** Keyboard. Returns true when the key belongs to the 3D view. */
+/** Keyboard, k: what the key means (input/keys.js). Returns true when that belongs to the 3D view. */
 export function key(k, down, e) {
-  if (k === 'Shift') { sprintKey = down; return true; }
+  if (k === 'sprint') { sprintKey = down; return true; }
+  if (k === 'attack') { if (!down) c.hold = false; else if (!e.repeat) { c.hold = true; press('attack'); } return true; }      // held: the blow charges, as with the mouse
   if (MOVE[k]) {
     if (down) { held.add(MOVE[k]); if (!e.repeat) { wake(); popup.closePop(); if (G.auto) run('stop'); } } else held.delete(MOVE[k]);
     return true;
