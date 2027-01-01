@@ -57,6 +57,9 @@ function rareAlive(id) {
   return !!(ow && ow.mons && ow.mons.some(x => x.rare === id && x.hp > 0));
 }
 
+/** Ordinary monsters within 70 tiles of home have 30% less health; by 100 tiles they are back to full. */
+const soft = d => .7 + .3 * Math.max(0, Math.min(1, (d - 70) / 30));
+
 // ---- creation -----------------------------------------------------------------------------------------------
 /** Create a monster for position (x,y) at distance d from home; ft forces the tier (24 = boss). Classic formulas. */
 export function mkMon(x, y, d, ft) {
@@ -78,7 +81,7 @@ export function mkMon(x, y, d, ft) {
   }
   const boss = rec.ai === 'boss';
   const lvl = t * .5 + b * 1.2 + d / 35;
-  let hp = Math.round((5 + lvl * 2.5) * (boss ? 4 : 1) * (rec.hp || 1));
+  let hp = Math.round((5 + lvl * 2.5) * (boss ? 4 : soft(d)) * (rec.hp || 1));
   let atk = Math.round((1 + lvl * .6) * (boss ? 1.5 : 1) * (rec.atk || 1));
   let xp = Math.round((2 + lvl * 2) * (boss ? 5 : 1));
   if (rare) { hp = Math.round(hp * RARE_HP); atk = Math.round(atk * RARE_ATK); xp = Math.round(xp * RARE_XP); }
@@ -157,7 +160,7 @@ export function maybeSpawnShark() {
   for (let i = 0; i < 25; i++) {
     const x = P.x + R(15) - 7, y = P.y + R(15) - 7;
     if (Math.hypot(x - P.x, y - P.y) >= 4 && isDeep(x, y) && free(x, y)) {
-      const rec = pick(SHARKS), d = dist0(), lvl = 2 + d / 30, hp = Math.round(8 + lvl * 3);
+      const rec = pick(SHARKS), d = dist0(), lvl = 2 + d / 30, hp = Math.round((8 + lvl * 3) * soft(d));
       G.mons.push({
         id: rec.id, lvl, x, y, b: -1, t: rec.t, ch: 'Λ', name: rec.name, ai: 'swim', hp, max: hp,
         atk: Math.round(2 + lvl * .7), xp: Math.round(4 + lvl * 2), col: '#9bd', awake: true, seen: true,

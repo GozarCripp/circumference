@@ -46,7 +46,7 @@ import { updateFire } from './fire3d.js';
 import { initSparks, updateSparks, clearSparks, spells } from './sparks3d.js';
 import { initWeather, updateWeather, weatherLight, W } from './weather3d.js';
 import { initHud3, updateHud3, LOOK } from './hud3.js';
-export { touchStick, padsDim } from './hud3.js';
+export { touchStick, padsDim, padsEdit, isTouch } from './hud3.js';
 import { initAmbient, updateAmbient, roar } from '../audio/ambient.js';
 import { climbMove, climbAt } from './climb3d.js';
 import * as control from './control.js';

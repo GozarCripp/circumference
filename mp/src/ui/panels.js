@@ -17,6 +17,7 @@ import * as verbs from '../game/verbs.js';
 import * as net from '../net/net.js';
 import * as sfx from '../audio/sfx.js';
 import * as renderer from '../render/renderer.js';
+import { ACTIONS, keyFor, codeOf, free, bind, resetKeys } from '../input/keys.js';
 import * as world from '../world/world.js';
 
 let inited = false;
@@ -68,6 +69,10 @@ function injectCss() {
 #panel .pn-pair { display: flex; gap: 8px; align-items: center; }
 #panel .pn-pair .lbl { flex: 1; font-family: var(--f-display); }
 #panel .pn-pair .btn { width: 52px; flex: none; }
+#panel .pn-pair .btn.pn-key { width: 150px; }
+#panel .pn-pads .pn-pair .btn { flex: 1; }
+#panel .pn-pads { align-self: flex-start; width: min(380px, 100%); }
+#panel .pn-pads .pn-empty { padding: 4px 8px; }
 #panel .pn-how { font-size: 14px; line-height: 1.45; }
 #panel .pn-how ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 #panel .pn-how b { color: var(--sun); font-family: var(--f-display); font-weight: 400; }
@@ -332,12 +337,46 @@ function settings3d() {
     const b = button('', () => { guard(key, () => { const i = vals.findIndex(v => v[0] === o[key]); o[key] = vals[((i < 0 ? 0 : i) + 1) % vals.length][0]; saveOpts(); renderer.resize(); }); b.textContent = txt(); });
     b.textContent = txt(); return b;
   };
-  return [cyc('Graphics', 'gfx', [[undefined, 'auto'], ['high', 'high'], ['medium', 'medium'], ['low', 'low']]),
+  return [...(renderer.isTouch() ? [button('Move or resize the buttons', openPads)] : []), button('Keys', openKeys), cyc('Graphics', 'gfx', [[undefined, 'auto'], ['high', 'high'], ['medium', 'medium'], ['low', 'low']]),
     cyc('Auto-target', 'target', [[undefined, 'on'], [false, 'off']]),
     cyc('Camera follow', 'follow', [[undefined, 'on'], [false, 'off']]),
     cyc('Look speed', 'look', [[undefined, 'normal'], [1.5, 'fast'], [2.2, 'very fast'], [.6, 'slow']]),
     cyc('Look up/down', 'invert', [[undefined, 'normal'], [true, 'inverted']]),
     cyc('Blood', 'gore', [[undefined, 'on'], [false, 'off']])];
+}
+
+/** Every key of the 3D view, to be changed: tap one, then press the new key. */
+function openKeys() {
+  let stop = null;                                                    // ends the wait for a key
+  const rows = ACTIONS.map(([id, label]) => {
+    const b = button(keyFor(id), () => {
+      const again = stop && stop.id === id; if (stop) stop(); if (again) return;
+      const hear = e => {
+        if (!b.isConnected) { stop(); return; }                       // the panel has gone: the key is for the game
+        e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+        const code = codeOf(e);
+        if (code !== 'Escape' && !free(code)) { b.textContent = 'Not that one'; return; }
+        stop(); if (code !== 'Escape') guard('bind', () => bind(id, code));
+        for (const [row, q] of rows.map((r, i) => [r, ACTIONS[i][0]])) row.lastChild.textContent = keyFor(q);      // two may have swapped
+      };
+      stop = () => { document.removeEventListener('keydown', hear, true); stop = null; b.textContent = keyFor(id); };
+      stop.id = id; b.textContent = 'Press a key'; document.addEventListener('keydown', hear, true);
+    }, 'pn-key');
+    return el('div', { class: 'pn-pair' }, [el('span', { class: 'lbl' }, label), b]);
+  });
+  show(shell('Keys', [
+    el('div', { class: 'pn-empty' }, 'Tap a key, then press the one you want. If it is taken, the two swap. The mouse works too: left attacks, right picks the next enemy.'),
+    ...rows, button('Back to the usual keys', () => { if (stop) stop(); resetKeys(); openKeys(); }, 'ghost'), button('Back', openMenu, 'primary'),
+  ], { onClose: openMenu }));
+}
+/** Touch: the fight buttons float over this small panel, to be dragged about and resized (render3d/hud3.js). */
+function openPads() {
+  show(shell('Buttons', [
+    el('div', { class: 'pn-empty' }, 'Drag a button where you want it. Touch one, then make it smaller or bigger. Upright and sideways are kept apart.'),
+    el('div', { class: 'pn-pair' }, [button('− Smaller', () => renderer.padsEdit(-1)), button('+ Bigger', () => renderer.padsEdit(1))]),
+    el('div', { class: 'pn-pair' }, [button('Reset', () => renderer.padsEdit('reset'), 'ghost'), button('Done', closePanels, 'primary')]),
+  ], { cls: 'pn-pads' }));
+  renderer.padsEdit('on');
 }
 
 const zoomText = () => { const z = (G.opts && G.opts.zoom) || 0; return z > 0 ? '+' + z : String(z); };
@@ -347,8 +386,8 @@ function openHowTo() {
     el('div', { class: 'pn-how', html: `<ul>
       <li><b>Tap</b> anything to inspect it. A card appears with what you can do.</li>
       <li><b>Double-tap</b> to confirm: plain ground auto-walks, and anything else runs its main action (Attack, Hail, Chop, Pick up). In the Menu, "Double-tap" chooses whether risky ones (bosses, much tougher enemies, deep water, low health) still ask first.</li>
-      ${renderer.is3d() ? `<li><b>3D:</b> click to take control. <b>WASD</b> move (the camera swings round behind you), <b>mouse</b> or <b>left / right arrows</b> turn, <b>left click</b> attack (keep clicking for a combo, <b>hold</b> to charge a heavy blow), <b>Space</b> dodge roll, <b>Shift</b> sprint, <b>right click</b> or <b>Tab</b> next enemy, or let go (with nobody near, it puts the camera behind you), <b>F</b> talk / inspect, or fish when you face water (again when the float dips), <b>Q</b> drink a healing potion, <b>C</b> swap shoulder, <b>Esc</b> frees the mouse. Gamepads work too.</li><li><b>Touch:</b> put your left thumb anywhere on the left to move (push past the ring to sprint). Drag on the right to look. Hold a spot to inspect it. <b>Use</b> beside water casts a line; press it again when the float dips.</li><li>In a fight you <b>face the biggest threat by yourself</b>: just attack and roll. On a computer, <b>right click</b> switches enemy; by touch, push the stick towards another one as you hit. Looking round is always yours, and sprinting away shakes ordinary monsters off. Menu: Auto-target.</li><li>Monsters <b>glow before they hit</b>. Roll through the blow, or step out of reach.</li><li>Heavy hits break a monster's balance. When it <b>glows gold</b>, hit it again to <b>execute</b> it.</li>` : ''}
-      <li><b>Keys:</b> WASD or arrows to move, Q E Z C for diagonals.</li>
+      ${renderer.is3d() ? `<li><b>3D:</b> <b>WASD</b> move (the camera swings round behind you), <b>mouse</b> (click once to take control) or <b>left / right arrows</b> turn, <b>${keyFor('attack')}</b> or <b>left click</b> attack (keep pressing for a combo, <b>hold</b> to charge a heavy blow), <b>${keyFor(' ')}</b> dodge roll, <b>${keyFor('sprint')}</b> sprint, <b>right click</b> or <b>${keyFor('Tab')}</b> next enemy, or let go (with nobody near, it puts the camera behind you), <b>${keyFor('f')}</b> talk / inspect, or fish when you face water (again when the float dips), <b>${keyFor('q')}</b> drink a healing potion, <b>${keyFor('c')}</b> swap shoulder, <b>Esc</b> frees the mouse. Change any key in the Menu, under Keys. Gamepads work too.</li><li><b>Touch:</b> put your left thumb anywhere on the left to move (push past the ring to sprint). Drag on the right to look. Hold a spot to inspect it. <b>Use</b> beside water casts a line; press it again when the float dips. The Menu lets you move and resize the buttons.</li><li>In a fight you <b>face the biggest threat by yourself</b>: just attack and roll. On a computer, <b>right click</b> switches enemy; by touch, push the stick towards another one as you hit. Looking round is always yours, and sprinting away shakes ordinary monsters off. Menu: Auto-target.</li><li>Monsters <b>glow before they hit</b>. Roll through the blow, or step out of reach.</li><li>Heavy hits break a monster's balance. When it <b>glows gold</b>, hit it again to <b>execute</b> it.</li>` : ''}
+      ${renderer.is3d() ? '' : '<li><b>Keys:</b> WASD or arrows to move, Q E Z C for diagonals.</li>'}
       <li><b>1-4</b> cast your memorised spells. <b>G</b> gear, <b>J</b> journal, <b>B</b> bestiary, <b>R</b> rest, <b>K</b> make camp, <b>M</b> menu.</li>
       <li>The world is <b>live</b>. Things move whether or not you do.</li>
     </ul>` }),
