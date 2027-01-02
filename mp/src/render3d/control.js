@@ -380,7 +380,7 @@ export function update(dt, t) {
 
   let mx = 0, my = 0, lx = 0, ly = 0;
   c.sprinting = false;
-  const a = c.act, ice = !!G.dg && terrKey(pred.x, pred.y) === 'ice';
+  const a = c.act, ice = terrKey(pred.x, pred.y) === 'ice';
   if (a) {
     const t0 = a.t; a.t += dt;
     if (a.k === 'swing' && !a.work && !a.free && !a.done && a.t >= a.at * TOP) {         // top of the wind-up: a held button keeps it there

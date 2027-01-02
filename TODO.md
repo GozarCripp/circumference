@@ -85,7 +85,7 @@ How: Fable plans, Opus 5.6 agents build.
 - **Feel:** Skyrim and Elden Ring dungeons. Writing: take cues from Tolkien and good D&D dungeon masters (place, history, dread), our own words.
 
 ## Owner's notes, 2027-01-01
-- [x] Ice in dungeons threw the hero across the room in 3D: now he glides and can still steer (on the work branch, waiting for the owner's OK to publish)
+- [x] Ice in dungeons threw the hero across the room in 3D: now he glides and can still steer on all ice, indoors and out (published 2027-01-02)
 
 ## Waiting on the owner
 - Drawings for the monsters (until then they are pictures with black outlines).
