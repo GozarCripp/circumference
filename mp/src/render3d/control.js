@@ -17,7 +17,7 @@ import { spells } from './sparks3d.js';
 import { shown } from '../game/monsters.js';
 import { seatOf } from '../game/players.js';
 import { isKnown, potCount, potColor } from '../game/potions.js';
-import { blocks, climbable, isDeep, monAt, npcAt, terr } from '../world/world.js';
+import { blocks, climbable, isDeep, monAt, npcAt, terr, terrKey } from '../world/world.js';
 import { panelOpen } from '../ui/dom.js';
 import { titleVisible } from '../ui/title.js';
 import * as popup from '../ui/popup.js';
@@ -30,6 +30,7 @@ import { climbMove, climbAt, fallMove, fallStep, GRAB, DRAIN } from './climb3d.j
 import { standY, coverAt, sideOf } from './world3d.js';
 
 const WALK = 3.5, SPRINT = 5.6, SWIM = 2.1, FOLLOW = 4.4, RAD = .27, HOST_WAIT = 700, LOCK_R = 13;
+const GRIP = { push: 75, stop: 60 }, ICE = { push: 420, stop: 700 };      // ms the feet take to change speed: steering, and coming to rest
 export const TOP = .68; const COMBO_MS = 750, OPEN_MS = 650;                       // where in a swing's wind-up a held button waits; how long a combo stays open
 
 export const c = {
@@ -379,7 +380,7 @@ export function update(dt, t) {
 
   let mx = 0, my = 0, lx = 0, ly = 0;
   c.sprinting = false;
-  const a = c.act;
+  const a = c.act, ice = !!G.dg && terrKey(pred.x, pred.y) === 'ice';
   if (a) {
     const t0 = a.t; a.t += dt;
     if (a.k === 'swing' && !a.work && !a.free && !a.done && a.t >= a.at * TOP) {         // top of the wind-up: a held button keeps it there
@@ -387,7 +388,7 @@ export function update(dt, t) {
       else unleash(a);
     }
     if (a.step && a.free && !a.r && a.t > a.at * TOP && t0 < a.at) { const d = a.step * Math.min(1, (a.t - t0) / (a.at * (1 - TOP))), [fx, fy] = fwd(c.face); lx = fx * d; ly = fy * d; }   // step into the blow
-    if (a.r) { const d = rollDist(a.r, a.t) - rollDist(a.r, t0), [fx, fy] = fwd(a.a); mx = fx * d; my = fy * d; c.vx = c.vy = 0; }
+    if (a.r) { const d = rollDist(a.r, a.t) - rollDist(a.r, t0), [fx, fy] = fwd(a.a); mx = fx * d; my = fy * d; c.vx = ice ? fx * WALK : 0; c.vy = ice ? fy * WALK : 0; }      // out of a roll on ice you keep going
     else if (!a.done && a.t >= a.at) {
       a.done = true; c.comboT = t + (a.dur - a.t);
       if (!a.work && !(a.m && G.mons.includes(a.m) && inRange(a.m))) a.m = target(w);
@@ -401,9 +402,9 @@ export function update(dt, t) {
     const slow = a ? .3 : 1, wet = isDeep(pred.x, pred.y);
     c.sprinting = !!w && !a && !wet && (sprintKey || pad.sprint);
     const sp = w ? (wet ? SWIM : c.sprinting ? SPRINT : WALK) * w.m * slow : 0;
-    const k = 1 - Math.exp(-dt / (w ? 75 : 60));               // acceleration, and a short skid to a stop
+    const g = ice ? ICE : GRIP, k = 1 - Math.exp(-dt / (w ? g.push : g.stop));               // acceleration, and a short skid to a stop
     c.vx += ((w ? w.x * sp : 0) - c.vx) * k; c.vy += ((w ? w.y * sp : 0) - c.vy) * k;
-    if (Math.hypot(c.vx, c.vy) < .02) c.vx = c.vy = 0;
+    if (Math.hypot(c.vx, c.vy) < (ice && !w ? .15 : .02)) c.vx = c.vy = 0;
     mx = c.vx * s + lx; my = c.vy * s + ly;
     const fire = !w && !c.lock && P.camp && ((c.show && c.show.k === 'camp') || (G.auto && G.auto.kind === 'rest')) && Math.hypot(P.camp.x - c.x, P.camp.y - c.y) < 3;
     const to = fire ? angle(P.camp.x - c.x, P.camp.y - c.y) : c.lock && !c.sprinting ? angle(eye.x - c.x, eye.y - c.y) : w && !a ? angle(w.x, w.y) : c.face;
@@ -414,7 +415,7 @@ export function update(dt, t) {
 
   const ox = c.x, oy = c.y;
   slide('x', mx); slide('y', my);
-  c.moving = Math.hypot(c.x - ox, c.y - oy) / (s || 1);
+  c.moving = ice && !w ? 0 : Math.hypot(c.x - ox, c.y - oy) / (s || 1);      // gliding: the legs stand still
   const tx = Math.round(c.x), ty = Math.round(c.y);
   if (tx !== pred.x || ty !== pred.y) {
     const ok = run('walk', tx, ty, c.face);

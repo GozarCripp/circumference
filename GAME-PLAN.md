@@ -197,6 +197,7 @@ The folder layout is unchanged: `core/ data/ game/ world/ render/ ui/ input/ aud
 
 Format: `YYYY-MM-DD · branch · what changed (and why)`.
 
+- 2027-01-01 · `gozarbloode/modest-archimedes-0vsqln` · **Ice is slippery in 3D, no longer a teleport** (owner's recording). Cause: every tile crossed ran the 2.5D rule, which slides up to 12 tiles at once, and the 3D view jumped after it. In 3D the hero now speeds up, turns and stops slowly on dungeon ice (`ICE` in `render3d/control.js`), and a roll carries on into a glide. 2.5D keeps the old slide.
 - 2027-01-01 · `main` · Published attack on Shift, the key menu, movable touch buttons and softer monsters near the start (owner's OK).
 - 2026-12-30 · `gozarbloode/zen-mccarthy-atmbir` · **Attack on Shift, sprint on E, and every key can be changed** (Menu, Keys; a taken key swaps). **Touch buttons can be moved and resized** (Menu), upright and sideways apart. **Ordinary monsters within 70 tiles of the start have 30% less health**, back to full by 100 tiles; bosses unchanged (owner).
 - 2026-12-31 · `main` · Published the swamp doors, calmer dungeon sand, longer holding spells, swamp torches, and dungeons drawn whole without pillars (owner's OK, to test).

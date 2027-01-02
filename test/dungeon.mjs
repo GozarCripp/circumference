@@ -96,6 +96,12 @@ for (const [k, o] of Object.entries(now)) assert.ok(o.kinds.size > 12, k + ': th
   const { emit } = await import('../mp/src/core/bus.js'), burns = roll => { let n = 0; for (let k = 0; k < 24; k++) { G.turn++; P.hp = 200; t.iUntil = roll ? clock + 1e3 : 0; emit('turn', { turn: G.turn }); if (P.hp < 200) { n++; assert.equal(P.hp, 170); assert.equal(D.ventHeat(), 2); } } return n; };
   assert.equal(burns(false), 2); assert.equal(burns(true), 0); t.souls = false; assert.equal(burns(false), 0);
 }
+// ---- ice: in 3D one step is one tile (the view does the gliding); in 2.5D it still carries you ----
+{
+  const P = G.P, t = seatOf(P), f = enter(DTYPE['cold-plunge-spa'], 0, 2), y = f.map.findIndex(r => /(ice,){8}/.test(r.join() + ',')), x = f.map[y].findIndex((k, i) => f.map[y].slice(i, i + 8).every(q => q === 'ice'));
+  const go = souls => { G.mons = []; G.items = new Map(); G.over = false; t.souls = souls; t.tok = 6; P.x = x; P.y = y; assert.ok(turn.walk(x + 1, y, 0)); return P.x - x; };
+  assert.equal(go(true), 1); assert.ok(go(false) >= 7); t.souls = false;
+}
 // a save from when there were locked doors, keys and pillars opens with plain floor in their place
 const { packDungeon, unpackDungeon } = await import('../mp/src/game/save.js');
 { const t = DTYPE['jaguar-temple'], f = enter(t, 0, 3), [x, y] = f.up; f.map[y][x - 1 || 1] = 'dlock'; f.map[y - 1 || 1][x] = 'dkey'; f.keyed = 1; const wide = f.map.flatMap((r, j) => r.map((k, i) => [i, j])).find(([i, j]) => [-1, 0, 1].every(b => [-1, 0, 1].every(a => f.map[j + b] && f.map[j + b][i + a] === t.floor))); f.map[wide[1]][wide[0]] = 'jwall'; const g = unpackDungeon(JSON.parse(JSON.stringify(packDungeon(G.dg)))).floors[0]; assert.equal(g.map[y][x - 1 || 1], t.floor); assert.equal(g.map[wide[1]][wide[0]], t.floor, 'the pillars are gone'); assert.equal(g.map[y - 1 || 1][x], t.floor); assert.ok(g.map.flat().every(k => TERRAIN[k])); }
