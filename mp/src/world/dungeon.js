@@ -414,7 +414,7 @@ export function dungeonStep(dx, dy) {
   const D = G.dg, P = G.P;
   if (!D) return;
   const t = typeOf(D);
-  if (t.twist === 'icy' && (dx || dy)) guard('slide', () => slide(dx, dy));
+  if (t.twist === 'icy' && (dx || dy) && !seatOf(P).souls) guard('slide', () => slide(dx, dy));
   if (G.over || G.dg !== D) return;
   const f = curFloor(), boss = f && !f.met && D.i === D.n - 1 && G.mons.find(m => m.leash && !outside(m, P.x, P.y));
   if (boss) { f.met = 1; say(`${HALL_LINES[t.wall] || HALL_LINES.cwall} ${boss.name} turns round.`, 'bad'); }
@@ -428,7 +428,7 @@ export function dungeonStep(dx, dy) {
 /** How many tiles (x, y) lies outside the hall monster m is bound to. */
 export const outside = (m, x, y) => (m.leash ? Math.max(0, m.leash[0] - x, x - m.leash[2], m.leash[1] - y, y - m.leash[3]) : 0);
 
-/** Icy floors: keep going in (dx, dy) until something that is not ice, or something solid, stops you. */
+/** Icy floors in 2.5D (in 3D the hero glides instead: render3d/control.js): keep going in (dx, dy) until something that is not ice, or something solid, stops you. */
 function slide(dx, dy) {
   const P = G.P;
   let n = 0;

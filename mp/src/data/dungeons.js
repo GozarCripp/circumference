@@ -20,7 +20,7 @@ export const TWISTS = {
   swarm: { name: 'Swarming', line: 'More of them keep arriving. Something down here is always hiring.' },
   cursed: { name: 'Cursed', line: 'A curse hangs over the place. Resting here heals nothing; your body simply refuses to file the paperwork.' },
   hoard: { name: 'Hoard', line: 'Loot lies about in quantity. So does everyone who came to guard it.' },
-  icy: { name: 'Icy', line: 'The floor is ice. You will go where you are pointed until something stops you.' },
+  icy: { name: 'Icy', line: 'The floor is ice. You may choose a direction; the floor will take it under advisement.' },
   trapped: { name: 'Trapped', line: 'Some of the floor is lying to you. Suspiciously clean tiles are worth a second look.' },
   toll: { name: 'Toll', line: 'Every staircase onward has a fee. If you cannot pay in gold, it accepts other currencies.' },
 };
